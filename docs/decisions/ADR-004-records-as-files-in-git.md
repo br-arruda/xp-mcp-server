@@ -48,12 +48,6 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **Every name can be checked out on every system.** The records made on one machine are checked out on the others, and Windows refuses some names, so xp creates none of those, on any system. The folder of an organization is around the records and not in them, so git carries it to no machine: each one makes it, with the name that the address of a repository or a person gave (ADR-006).
 
-### Left open
-
-The owner did not decide this, and it waits for them.
-
-- **An organization whose name a system cannot have as a folder.** What xp does with it there was not said.
-
 ## Consequences
 
 - Every command reads the files of the project; there is no index to go out of date, and none to make it fast.

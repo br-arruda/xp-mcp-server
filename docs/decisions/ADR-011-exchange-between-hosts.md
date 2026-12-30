@@ -38,12 +38,6 @@ Each machine works alone and is joined later. Each organization is a repository 
 
 **It goes by the git of the user,** with their configuration and credentials. A credential in an address is taken out of all that xp shows. Nobody may be there to answer a question, since it is often an AI assistant that calls xp, so git and all that it starts are told to ask none: on Windows an ssh that asked for a password would wait at a console that nobody sees.
 
-### Left open
-
-The owner did not decide this, and it waits for them.
-
-- **Two projects of one label, or one that both machines have.** How xp tells the two cases apart was not said.
-
 ## Consequences
 
 - Two machines with no network may work on the same item, and know it only when they meet.

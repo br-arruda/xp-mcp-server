@@ -54,7 +54,6 @@ AI assistants running the skill that ships with the server. The people who use t
 - Every record can be read and corrected in the user's own editor.
 - The records of an organization are exchanged only with the remote the user gives for it, which may be private while the code is public.
 - Only one repository of the author takes part as the pilot; the other reference projects are for comparison and are not modified.
-- Others: to be defined.
 
 ## Out of scope
 

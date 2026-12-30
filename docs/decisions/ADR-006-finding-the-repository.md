@@ -39,13 +39,6 @@ As for the project (ADR-007), the flag comes first and then the variable, so bot
 
 **The repository of the work may not be the one of the session.** The assistant that conducts a project may start others, its subagents, in the worktrees of another repository, and all of them use the server that was born in the first. So when an item starts, the call may say the repository, as it may say the worktree and the branch. When it does not, xp asks git whether the worktree that was named is of the checkout where the server was born, and keeps that repository only if git confirms it. Otherwise it keeps none, leaves the one that the item already had, and the answer says that it is missing, for a guess would be kept as a fact. At the command line there is no doubt, since it runs in the folder of the work. The documents that govern the code are read only from the repository that has them (ADR-002): in the checkout of another one, xp says in which repository they are and at which path, and does not take for them the files of the same name that it finds there.
 
-### Left open
-
-The owner did not decide these, and each waits for them.
-
-- **No organization at all.** What xp does when there is no flag, no variable, no `origin` and no default was not said.
-- **The organization in a call to the server.** Whether a call may say it, as it may name the project, was not said.
-
 ## Consequences
 
 - In whichever worktree the session is, the repository and its records are the same.

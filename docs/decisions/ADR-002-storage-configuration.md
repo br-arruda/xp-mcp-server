@@ -36,14 +36,6 @@ There are two configurations, told apart by whom the answer belongs to.
 
 **What is wrong is said, and never guessed.** A file with a mistake is refused, with what is wrong in it. xp does not fall back to the usual place, for it would write the records where the user does not look for them.
 
-### Left open
-
-The owner did not decide these, and each waits for them.
-
-- **Two organizations whose folder would be the same or one inside the other.** The folder has the name and not the host, so `acme` on two hosts would be one. And an `origin` may have a group inside a group, as `git.example.com/acme/team/shop`, which xp takes for the organization `acme/team`: its folder would be inside the one of `acme`, which is a repository of its own.
-- **A repository that changes organization,** or an organization that changes its name. The `origin` then leads to other records than the ones where the project is.
-- **A folder for one organization.** The file may name another folder in the place of `~/.local/share/xp`, for all of them. Whether it may name one for a single organization was not said.
-
 ## Consequences
 
 - A new machine needs its own file when its records are not in the usual place, or have a remote.

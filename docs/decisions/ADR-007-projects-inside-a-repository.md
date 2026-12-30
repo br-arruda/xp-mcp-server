@@ -67,15 +67,6 @@ With none, the command is refused and the refusal says how to choose, with the p
 
 **A command writes in one project.** `-A` shows all the projects, in the backlog, in the lists and in the search, with a column of the project, whatever the variable and the default say, and a command that writes refuses it. A command looks in the records of one organization, so all the projects are the ones of that organization. Two commands write in more than one. `xp edit project --label` writes again the links and the dependencies in the projects that cite the one that it renames. `xp edit themes --to-tags` makes tags of the themes of the items, and with no project named goes over every project of the repository, also with a variable or a default, because what it corrects is in all of them. What an assistant may do outside its own project is in ADR-022.
 
-### Left open
-
-The owner did not decide these, and each waits for them.
-
-- **A project whose list has a repository of another organization.** From a checkout of that repository, with no flag and no variable, xp would look in the records of the other organization, and not find the project. Whether such a repository may be in the list, or in an item, was not said.
-- **The organization in the default of a folder.** Where there is no `origin`, the default of the folder is a label, and the same label may be in another organization when the default one of the machine changes. Whether the default of the folder keeps the organization too was not said.
-- **Two projects with one label and one folder of work.** A project `support` in each of two organizations would have the same `~/work/support/`, and the second would find there a repository of git, which xp uses.
-- **A folder of work that is already a repository, with an `origin`.** Whether that repository enters the list of the project, and whether its `origin` tells the organization, was not said.
-
 ## Consequences
 
 - One who works in a single repository with a single project notices nothing.
