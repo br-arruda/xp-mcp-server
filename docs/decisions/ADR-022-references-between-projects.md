@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-29
 
-**Status:** Accepted — extends ADR-004 and ADR-007.
+**Status:** Accepted — extends ADR-004 and ADR-007. Last revised on 2026-12-29 ([revisions](#revisions)).
 
 ## Context
 
@@ -30,7 +30,9 @@ The question is: **how does an item refer to one of another project, so that it 
 
 **In the text the name is also a link.** Where a text that is given to xp has the name of an item that exists, xp writes a link whose text is that name: `[infra#42](../../../infra/infra/stories/S042.md)`. The path is relative, from the file that cites. In this one, the story is in `acme/shop/shop/stories/`, for the organization `acme`, the repository `shop` and its project `shop`: the three `../` go up to `acme/`, and from there the path goes down to the project `infra` of the repository `infra`. It was tried in vim, in helix and with a language server of markdown, the program that tells an editor where a link leads, and each opened the file of the other project; [GitHub](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#relative-links) and [GitLab](https://docs.gitlab.com/user/markdown/) document that they follow such a link, and no page of theirs was tried. A name inside code, or inside a link that is already there, is left alone.
 
-**What is not the name of a project is not a citation.** What comes before the `#` has to be the label of a project of these records, or the whole path of its folder, which is used when two projects have the same label: `acme/shop/infra#42`, or `projects/tickets#42` for one created with no repository. So `acme/shop#42`, by which GitHub names an issue of a repository, stays as text, for `acme/shop` is the folder of a repository and not of a project. `projects/tickets#42` looks like it, and is still a citation, because xp accepts no organization called `projects` (ADR-007).
+**What is not the name of a project is not a citation.** What comes before the `#` has to be the label of a project of these records, or the whole path of its folder, which is used when two projects have the same label: `acme/shop/infra#42`, or `projects/tickets#42` for one created with no repository. So `acme/shop#42`, by which GitHub names an issue of a repository, stays as text, for `acme/shop` is the folder of a repository and not of a project. `projects/tickets#42` looks like it, and is still a citation, because xp accepts no organization called `projects` (ADR-007). Nor is a number alone one: inside a project, "see 66" stays plain text (ADR-004).
+
+**A name that comes to mean two projects is corrected by a person.** Two machines, working apart, may create projects with the same label. xp then shows the citations already written with the short name as something to correct, and does not choose which project they mean.
 
 **The link follows the item.** It does not break when the item is planned, because its file does not move (ADR-004). An item gets another number only when two machines created the same one (ADR-011). xp then corrects the fields and the links that it wrote, in this project and in the others, as it already corrects the dependencies.
 
@@ -44,9 +46,13 @@ The project of an assistant is the one that its session is about (ADR-007). It m
 
 **It reads.** Every project of the same repository of records may be read by the others.
 
-**It writes one thing: a new item in the backlog of another project,** pending, in no iteration, whose origin says which project asked. That project plans it, or discards it. An assistant never changes an item of another project, nor starts or concludes it, nor takes it to an iteration.
+**It writes one thing: a new item in the backlog of another project,** pending, in no iteration, whose origin says which project asked, or only "a reserved project" when it is one of those. That project plans it, or discards it. An assistant never changes an item of another project, nor starts or concludes it, nor takes it to an iteration.
 
-**A reserved project is not shown outside itself.** The user marks it in its settings. The backlog, the lists and the search of another project have nothing of it, also with `-A`, and it cannot be cited from there. The reserved project itself reads and cites the others as any other does. This keeps an assistant from finding it by accident, and protects no secret: the files are in the same folder, and the owner accepted that. What has to be out of reach goes to a repository of records of its own (ADR-002).
+**A reserved project is not shown outside itself.** The user marks it in its settings. The backlog, the lists and the search of another project have nothing of it, also with `-A`, and it cannot be cited from there. The reserved project itself reads and cites the others as any other does, and may leave a new item in them. This keeps an assistant from finding it by accident, and protects no secret: the files are in the same folder, and the owner accepted that. What has to be out of reach goes to a repository of records of its own (ADR-002).
+
+**It is reached by its name,** with `-p`, by the variable or by the default of the folder, as any other (ADR-007), since that is how its own assistants work.
+
+**Its name is seen in two places only.** One is among the projects to choose from in a repository of its list, because without it xp would take another for the only one. The other is the refusal of a new project with the same label. An item that it cites does not say so, not even that something was left out, and to cite it from outside is refused as if it did not exist.
 
 ## Consequences
 
@@ -65,8 +71,7 @@ The owner did not decide these. Each says what holds until they do, chosen as wh
 
 - **Who keeps an assistant in its project.** The skill and the contract say it, and xp does not refuse, since a call may name the project and the answer says which. The server could refuse a change outside the project of the session, and leave it to the command line, as it does with the deletion of a record (ADR-015).
 - **A name that a person writes by hand, with no link.** It is only text, as "see 66" is: it does not count as a citation, and xp does not correct it. It could count, and be found from the other side, or be corrected too when a number changes.
-- **How a reserved project is reached.** By whoever names it, with `-p`, the variable or the default of the folder, where a project may be named (ADR-007), since that is how its own assistants work. `-p` could be refused, so that only a session prepared for it gets there.
-- **Where the name of a reserved project still appears.** Among the projects to choose from in a repository of its list, because without it xp would take another for the only one, and in the refusal of a new project with the same label. In no other place: an item that it cites does not say so, not even that something was left out, and to cite it from outside is refused as if it did not exist. It could show its name everywhere and hide only what it has.
-- **A new item that a reserved project leaves in another.** It is refused, because its origin would tell the name. It could be accepted with an origin that says only that a reserved project asked.
-- **Two projects that get the same label from two machines.** The citations already written with the short name are shown as something to correct, and xp does not choose.
-- **The citations inside a project.** A number such as "see 66" is still only text (ADR-004). It could become a link in the same way.
+
+## Revisions
+
+- **2026-12-29:** the owner decided, on the day of the record, most of what it left open: how a reserved project is reached, where its name is seen and what it may leave in another project; what happens to a short name that comes to mean two projects; and that a number inside a project stays plain text.

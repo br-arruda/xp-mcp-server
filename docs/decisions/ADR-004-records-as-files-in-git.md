@@ -32,7 +32,7 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **An item may be in no iteration.** What is not planned yet needs only a title, and is in the backlog. To plan it is to write its iteration, and its number and its file stay. An iteration made only to hold such items was the other way, and it would look like planned work, with an end that never comes.
 
-**An iteration keeps its folder,** `it06/`, with its file `iteration.md` and its title in a field. Its items are not there anymore. A field that names an iteration that does not exist, or a file in the folder of another type, is shown as a problem, as any other thing that a person has to correct.
+**An iteration keeps its folder,** `it06/`, with its file `iteration.md`. Its items are not there anymore. Its title is the first heading of its text, as the one of an item, so that a language server also finds what cites an iteration, and there is one rule for both. A field that names an iteration that does not exist, or a file in the folder of another type, is shown as a problem, as any other thing that a person has to correct.
 
 **xp gives the numbers.** Stories, spikes and bugs share one sequence in the project, because a number is what a person says aloud. Nobody chooses it, and it is never given again. It changes only when two machines, working apart, gave the same one to two items (ADR-011).
 
@@ -50,15 +50,19 @@ What the records may hold is told by a number at their root, their model, and an
 
 **All the projects of a repository of records pass together, in one commit of its own,** before anything else is written by an xp that knows the new places. Until then it reads the old ones as they are. One project at a time was the other way. It was left because the model is one for all of them, so an older xp would stop at the first project anyway, and because a link from one project to another would have to be corrected each time that one of the two passed.
 
-**The user says yes first.** An older xp shows an empty backlog once the records have passed, as told below, so nobody should find it out by surprise. xp says so, asks at `xp setup`, and refuses every write until then, with what to run; reading goes on. An assistant never answers for the user. Only the machine that does the passage asks: the others receive it done.
+**The user says yes first.** An older xp shows an empty backlog once the records have passed, as told below, so nobody should find it out by surprise. xp says so, asks at `xp setup`, and refuses every write until then, with what to run; reading goes on. The other way was that the first write does the passage with no question, as with the other models, and it was left for that surprise. An assistant never answers for the user. Only the machine that does the passage asks: the others receive it done.
 
 **The files at the root are corrected before.** The root of the records may have files that name the old folders. One is the configuration of the hooks, the checks that the user accepted (ADR-012), which leaves the code of a spike out of what is corrected in a text by the folder where it is. Left as it is, the hooks would rewrite the notes beside a spike in `spikes/`. So the release that brings model 6 brings a configuration that knows the old and the new folders. xp puts it in the place of the one that an earlier release wrote, and since the file changed, each machine that runs the hooks asks its user for the yes to them again, and writes nothing until then. That yes comes before the one of the passage. A file that the user changed xp does not touch: it names each one at the root that has an old folder in it, such as that configuration, the `.gitignore` or the list of what the search for secrets passes over, and the passage waits until the user corrected it or said that it is right.
 
-**What moves.** Each story, bug and spike, whatever its status, goes to the folder of its type, a spike with all that is in its folder. The number of the iteration goes from the path to the field, and the title from the field to the first line, above the text that was there. No date changes, because nobody changed the item.
+**What moves.** Each story, bug and spike, whatever its status, goes to the folder of its type, a spike with all that is in its folder. The number of the iteration goes from the path to the field, and the title from the field to the first line, above the text that was there. An iteration stays where it is, and only its title goes to the first line, in the same passage. No date changes, because nobody changed the record.
+
+**A text that already has a heading of level 1 is kept whole,** below the title, also when it starts with the same words, and the title is then seen twice. To drop the first line when it is equal to the title would take away something that a person wrote.
+
+**A file that cannot be read holds back no other.** It stays in its old folder, and is shown with what could be read and with what to correct. So do two items of one number that would get the same place, and the items of a project whose settings cannot be read. The next write after the correction takes them. If nothing passed until every file of every project were right, no file would be left behind, and one of them would stop everybody.
 
 **The links are corrected.** `it06/`, `backlog/` and `stories/` are all one level below the project, so a relative link from an item to something outside these folders still leads there. Two kinds of link would break, and xp writes them again, in every record of every project: the ones that lead to an item that moved, and the ones from an item to a file that stayed in the folder where the item was, such as a picture. A link that already led nowhere stays as it was. A link on the page of a git host that names a commit still opens the file as it was in that commit. One that names a branch, written outside the records, as in a pull request, breaks, and xp cannot correct it.
 
-**Nothing is lost, and xp proves it before the commit.** What was changed by hand is committed apart, before, as in every write (ADR-008). Then xp reads the records as they were and as they will be. Each item must have the same type, number, iteration and title, though the last two are written elsewhere, the same other fields, and below the title the same text, but for the links that were corrected. Otherwise nothing is committed.
+**Nothing is lost, and xp proves it before the commit.** What was changed by hand is committed apart, before, as in every write (ADR-008). Then xp reads the records as they were and as they will be. Each item must have the same type, number, iteration and title, though the last two are written elsewhere, the same other fields, and below the title the same text, but for the links that were corrected. Of an iteration the same is asked. Otherwise nothing is committed.
 
 **The passage does not go through the hooks.** They have a limit of time, and in it would not fit a thousand items on every machine. They also have nothing to find: xp only puts in another place what was already in the records, as when an item moved from one iteration to another, which they never looked at either. What was changed by hand before does go through them.
 
@@ -73,7 +77,7 @@ What the records may hold is told by a number at their root, their model, and an
 - Every command reads the files of the project; there is no index to go out of date, and none to make it fast.
 - An assistant that changes an item pays for a reading before, and of two that read the same version the second is refused.
 - A person can write by hand what xp would refuse, and xp then shows as a problem what it can see in the files as they are (ADR-015).
-- A file in an old folder is not where xp puts an item, and is told as something to correct.
+- An item that somebody puts back by hand in an old folder, after the passage, is read and keeps its number, and is shown as something to correct. It is told from one that did not pass by its title, which is no longer in a field. Its field, and not the folder, says its iteration, and xp does not move it.
 - On 2026-12-29 the new places of the files are decided and not built. xp 0.24.0 writes model 5.
 - A link to an item never breaks because the item was planned, and an editor or the page of a git host can follow it.
 - Who opens the folder of an iteration in a file manager no longer finds its items there. They ask xp, or search the files for `iteration: 6`. The command `xp edit iteration` still opens all the items of one, in a copy that xp gathers.
@@ -84,16 +88,6 @@ What the records may hold is told by a number at their root, their model, and an
 - Without a remote the folder is the only copy, and is for the user to back up.
 - The records of version 0.1.0 are not read, and nothing migrates them.
 
-### Left open
-
-The owner did not decide these. Each says what holds until they do, chosen as what loses or guesses least.
-
-- **The iterations.** They keep their folders and their title in a field. The title could become a heading too, in the same passage, so that a language server finds what cites an iteration.
-- **Who starts the passage.** The user, with a yes on the machine that does it. It could be the first write, with no question, as for the other models.
-- **A file that cannot be read.** It stays in its old folder, is shown with what could be read and with what to correct, and holds back no other; so do two items of one number that would get the same place, and the items of a project whose settings cannot be read. The next write after the correction takes them. The other way is that nothing passes until every file of every project is right, which leaves no file behind and stops everybody for one of them.
-- **An item that somebody puts back in an old folder by hand.** It is told from one that did not pass by its title, which is no longer in a field. It is read, its number is taken, its field and not the folder says its iteration, and it is shown as something to correct. xp does not move it. It could move it, or not read it.
-- **A text that already has a heading of level 1.** All of it stays, below the title, also when it starts with the same words, and the title is then seen twice. The first line could be dropped when it is equal to the title.
-
 ## Revisions
 
 - **2026-12-14:** a write to an item requires the version that was read.
@@ -102,4 +96,4 @@ The owner did not decide these. Each says what holds until they do, chosen as wh
 - **2026-12-22:** no write creates a name that Windows cannot have.
 - **2026-12-23:** the text is led by the question that it answers; the rules of the method went to ADR-015, and the order of the work to ADR-016.
 - **2026-12-27:** an item may be in the backlog, in no iteration; a move needs no version.
-- **2026-12-29:** an item is in the folder of its type and no longer in the one of its iteration, which is a field; its title is the first heading of its text and no longer a field; how the records of before pass to it.
+- **2026-12-29:** an item is in the folder of its type and no longer in the one of its iteration, which is a field; its title is the first heading of its text and no longer a field; how the records of before pass to it. On the same day the owner decided what was left open: the title of an iteration is a heading too; the passage waits for a yes; what becomes of a file that cannot be read, of an item in an old folder and of a text that has a heading of level 1.

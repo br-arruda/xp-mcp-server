@@ -28,6 +28,8 @@ Each machine works alone and is joined later. A write is made here, and then goe
 
 **What both changed differently, in a field or in the same lines of a section, is for a person to solve.** Nothing arrives and nothing is sent until they call `xp sync`, which opens an ordinary merge of git, with the usual marks in the files. xp settles by itself only what has an answer that needs no person: the tags, which keep what either side added; the dates that it writes; and where the work on an item stands, for which a conclusion is worth more than a start, and a start more than none.
 
+**An item concluded on one machine and taken to another iteration on the other is a conflict too.** Joined field by field, it would be done in an iteration where nobody did it. So the iteration goes together with the conclusion, and a person chooses. xp could keep the iteration where the item was concluded, and tell it, but would then undo by itself what somebody planned.
+
 **Between equals, what was already sent has the right of way.** Of two records created apart with the same number, the one on the remote keeps it and the other takes the next. What this machine wrote about the one that changed follows it: the dependencies on an item and the links to it, also in other projects (ADR-022), and the field of the items of an iteration, which are not in its folder (ADR-004). This is done before anything is compared: first the new numbers, then what follows them in the files of this machine, and only then each field and each section. Compared before, an item of the iteration 7 made here would be taken for one of the iteration 7 made there. Of two starts of the same item, the one on the remote stays, and who works on the other machine is told who has the item, so that they stop: the machine and, when the start said them, the person, the AI agent, the worktree and the branch. An item that another machine has in progress is not started here, unless the user says to take it over. In all of these the user is told. Random identifiers in place of the numbers would need no renumbering, but nobody says them aloud.
 
 **Nothing is forced on the remote.** When its history was rewritten, xp neither joins nor sends, and says what the user can choose. The machines share the default branch of the remote, whatever each one had called its own, because two names would be two backlogs that never meet. When xp cannot tell which branch of the remote holds the records, it refuses and names them, and does not choose.
@@ -44,14 +46,10 @@ Each machine works alone and is joined later. A write is made here, and then goe
 - The join is tested with machines that write at random and are interrupted, for it is where a mistake loses the work of somebody.
 - A remote that changes its default branch later is not followed: the machines stay on the branch that they already share.
 
-### Left open
-
-An item may be concluded on one machine while another takes it to a later iteration. Joined field by field, it would be done in the iteration 7, which nobody wrote. Until the owner decides, the iteration goes together with the conclusion, and a person chooses. The other way is that xp keeps the iteration where it was concluded, and tells it.
-
 ## Revisions
 
 - **2026-12-20:** the limit of time counts only the wait for the remote.
 - **2026-12-22 and 2026-12-23:** an ssh asks nothing on Windows; the machines share the default branch of the remote. Before 0.13.0 each sent its own, so a remote may have a second one, whose records have to be joined before it is deleted ([how](../../README.md#two-machines)).
 - **2026-12-23:** the text is led by the question that it answers; machines with different versions of xp went to ADR-021.
 - **2026-12-25:** a reading leaves the remote for the next command while another xp writes in the records (ADR-008); the creation of a project asks the remote first; the start of an item may also say the agent, the worktree and the branch that have it.
-- **2026-12-29:** the field of the iteration and the links follow a number that changes, since an item is no longer in the folder of its iteration, and before anything is compared.
+- **2026-12-29:** the field of the iteration and the links follow a number that changes, since an item is no longer in the folder of its iteration, and before anything is compared. An item concluded on one machine and moved on another is for a person to solve, which was left open.
