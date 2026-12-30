@@ -58,7 +58,7 @@ The project of an assistant is the one that its session is about (ADR-007). It m
 
 **It is reached by its name,** with `-p`, by the variable or by the default of the folder, as any other (ADR-007), since that is how its own assistants work.
 
-**Its name is seen in two places only.** One is among the projects to choose from in a repository of its list, because without it xp would take another for the only one. The other is the refusal of a new project with the same label in its organization. An item that it cites does not say so, not even that something was left out, and to cite it from outside is refused as if it did not exist.
+**Its name is seen in two places only.** One is among the projects to choose from in a repository that it has (ADR-007), because without it xp would take another for the only one. The other is the refusal of a new project with the same label in its organization. An item that it cites does not say so, not even that something was left out, and to cite it from outside is refused as if it did not exist.
 
 ## Consequences
 

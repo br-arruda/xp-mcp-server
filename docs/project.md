@@ -8,7 +8,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own for each organization, outside the checkout.
 - **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`, or as a person says it. Its records have their own remote, and nothing in them refers to the ones of another. How a command knows its organization is in ADR-006.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
-- **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
+- **Project:** an initiative with a life cycle, with its own records. It touches no repository, one or several: the one of its documents and the ones that its items name, computed and never kept in a list. A repository may be in several projects, at the same time or in sequence.
 - **Default project:** the one that a folder is about, as `xp use` said it on that machine for the clone or the worktree that is there.
 - **Reserved project:** one that the others do not see.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
