@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 )
 
 func checkoutWithProjects(t *testing.T, labels ...string) string {
@@ -198,8 +199,8 @@ func TestADefaultIsNotTheOneOfAnotherWorktreeCreatedLaterInTheSamePlace(t *testi
 	gittest.Git(t, worktree, "worktree", "repair")
 	checkProjectOf(t, worktree, "beta")
 
-	t.Chdir(checkout)
-	gittest.Git(t, checkout, "worktree", "remove", "--force", worktree)
+	takeAway(t, checkout, worktree)
+	gittest.Git(t, checkout, "worktree", "prune")
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 
 	checkDefaultRefused(t, worktree)
@@ -214,13 +215,10 @@ func TestTheDefaultOfACloneIsOfItsPlaceAndItsRepositoryAlsoWithATemplateThatHasN
 	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 	again := func(address string) {
 		t.Helper()
-		if err := os.RemoveAll(clone); err != nil {
-			t.Fatal(err)
-		}
+		takeAway(t, checkout, clone)
 		gittest.Git(t, checkout, "clone", "--quiet", checkout, clone)
 		gittest.Git(t, clone, "remote", "set-url", "origin", address)
 	}
-	t.Chdir(checkout)
 	again("https://ana:secret@github.com/acme/other.git")
 	if _, err := os.Stat(filepath.Join(clone, ".git", "description")); !os.IsNotExist(err) {
 		t.Fatalf("the clone has a description (%v), want none", err)
@@ -243,21 +241,19 @@ func TestADefaultIsRefusedWhereACloneAndAWorktreeTookThePlaceOfEachOther(t *test
 	checkout := checkoutWithProjects(t, "alpha", "beta")
 	place := filepath.Join(t.TempDir(), "place")
 	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
-	t.Chdir(checkout)
 	clone := func() {
 		gittest.Git(t, checkout, "clone", "--quiet", checkout, place)
 		gittest.Git(t, place, "remote", "set-url", "origin", origin)
 	}
 	clone()
 	mustRun(t, place, "use", "beta")
-	if err := os.RemoveAll(place); err != nil {
-		t.Fatal(err)
-	}
+	takeAway(t, checkout, place)
 
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", place)
 	checkDefaultRefused(t, place)
 	mustRun(t, place, "use", "beta")
-	gittest.Git(t, checkout, "worktree", "remove", "--force", place)
+	takeAway(t, checkout, place)
+	gittest.Git(t, checkout, "worktree", "prune")
 	clone()
 	checkDefaultRefused(t, place)
 }
@@ -287,6 +283,15 @@ func TestADefaultWithNoMarkOfItsCheckoutIsRefused(t *testing.T) {
 			checkDefaultRefused(t, dir)
 		}
 		mustRun(t, dir, "use", "--clear")
+	}
+}
+
+// Windows removes no folder that a process is in, and the test is in the one where it last ran xp.
+func takeAway(t *testing.T, elsewhere, folder string) {
+	t.Helper()
+	t.Chdir(elsewhere)
+	if err := inuse.RemoveAll(folder); err != nil {
+		t.Fatal(err)
 	}
 }
 
