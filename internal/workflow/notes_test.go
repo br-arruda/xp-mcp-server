@@ -204,7 +204,7 @@ func TestASectionWithAnythingButPlainTextIsLeftOutAndNamed(t *testing.T) {
 
 func TestASectionOfPlainTextIsCopiedWhole(t *testing.T) {
 	texts := map[string]string{
-		"lines of a paragraph":           "One, \"two\"\n**three:** (four)\n`five`",
+		"lines of a paragraph":           "What's one, \"two\"\n**three:** (four)\n`five`",
 		"code with what is not plain":    "`xp show <number>`, `<!-- one`, `a & b`, `\\` and `## Notes`.",
 		"a list in a list, with more":    "- one\n  - two\n\n  Three.\n- `four`",
 		"a version and a number":         "0.25.0 is the first.\n\n3 of them.",

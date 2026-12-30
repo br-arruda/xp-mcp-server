@@ -10,7 +10,7 @@ const most = 60_000
 # What a text may have, and nothing else, because in the page of the notes it could hide what comes below it or pass for
 # another part of them, and a script does not read markdown in every case as GitHub does. Each line is harmless by itself,
 # whatever is around it: no character here opens HTML, a block or a title, and code ends in the line where it starts.
-const plain = '(?:[\p{L}\p{N} .,;:''"()/%+=*_?!#–—‘’“”…-]|`[^`\p{C}]+`)+'
+const plain = r#'(?:[\p{L}\p{N} .,;:'"()/%+=*_?!#–—‘’“”…-]|`[^`\p{C}]+`)+'#
 const starts_plain = '(?!\d+[.)](?: |$))(?:\*\*)?(?=[\p{L}\p{N}("`])'
 
 def main [] {
