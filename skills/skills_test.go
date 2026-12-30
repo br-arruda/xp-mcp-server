@@ -86,3 +86,18 @@ func TestNoFileThatTheBinaryCarriesHasCRLF(t *testing.T) {
 		}
 	}
 }
+
+func TestARefinementInvestigatesAndWritesItInTheItemBeforeItAsks(t *testing.T) {
+	content, err := fs.ReadFile(skills.XP, "xp/references/refinement.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := string(content)
+	for _, step := range []string{"\n## 1. Investigate, with no question\n", "\n## 2. Write it in the item\n", "`change_text`", "\n## 3. Bring the open decisions\n", "recommend"} {
+		_, rest, found := strings.Cut(after, step)
+		if !found {
+			t.Fatalf("refinement.md does not have %q after what comes before it", step)
+		}
+		after = rest
+	}
+}
