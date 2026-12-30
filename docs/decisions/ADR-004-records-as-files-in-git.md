@@ -76,6 +76,17 @@ What the records may hold is told by a number at their root, their model, and an
 
 **A machine with an older xp writes nothing, and sees no project.** It says that the records are of a later model and which release to install, refuses every write, and still receives what the others send. But it looks for the projects and the items in the old folders. With xp 0.24.0 it was tried with only the items in the new places: the backlog comes empty, and xp says of each file that it should be moved into the folder of an iteration. With the project in another folder too, which was not tried, it should find no project at all. What it then advises, to move the files or to create the project, is wrong, and the machine has to be updated instead. The same happens in an assistant that was open during the update, whose server is still the older xp, until it is started again.
 
+### Left open
+
+The owner did not decide this. The first way is the one that loses and guesses least, and holds until they do.
+
+**A title with a line break.** xp takes one today, because a field in YAML can hold it, and a heading is one line. The ways are:
+
+- **The record waits for a person.** It stays in its old folder, is shown with what to correct, and holds back no other, as a file that cannot be read; the next write after the correction takes it. From then on xp refuses a new title with a line break. Nothing that a person wrote is changed without them, and the cost is a correction by hand of each such title.
+- **The line break becomes a space in the passage.** Nobody has to do anything, but xp changes a title that a person wrote, and the proof before the commit, which asks for the same title, needs an exception.
+- **The line break is written with a mark in the heading,** such as `<br>`. The title is kept whole, but the heading is no longer the title as it is written, and a title that already has that mark has to be told apart.
+- **Such a title stays in a field,** with its first line as the heading. The title is kept whole, but is then in two places, which have to be kept equal.
+
 ## Consequences
 
 - On 2026-12-29 the records are files in git, and the new places of the files, the title as a heading and the passage to them are decided and not built. xp writes model 5. Until the rest is built, a project is in `<organization>/<repository>/<project>/`, an item is in the folder of its iteration, or in `backlog/`, which says its iteration, its title is a field, as the one of an iteration, and to plan it moves its file, which breaks the links to it.
@@ -100,4 +111,4 @@ What the records may hold is told by a number at their root, their model, and an
 - **2026-12-22:** no write creates a name that Windows cannot have.
 - **2026-12-23:** the text is led by the question that it answers; the rules of the method went to ADR-015, and the order of the work to ADR-016.
 - **2026-12-27:** an item may be in the backlog, in no iteration; a move needs no version.
-- **2026-12-29:** an item is in the folder of its type and no longer in the one of its iteration, which is a field; its title is the first heading of its text and no longer a field; how the records of before pass to it. On the same day the owner decided what was left open: the title of an iteration is a heading too; the passage waits for a yes; what becomes of a file that cannot be read, of an item in an old folder and of a text that has a heading of level 1. Then also that every project is in `projects/<project>/`, and that the passage waits until no two have the same label.
+- **2026-12-29:** an item is in the folder of its type and no longer in the one of its iteration, which is a field; its title is the first heading of its text and no longer a field; how the records of before pass to it. On the same day the owner decided what was left open: the title of an iteration is a heading too; the passage waits for a yes; what becomes of a file that cannot be read, of an item in an old folder and of a text that has a heading of level 1. Then also that every project is in `projects/<project>/`, and that the passage waits until no two have the same label. What becomes of a title with a line break was then seen to be missing, and is [left open](#left-open).
