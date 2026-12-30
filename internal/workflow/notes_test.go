@@ -2,6 +2,7 @@ package workflow_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -223,6 +224,38 @@ This version corrects these vulnerabilities of xp:
 - [GHSA-4](https://example.com/GHSA-4): What GHSA-4 lets happen
 
 `+lists)
+}
+
+// GitHub takes no notes over 125,000 characters, and the job release then publishes nothing.
+func TestTheNotesLeaveOutWhatWouldNotFit(t *testing.T) {
+	folder, answers := aClone(t,
+		aPullRequest{"fix: the first", section("One.")},
+		aPullRequest{"fix: the second", section(strings.Repeat("a", 40_000))},
+		aPullRequest{"fix: the third", section(strings.Repeat("b", 40_000))},
+		aPullRequest{"fix: the fourth", section("Four.")},
+	)
+	many := []any{}
+	for i := range 300 {
+		many = append(many, map[string]any{
+			"state": "published", "summary": strings.Repeat("c", 1000), "html_url": "https://example.com",
+			"identifiers":     []any{map[string]any{"type": "GHSA", "value": fmt.Sprintf("GHSA-%d.", i)}},
+			"vulnerabilities": []any{map[string]any{"patched_versions": "0.2.0"}},
+		})
+	}
+	notes, said := theNotes(t, folder, answers)
+	contains(t, notes, "One.", "aaa", "Four.", lists)
+	if strings.Contains(notes, "bbb") {
+		t.Error("the third is in the notes")
+	}
+	contains(t, said, "::warning::", "#9")
+
+	answers[ofAdvisories] = []any{many}
+	notes, said = theNotes(t, folder, answers)
+	contains(t, notes, "GHSA-0.", lists)
+	contains(t, said, "::warning::", "GHSA-299.")
+	if len(notes) > 65_000 {
+		t.Errorf("the notes have %d characters before the lists of GitHub", len(notes))
+	}
 }
 
 func TestTheNotesAreTheListsAloneWhenThereIsNothingElseToSay(t *testing.T) {

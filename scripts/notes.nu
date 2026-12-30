@@ -4,6 +4,9 @@
 const title_of_changes = '## What changes for who uses xp'
 const lists = '## Changelog'
 
+# GitHub refuses notes of over 125,000 characters. The rest is for the lists, of which the longest had 26,000.
+const most = 60_000
+
 # What markdown reads before the text of a line: spaces, a quote, and the mark of an item of a list.
 const inside_of = '(?:[ \t>]|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*'
 const code = '((?<!`)(`+)(?!`).*?(?<!`)\2(?!`))'
@@ -67,17 +70,35 @@ def summary [tag: string, previous: string, commit: string] {
     if $section.why != '' {
       print $"::warning::The notes of ($tag) leave out what #($pull.number) changes: ($section.why)"
     }
-    let text = $section.text
     let title = $pull.title | str replace --regex '^\w+(\([^)]*\))?!?: ' ''
-    if $text != '' { $"### ($title) \([#($pull.number)]\(($pull.html_url)))\n\n($text)" }
+    if $section.text != '' {
+      {name: $"#($pull.number)", text: $"### ($title) \([#($pull.number)]\(($pull.html_url)))\n\n($section.text)"}
+    }
   } | compact
-  let corrected = vulnerabilities ($tag | str replace --regex '^v' '')
+  let corrected = vulnerabilities ($tag | str replace --regex '^v' '') | fitting $tag $most
+  let changes = $changes | fitting $tag ($most - ($corrected | each { str length } | append 0 | math sum))
   [
     ...(if ($changes | is-not-empty) { [$title_of_changes ...$changes] } else { [] })
     ...(if ($corrected | is-not-empty) {
       ['## Security' 'This version corrects these vulnerabilities of xp:' ($corrected | str join "\n")]
     } else { [] })
   ] | str join "\n\n"
+}
+
+# The texts that fit in the room, with a warning for each of the others.
+def fitting [tag: string, room: int]: list<any> -> list<string> {
+  mut left = $room
+  mut kept = []
+  for one in $in {
+    let length = $one.text | str length
+    if $length > $left {
+      print $"::warning::The notes of ($tag) leave out ($one.name), which does not fit"
+    } else {
+      $left -= $length
+      $kept ++= [$one.text]
+    }
+  }
+  $kept
 }
 
 # The notes, with the summary in the place of what they had before their lists. A sample of a record in the text of a pull
@@ -193,6 +214,7 @@ def vulnerabilities [version: string] {
       $version in ($one.patched_versions | default '' | split row --regex '[\s,]+' | str replace --regex '^(>?=)?v?' '')
     })
   } | each {|advisory|
-    $"- [($advisory.identifiers | get value | str join ', ')]\(($advisory.html_url)): ($advisory.summary)"
+    let name = $advisory.identifiers | get value | str join ', '
+    {name: $name, text: $"- [($name)]\(($advisory.html_url)): ($advisory.summary)"}
   }
 }
