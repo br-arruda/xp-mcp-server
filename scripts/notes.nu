@@ -13,7 +13,7 @@ const code = '((?<!`)(`+)(?!`).*?(?<!`)\2(?!`))'
 const html = '<[A-Za-z/!?]'
 
 def main [] {
-  print "Say `release <folder>` or `rewrite [--write] [<tag>...]`."
+  print "Say `release <folder>` or `rewrite [--write] [--replace] [<tag>...]`."
   exit 1
 }
 
@@ -27,8 +27,8 @@ def "main release" [folder: path] {
       let previous = if ($before | path exists) { open --raw $before | str trim } else { '' }
       let summary = summary $tag $previous (open --raw ($release | path join commit) | str trim)
       if $summary != '' {
-        let notes = open --raw $file | under $summary
-        $notes | save --force $file
+        let notes = open --raw $file
+        with-mark $summary $notes | save --force $file
       }
     } catch {|failed|
       print $"::warning::The notes of ($tag) are only the lists, because the rest could not be read: ($failed.msg | lines | first)"
@@ -37,30 +37,49 @@ def "main release" [folder: path] {
 }
 
 # Shows the notes that the releases already published would have, all of them when no tag is given, and with `--write`
-# puts them on GitHub. A release with nothing to say before its lists stays as it is.
-def "main rewrite" [--write, ...tags: string] {
+# puts them on GitHub. A release with nothing to say before its lists stays as it is, and so does one where a person wrote
+# above them, but with `--replace`.
+def "main rewrite" [--write, --replace, ...tags: string] {
   let all = if ($tags | is-empty) {
     let said = gh api --paginate --slurp 'repos/{owner}/{repo}/releases?per_page=100'
     $said | from json --strict | flatten | where not draft | get tag_name
   } else { $tags }
-  for tag in $all {
-    let before = git describe --tags --abbrev=0 $"($tag)^" | complete
-    let summary = summary $tag ($before.stdout | str trim) $tag
-    if $summary == '' {
-      print $"($tag): nothing to say before its lists."
-      continue
+  let failed = $all | where {|tag|
+    try {
+      rewrite-one $tag $write $replace
+      false
+    } catch {|failure|
+      print $"($tag): stays as it is, because of this: ($failure.msg | lines | first)"
+      true
     }
-    let said = gh api $"repos/{owner}/{repo}/releases/tags/($tag)"
-    let published = $said | from json --strict | get body | str replace --all "\r\n" "\n"
-    let notes = $published | under $summary
-    if ($notes | str trim) == ($published | str trim) {
-      print $"($tag): already as it would be."
-    } else if $write {
-      $notes | gh release edit $tag --notes-file -
-      print $"($tag): written again."
-    } else {
-      print $"($tag) would have these notes:\n\n($notes)"
-    }
+  }
+  if ($failed | is-not-empty) {
+    print $"Not rewritten: ($failed | str join ', ')"
+    exit 1
+  }
+}
+
+def rewrite-one [tag: string, write: bool, replace: bool] {
+  let before = git describe --tags --abbrev=0 $"($tag)^" | complete
+  let summary = summary $tag ($before.stdout | str trim) $tag
+  if $summary == '' {
+    print $"($tag): nothing to say before its lists."
+    return
+  }
+  let said = gh api $"repos/{owner}/{repo}/releases/tags/($tag)"
+  let published = $said | from json --strict | get body | default '' | str replace --all "\r\n" "\n"
+  let parts = $published | apart
+  if not $parts.own and not $replace {
+    error make {msg: "a person wrote above its lists, or changed what the script wrote there. See it, and give --replace to lose it"}
+  }
+  let notes = with-mark $summary $parts.kept
+  if ($notes | str trim) == ($published | str trim) {
+    print $"($tag): already as it would be."
+  } else if $write {
+    $notes | gh release edit $tag --notes-file -
+    print $"($tag): written again."
+  } else {
+    print $"($tag) would have these notes:\n\n($notes)"
   }
 }
 
@@ -101,13 +120,28 @@ def fitting [tag: string, room: int]: list<any> -> list<string> {
   $kept
 }
 
-# The notes, with the summary in the place of what they had before their lists. A sample of a record in the text of a pull
-# request may have the same heading, so the lists start at the last one.
-def under [summary: string]: string -> string {
-  let notes = $in | split row "\n"
-  let starts = $notes | enumerate | where ($it.item | str trim) == $lists
-  let kept = if ($starts | is-empty) { $notes } else { $notes | skip ($starts | last | get index) }
-  $"($summary)\n\n($kept | str join "\n")"
+# The mark, which GitHub does not show, tells a later run what the script wrote from what a person did.
+def with-mark [summary: string, kept: string]: nothing -> string {
+  $"($summary)\n\n<!-- Made by scripts/notes.nu: ($summary | hash sha256) -->\n\n($kept)"
+}
+
+# What published notes have above their lists, whether it can be replaced, and the rest. The text of a pull request may
+# have a sample with the same lines, so the last one counts.
+def apart []: string -> record<own: bool, kept: string> {
+  let lines = $in | split row "\n" | enumerate
+  let marks = $lines | where item =~ '^<!-- Made by scripts/notes\.nu: [0-9a-f]{64} -->$'
+  let starts = $lines | where ($it.item | str trim) == $lists
+  let lines = $lines | get item
+  if ($marks | is-not-empty) {
+    let mark = $marks | last
+    let above = $lines | take $mark.index | str join "\n" | str trim
+    {own: ($mark.item =~ ($above | hash sha256)), kept: ($lines | skip ($mark.index + 2) | str join "\n")}
+  } else if ($starts | is-not-empty) {
+    let start = $starts | last | get index
+    {own: (($lines | take $start | str join | str trim) == ''), kept: ($lines | skip $start | str join "\n")}
+  } else {
+    {own: true, kept: ($lines | str join "\n")}
+  }
 }
 
 # Each pull request enters `master` by one commit, and `--first-parent` passes over the ones of its branch.

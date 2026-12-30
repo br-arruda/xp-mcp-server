@@ -1,6 +1,7 @@
 package workflow_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -19,7 +20,7 @@ def --wrapped gh [...args] {
   let given = $in
   if $args.0 == release {
     $given | save --raw written.md
-    $args | str join ' ' | save edited.txt
+    $args | str join ' ' | save --force edited.txt
     return
   }
   let path = $args | where $it starts-with 'repos/' | first
@@ -103,6 +104,11 @@ func theNotes(t *testing.T, folder string, answers map[string]any) (notes, said 
 	return string(content), said
 }
 
+// over answers the notes with the summary, which ends with a mark of what the script wrote, and the lists.
+func over(summary string) string {
+	return fmt.Sprintf("%s\n\n<!-- Made by scripts/notes.nu: %x -->\n\n%s", summary, sha256.Sum256([]byte(summary)), lists)
+}
+
 func same(t *testing.T, got, want string) {
 	t.Helper()
 	if got != want {
@@ -118,7 +124,7 @@ func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 		aPullRequest{"fix!: the second", section("Two.")},
 	)
 	notes, _ := theNotes(t, folder, answers)
-	same(t, notes, `## What changes for who uses xp
+	same(t, notes, over(`## What changes for who uses xp
 
 ### the first ([#7](https://example.com/pull))
 
@@ -130,9 +136,7 @@ One.
 
 ### the second ([#10](https://example.com/pull))
 
-Two.
-
-`+lists)
+Two.`))
 }
 
 // The text of a pull request may change after the merge, when nobody reviews it.
@@ -156,7 +160,7 @@ func TestASectionThatWouldSpoilTheNotesBelowItIsLeftOutAndNamed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + text + "\n"}, aPullRequest{"fix: the second", section("Two.")})
 			notes, said := theNotes(t, folder, answers)
-			same(t, notes, "## What changes for who uses xp\n\n### the second ([#8](https://example.com/pull))\n\nTwo.\n\n"+lists)
+			same(t, notes, over("## What changes for who uses xp\n\n### the second ([#8](https://example.com/pull))\n\nTwo."))
 			contains(t, said, "::warning::", "#7")
 		})
 	}
@@ -188,7 +192,7 @@ func TestASectionIsCopiedAsMarkdownReadsIt(t *testing.T) {
 			}
 			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + test.text + "\n"})
 			notes, _ := theNotes(t, folder, answers)
-			same(t, notes, "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"+test.want+"\n\n"+lists)
+			same(t, notes, over("## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"+test.want+""))
 		})
 	}
 }
@@ -209,7 +213,7 @@ func TestTheNotesNameTheVulnerabilitiesThatTheReleaseCorrects(t *testing.T) {
 		[]any{advisory("GHSA-4", "published", ">= 0.2.0"), advisory("GHSA-5", "draft", "0.2.0"), advisory("GHSA-6", "published", nil)},
 	}
 	notes, _ := theNotes(t, folder, answers)
-	same(t, notes, `## What changes for who uses xp
+	same(t, notes, over(`## What changes for who uses xp
 
 ### the first ([#7](https://example.com/pull))
 
@@ -221,9 +225,7 @@ This version corrects these vulnerabilities of xp:
 
 - [GHSA-1, CVE-2026-1](https://example.com/GHSA-1): What GHSA-1 lets happen
 - [GHSA-2](https://example.com/GHSA-2): What GHSA-2 lets happen
-- [GHSA-4](https://example.com/GHSA-4): What GHSA-4 lets happen
-
-`+lists)
+- [GHSA-4](https://example.com/GHSA-4): What GHSA-4 lets happen`))
 }
 
 // GitHub takes no notes over 125,000 characters, and the job release then publishes nothing.
@@ -283,56 +285,104 @@ func TestTheNotesAreTheListsAloneWhenGitHubCannotBeRead(t *testing.T) {
 	}
 }
 
+const (
+	ofReleases = "repos/{owner}/{repo}/releases?per_page=100"
+	ofTheFirst = "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"
+)
+
+func published(answers map[string]any, body any) {
+	answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": body}
+}
+
+// rewrite answers the notes that it wrote on GitHub, if any, and what it said.
+func rewrite(t *testing.T, folder string, answers map[string]any, fails bool, args ...string) (written, said string) {
+	t.Helper()
+	file := filepath.Join(folder, "written.md")
+	if err := os.RemoveAll(file); err != nil {
+		t.Fatal(err)
+	}
+	said, err := runNotes(t, folder, answers, append([]string{"rewrite"}, args...)...)
+	if (err != nil) != fails {
+		t.Errorf("it ended with %v:\n%s", err, said)
+	}
+	content, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(content), said
+}
+
 func TestTheNotesOfAPublishedReleaseAreWrittenAgain(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
-	const want = "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\nOne.\n\n" + lists
-	published := func(body string) {
-		answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": body}
+	for name, test := range map[string]struct{ body, want any }{
+		"the lists alone":         {strings.ReplaceAll(lists, "\n", "\r\n"), over(ofTheFirst + "One.")},
+		"an older text of its":    {over(ofTheFirst + "Before.\n\n```\n## Changelog\n<!-- Made by scripts/notes.nu: " + strings.Repeat("0", 64) + " -->\n```"), over(ofTheFirst + "One.")},
+		"no lists":                {"By hand.\n", strings.TrimSuffix(over(ofTheFirst+"One."), lists) + "By hand.\n"},
+		"nothing":                 {nil, strings.TrimSuffix(over(ofTheFirst+"One."), lists)},
+		"a line between the two":  {strings.Replace(over(ofTheFirst+"Before."), lists, "By hand.\n\n"+lists, 1), strings.Replace(over(ofTheFirst+"One."), lists, "By hand.\n\n"+lists, 1)},
+		"what it would write now": {over(ofTheFirst + "One."), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			published(answers, test.body)
+			if written, _ := rewrite(t, folder, answers, false, "v0.2.0"); written != "" {
+				t.Error("it wrote on GitHub without --write")
+			}
+			written, _ := rewrite(t, folder, answers, false, "--write", "v0.2.0")
+			same(t, written, test.want.(string))
+			if written == "" {
+				return
+			}
+			edited, err := os.ReadFile(filepath.Join(folder, "edited.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			contains(t, string(edited), "release edit v0.2.0")
+			published(answers, written)
+			if again, _ := rewrite(t, folder, answers, false, "--write", "v0.2.0"); again != "" {
+				t.Errorf("a second time it wrote\n%s", again)
+			}
+		})
 	}
-	written := filepath.Join(folder, "written.md")
+}
 
-	published(strings.ReplaceAll(lists, "\n", "\r\n"))
-	said, err := runNotes(t, folder, answers, "rewrite", "v0.2.0")
-	if err != nil {
-		t.Fatalf("%v:\n%s", err, said)
+func TestWhatAPersonWroteAboveTheListsIsReplacedOnlyWhenAsked(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	for name, body := range map[string]string{
+		"above the lists":           "By hand.\n\n```\n## Changelog\n```\n\n" + lists,
+		"above what the script did": "By hand.\n\n" + over(ofTheFirst+"One."),
+		"in what the script did":    strings.Replace(over(ofTheFirst+"One."), "One.", "One, by hand.", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			published(answers, body)
+			written, said := rewrite(t, folder, answers, true, "--write", "v0.2.0")
+			if written != "" {
+				t.Errorf("it wrote\n%s", written)
+			}
+			contains(t, said, "v0.2.0", "--replace")
+			written, _ = rewrite(t, folder, answers, false, "--write", "--replace", "v0.2.0")
+			same(t, written, over(ofTheFirst+"One."))
+		})
 	}
-	contains(t, said, want)
-	if _, err := os.Stat(written); err == nil {
-		t.Error("it wrote on GitHub without --write")
-	}
+}
 
-	published(want)
-	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
-		t.Fatalf("%v:\n%s", err, said)
+func TestEveryPublishedReleaseIsRewrittenAlsoAfterOneThatCannotBe(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
+	release := func(tag string, draft bool) any { return map[string]any{"tag_name": tag, "draft": draft} }
+	answers[ofReleases] = []any{[]any{release("v0.3.0", true), release("v0.2.1", false)}, []any{release("v0.2.0", false)}}
+	published(answers, lists)
+	written, said := rewrite(t, folder, answers, true, "--write")
+	same(t, written, over(ofTheFirst+"One."))
+	contains(t, said, "v0.2.1")
+	if strings.Contains(said, "v0.3.0") {
+		t.Errorf("it took a draft:\n%s", said)
 	}
-	if _, err := os.Stat(written); err == nil {
-		t.Error("it wrote again notes that did not change")
-	}
-
-	published("## What changes for who uses xp\n\nAn older text.\n\n" + lists)
-	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
-		t.Fatalf("%v:\n%s", err, said)
-	}
-	content, err := os.ReadFile(written)
-	if err != nil {
-		t.Fatal(err)
-	}
-	same(t, string(content), want)
-	edited, err := os.ReadFile(filepath.Join(folder, "edited.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(edited), "release edit v0.2.0")
 }
 
 func TestTheNotesOfAReleaseThatSaysNothingMoreStayAsTheyAre(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", "Bumps a library."})
-	answers["repos/{owner}/{repo}/releases/tags/v0.2.0"] = map[string]any{"body": "Written by a person.\n\n" + lists}
-	if said, err := runNotes(t, folder, answers, "rewrite", "--write", "v0.2.0"); err != nil {
-		t.Fatalf("%v:\n%s", err, said)
-	}
-	if _, err := os.Stat(filepath.Join(folder, "written.md")); err == nil {
-		t.Error("it took out what a person wrote")
+	published(answers, "By hand.\n\n"+lists)
+	if written, _ := rewrite(t, folder, answers, false, "--write", "v0.2.0"); written != "" {
+		t.Errorf("it wrote\n%s", written)
 	}
 }
 
