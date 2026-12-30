@@ -14,7 +14,7 @@ func TestAnIterationIsCreatedOpenWithTheNextNumberAndATitle(t *testing.T) {
 
 	third := createIteration(t, workspace, "Third")
 
-	want := core.Iteration{Number: 3, Title: "Third", Status: "open", CreatedAt: third.CreatedAt, Path: pathOf("sample/it03/iteration.md")}
+	want := core.Iteration{Project: "sample", Number: 3, Title: "Third", Status: "open", CreatedAt: third.CreatedAt, Path: pathOf("sample/it03/iteration.md")}
 	if third != want || third.CreatedAt == "" {
 		t.Errorf("CreateIteration() = %+v, want %+v", third, want)
 	}
@@ -108,6 +108,8 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 
 	all, err := workspace.ReadIterations(core.IterationFilter{})
 
+	// The list says the project once.
+	second.Project = ""
 	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
 		{Iteration: first, IterationPoints: core.IterationPoints{ItemsWithoutEstimate: 3}, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},

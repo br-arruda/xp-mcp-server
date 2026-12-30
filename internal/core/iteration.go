@@ -15,6 +15,8 @@ type NewIteration struct {
 }
 
 type Iteration struct {
+	// Left out in a list, which says it once.
+	Project   string `json:"project,omitempty"`
 	Number    int    `json:"number"`
 	Title     string `json:"title"`
 	Status    string `json:"status"`
@@ -25,9 +27,9 @@ type Iteration struct {
 	Path      string `json:"path"`
 }
 
-func (w Workspace) answerIteration(held records.Iteration) Iteration {
+func (w Workspace) answerIteration(project string, held records.Iteration) Iteration {
 	return Iteration{
-		Number: held.Number, Title: held.Title, Status: held.Status, CreatedAt: held.CreatedAt, ClosedAt: held.ClosedAt,
+		Project: project, Number: held.Number, Title: held.Title, Status: held.Status, CreatedAt: held.CreatedAt, ClosedAt: held.ClosedAt,
 		Ending: held.Ending, Reason: held.Reason, Path: w.pathOf(held.Path),
 	}
 }
@@ -49,7 +51,7 @@ func (w Workspace) CreateIteration(request NewIteration) (iteration Iteration, e
 			return held.Path == created.Path && iteration.Number == 0 || iteration.Number != 0 && held.Number == now.ofIteration(iteration.Number)
 		})
 		if n >= 0 {
-			iteration = w.answerIteration(project.Iterations[n])
+			iteration = w.answerIteration(project.Label, project.Iterations[n])
 		}
 		return nil
 	})
@@ -86,7 +88,7 @@ func (w Workspace) ChangeIteration(change IterationChange) (iteration Iteration,
 		return d.edit(held.Path, records.SetField("title", change.Title), records.SetField("updated_at", now()))
 	}, func(project records.Project, now newNumbers) error {
 		held, err := findIteration(project, now.ofIteration(number))
-		iteration = w.answerIteration(held)
+		iteration = w.answerIteration(project.Label, held)
 		return err
 	})
 	return iteration, err
@@ -166,7 +168,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration
 		return d.edit(held.Path, edits...)
 	}, func(project records.Project, now newNumbers) error {
 		held, err := findIteration(project, now.ofIteration(number))
-		iteration = w.answerIteration(held)
+		iteration = w.answerIteration(project.Label, held)
 		return err
 	})
 	return iteration, err

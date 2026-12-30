@@ -252,7 +252,7 @@ func TestAMoveIsAnsweredWithTheNewNumbersOfTheItemAndOfItsIterations(t *testing.
 
 	moved, err := h.on(t, "here").MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
-	want := core.Moved{Iteration: 4, Moved: []core.MovedItem{{Number: 2, Type: "story", Title: "from here", FromIteration: 3}}}
+	want := core.Moved{Project: "sample", Iteration: 4, Moved: []core.MovedItem{{Number: 2, Type: "story", Title: "from here", FromIteration: 3}}}
 	if err != nil || !reflect.DeepEqual(moved, want) {
 		t.Errorf("MoveItems() = %+v, %v, want %+v", moved, err, want)
 	}
