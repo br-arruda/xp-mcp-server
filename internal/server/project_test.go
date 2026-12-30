@@ -81,6 +81,23 @@ func TestADefaultChangedWhileTheServerRunsTakesNoSessionToAnotherProjectButAnswe
 	}
 }
 
+func TestADefaultSetAfterARefusalForThereBeingNoProjectIsOfTheNextCall(t *testing.T) {
+	checkout := checkoutWithProjects(t)
+	session, other := connect(t, checkout), connect(t, checkout)
+	if refusal := callToolError(t, session, "read_backlog", map[string]any{}); !strings.Contains(refusal, "there is no project") {
+		t.Fatalf("read_backlog with no project = %q", refusal)
+	}
+
+	for _, label := range []string{"feature-a", "feature-b"} {
+		callTool(t, other, "create_project", map[string]any{"label": label}, &struct{}{})
+	}
+	use(t, checkout, "feature-b")
+
+	if got := projectWritten(t, session, nil); got != "feature-b" {
+		t.Errorf("create_iteration after the refusal wrote in %q, want the default set meanwhile", got)
+	}
+}
+
 func TestASessionKeepsTheProjectThatItsCallsWereOfWhenAnotherAppearsAndIsRefusedWhenItIsGone(t *testing.T) {
 	checkout := checkoutWithProjects(t, "first")
 	session, other := connect(t, checkout), connect(t, checkout)

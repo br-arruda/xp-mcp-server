@@ -248,7 +248,7 @@ func (w Workspace) refuseWithoutProject(places []config.Place, others []records.
 		next = "if another machine has the records, bring them by naming their remote in " + config.File(home) +
 			", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"
 	}
-	return noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}
+	return NotChosen{noProject{fmt.Errorf("there is no project in this repository, whose records would be in %s; %s", strings.Join(folders, " or "), next)}}
 }
 
 func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
