@@ -134,11 +134,69 @@ Two.
 `+lists)
 }
 
+// The text of a pull request may change after the merge, when nobody reviews it.
+func TestASectionThatWouldSpoilTheNotesBelowItIsLeftOutAndNamed(t *testing.T) {
+	for name, text := range map[string]string{
+		"a block of code with no end":                  "One.\n\n```sh\nxp backlog",
+		"a block that another character does not end":  "```\none\n~~~",
+		"a block that a shorter line does not end":     "````\none\n```",
+		"a block that a line with a word does not end": "```\none\n``` two",
+		"a block that ends outside its list":           "- one\n\n  ```\n  two\n```",
+		"a block of a quote that the quote leaves":     "> ```\n> one\n\ntwo\n> ```",
+		"a comment with no end":                        "One.\n\n<!-- What they see.",
+		"HTML that hides what comes after it":          "<details>\n\nOne.",
+		"HTML beside code":                             "`one` <details> `two`",
+		"HTML that only looks like code":               "One \\` <details> ` two.",
+		"HTML after code of the line before":           "One ` two\nthree ` <details> ` four ` five.",
+		"a title over a line of dashes":                "One.\n\nSecurity\n--------",
+		"a title that ends as a heading, far inside":   "One\n    ## Security\n---",
+		"a title over a line of equals":                "One.\n\n- Changelog\n  ===",
+	} {
+		t.Run(name, func(t *testing.T) {
+			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + text + "\n"}, aPullRequest{"fix: the second", section("Two.")})
+			notes, said := theNotes(t, folder, answers)
+			same(t, notes, "## What changes for who uses xp\n\n### the second ([#8](https://example.com/pull))\n\nTwo.\n\n"+lists)
+			contains(t, said, "::warning::", "#7")
+		})
+	}
+}
+
+func TestASectionIsCopiedAsMarkdownReadsIt(t *testing.T) {
+	for name, test := range map[string]struct{ text, want string }{
+		"a sample in a longer block":        {"````markdown\n```\n## Heading\n```\n````\n\nOne.", ""},
+		"another character in a block":      {"```\n~~~\n## Heading\n```\n\nOne.", ""},
+		"a block of a list":                 {"- one\n\n  ```\n  ## Heading\n  ```\n- two", ""},
+		"a block of a quote":                {"> ```\n>\n> ## Heading\n> ```", ""},
+		"a sample in a list, far inside":    {"```\n    ```\n## Heading\n```", ""},
+		"a comment in a block":              {"```\n<!-- one\n```", ""},
+		"code with what looks like HTML":    {"`xp show <number>` and `<!-- one`, at <https://example.com>.", ""},
+		"a line of dashes":                  {"One.\n\n---\n\nTwo.", ""},
+		"the spaces of the first line":      {"    one\n\nTwo.", ""},
+		"a comment of many lines":           {"One.\n\n<!-- two\nthree --> four", "One.\n\n\n four"},
+		"a heading of the section":          {"One.\n\n### Security\n\nTwo.", "One.\n\n#### Security\n\nTwo."},
+		"a heading of the last level":       {"###### One", "###### One"},
+		"a heading inside a list":           {"- ## Security", "- #### Security"},
+		"a heading inside a quote":          {"> #\tSecurity", "> ####\tSecurity"},
+		"the next heading, after a space":   {"One.\n\n ## Security\n\nTwo.", "One."},
+		"the next heading, before a tab":    {"One.\n\n##\tSecurity\n\nTwo.", "One."},
+		"the next heading, of the document": {"One.\n\n# Security\n\nTwo.", "One."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if test.want == "" {
+				test.want = test.text
+			}
+			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + test.text + "\n"})
+			notes, _ := theNotes(t, folder, answers)
+			same(t, notes, "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"+test.want+"\n\n"+lists)
+		})
+	}
+}
+
 func TestTheNotesNameTheVulnerabilitiesThatTheReleaseCorrects(t *testing.T) {
 	folder, answers := aClone(t, aPullRequest{"fix: the first", section("One.")})
 	advisory := func(id, state string, patched any) map[string]any {
 		return map[string]any{
-			"state": state, "summary": "What " + id + " lets happen", "html_url": "https://example.com/" + id, "withdrawn_at": nil,
+			"state": state, "summary": "What " + id + " lets happen", "html_url": "https://example.com/" + id,
 			"identifiers":     []any{map[string]any{"type": "GHSA", "value": id}},
 			"vulnerabilities": []any{map[string]any{"patched_versions": patched}},
 		}
