@@ -1,8 +1,11 @@
 const title_of_changes = '## What changes for who uses xp'
 const lists = '## Changelog'
 
-# GitHub refuses notes of over 125,000 characters. The rest is for the lists, of which the longest had 26,000.
-const most = 60_000
+# GitHub refuses notes of over 125,000 characters.
+const most = 125_000
+const most_before_lists = 60_000
+# The job `release` adds the list of pull requests of GitHub after this script, which may not ask for it.
+const for_pull_requests = 30_000
 
 # Anything else could hide what comes below it in the page of the notes, or pass for another part of them, and a script does
 # not read markdown in every case as GitHub does. So each line is harmless by itself: no character here opens HTML, a block
@@ -25,10 +28,10 @@ def "main release" [folder: path] {
       let summary = summary $tag $previous (open --raw ($release | path join commit) | str trim)
       if $summary != '' {
         let notes = open --raw $file
-        with-mark $summary $notes | save --force $file
+        with-mark $summary $notes ($most - $for_pull_requests) | save --force $file
       }
     } catch {|failed|
-      print $"::warning::The notes of ($tag) are only the lists, because the rest could not be read: ($failed.msg | lines | first)"
+      print $"::warning::The notes of ($tag) are only the lists, because of this: ($failed.msg | lines | first)"
     }
   }
 }
@@ -66,7 +69,7 @@ def rewrite-one [tag: string, write: bool, replace: bool] {
   if not $parts.own and not $replace {
     error make {msg: "a person wrote above its lists, or changed what the script wrote there. See it, and give --replace to lose it"}
   }
-  let notes = with-mark $summary $parts.kept
+  let notes = with-mark $summary $parts.kept $most
   if ($notes | str trim) == ($published | str trim) {
     print $"($tag): already as it would be."
   } else if $write {
@@ -90,8 +93,8 @@ def summary [tag: string, previous: string, commit: string] {
       {name: $"#($pull.number)", text: $"### ($title)\n\n($section.text)"}
     }
   } | compact
-  let corrected = vulnerabilities ($tag | str replace --regex '^v' '') | fitting $tag $most
-  let changes = $changes | fitting $tag ($most - ($corrected | each { str length } | append 0 | math sum))
+  let corrected = vulnerabilities ($tag | str replace --regex '^v' '') | fitting $tag $most_before_lists
+  let changes = $changes | fitting $tag ($most_before_lists - ($corrected | each { str length } | append 0 | math sum))
   [
     ...(if ($changes | is-not-empty) { [$title_of_changes ...$changes] } else { [] })
     ...(if ($corrected | is-not-empty) {
@@ -116,8 +119,13 @@ def fitting [tag: string, room: int]: list<any> -> list<string> {
 }
 
 # GitHub does not show the mark, and only by it a later run tells what the script wrote from what a person did.
-def with-mark [summary: string, kept: string]: nothing -> string {
-  $"($summary)\n\n<!-- Made by scripts/notes.nu: ($summary | hash sha256) -->\n\n($kept)"
+def with-mark [summary: string, kept: string, room: int]: nothing -> string {
+  let notes = $"($summary)\n\n<!-- Made by scripts/notes.nu: ($summary | hash sha256) -->\n\n($kept)"
+  let length = $notes | str length
+  if $length > $room {
+    error make {msg: $"with what goes before the lists they would have ($length) characters, and only ($room) fit"}
+  }
+  $notes
 }
 
 # The text of a pull request may have a sample with the same lines, so the last one counts.

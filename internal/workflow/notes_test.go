@@ -92,8 +92,13 @@ func runNotes(t *testing.T, folder string, answers map[string]any, args ...strin
 
 func theNotes(t *testing.T, folder string, answers map[string]any) (notes, said string) {
 	t.Helper()
+	return theNotesOver(t, folder, answers, lists)
+}
+
+func theNotesOver(t *testing.T, folder string, answers map[string]any, changelog string) (notes, said string) {
+	t.Helper()
 	release := filepath.Join(folder, "out", "v0.2.0")
-	write(t, filepath.Join(release, "changelog.md"), lists)
+	write(t, filepath.Join(release, "changelog.md"), changelog)
 	write(t, filepath.Join(release, "commit"), output(t, folder, "git", "rev-parse", "v0.2.0"))
 	write(t, filepath.Join(release, "previous-tag"), "v0.1.0\n")
 	said, err := runNotes(t, folder, answers, "release", "out")
@@ -384,6 +389,21 @@ func TestTheNotesLeaveOutWhatWouldNotFit(t *testing.T) {
 	if len(notes) > 65_000 {
 		t.Errorf("the notes have %d characters before the lists of GitHub", len(notes))
 	}
+}
+
+func TestTheNotesAreTheListsAloneWhenWithTheRestTheyWouldNotFit(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: the first", section(strings.Repeat("a", 50_000))})
+	long := lists + strings.Repeat("* abc: feat: another\n", 3_000)
+
+	notes, said := theNotesOver(t, folder, answers, long)
+	same(t, notes, long)
+	contains(t, said, "::warning::", "v0.2.0", "characters")
+
+	longer := lists + strings.Repeat("* abc: feat: another\n", 4_000)
+	published(answers, longer)
+	written, said := rewrite(t, folder, answers, true, "--write", "--replace", "v0.2.0")
+	same(t, written, "")
+	contains(t, said, "v0.2.0", "characters")
 }
 
 func TestTheNotesAreTheListsAloneWhenThereIsNothingElseToSay(t *testing.T) {
