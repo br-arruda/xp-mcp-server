@@ -4,7 +4,7 @@
 
 ## Business
 
-- **Never guess the project: with more than one project in the repository and no label given, refuse and list them.** _Source: ADR-007-projects-inside-a-repository_
+- **Never guess the project. It is the one that the command or the call names, then the one of the variable `XP_PROJECT`, then the default that the person set for the folder with `xp use`, and then the only one of the repository. With none of these, refuse and list them; and when the variable or the default names a project that is not there, refuse and say what to run, never falling back to another. A command that writes is of one project.** _Source: owner's decision 2026-12-29; ADR-007-projects-inside-a-repository_
 - **Only the pilot project is modified by the migration; the other projects used as reference are read-only.** _Source: owner's decision 2026-12-13_
 - **Every tool that changes what an item says, or its status, requires the version the caller read, and with a stale one changes nothing and answers the current item; a command that edits or changes the status follows the same rule, reading the version itself. Moving to another iteration or to the backlog, deleting and recovering take no version, nor does adding to the end of a text, which is refused when it would change a section of the item.** _Source: owner's decisions 2026-12-14 and 2026-12-27; ADR-004-records-as-files-in-git_
 - **Never start an item that another has in progress without `take_over`, and give it only with the yes of the person.** _Source: ADR-011-exchange-between-hosts_

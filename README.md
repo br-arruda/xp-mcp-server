@@ -402,13 +402,13 @@ Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as 
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
-**Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server in Codex would read different files, and so write in different places. `XP_HOST`, and `SSH_AUTH_SOCK` for a key held by an agent, do not arrive either. Name them in `~/.codex/config.toml`:
+**Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server in Codex would read different files, and so write in different places. `XP_HOST`, `XP_PROJECT`, and `SSH_AUTH_SOCK` for a key held by an agent, do not arrive either. Name them in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.xp]
 command = "xp"
 args = ["mcp"]
-env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "SSH_AUTH_SOCK"]
+env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "XP_PROJECT", "SSH_AUTH_SOCK"]
 ```
 
 ## Commands
@@ -424,6 +424,10 @@ xp check
 xp search sign mail
 xp search --status all --tag cli mail
 xp list projects
+xp use website
+xp use
+xp backlog -p website
+xp backlog -A
 xp list iterations --status closed
 xp list items
 xp list stories --iteration 1 --status done
@@ -496,9 +500,13 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 `xp search` lists the items that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, also as a part of another word and whatever the case and the accents, with the first line where one was found. It looks in what is open, unless `--status` gives another status or `all`, and is narrowed by `--type` and `--tag`; the flags come before the words. With `--status all`, `done` or `discarded` the newest iteration comes first, and otherwise the order is the one of the lists.
 
-`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings. In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, where closed is done or discarded. `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is an item of a list; any other flag is given only once, except `--tag` and `--program`. In `xp edit`, `""` takes away what `--points`, `--priority`, `--depends-on`, `--tags`, `--origin` or `--blocked` gave, as in `xp edit --points "" 1`. `--project <label>` is for a repository with more than one project. `--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and `xp <verb> [type] --help` the flags of one.
+`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings. In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, where closed is done or discarded. `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is an item of a list; any other flag is given only once, except `--tag` and `--program`. In `xp edit`, `""` takes away what `--points`, `--priority`, `--depends-on`, `--tags`, `--origin` or `--blocked` gave, as in `xp edit --points "" 1`. `-p <label>`, or `--project <label>`, names the project in a repository with more than one. `--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
+
+A repository may have several projects. The one of a command is, in this order: the one of `-p`, or `--project`; the one of the variable `XP_PROJECT`; the default of the folder; the only one there is. With none of these the command is refused, and lists them. `xp use website` sets the default of the folder where you are, which is the whole checkout, or the git worktree, and `xp use` alone says which project it is and why. The defaults stay on this machine, in `~/.local/state/xp/defaults/`, one file for each folder, so two worktrees do not change each other's, and nothing is written in your code. Two assistants in the same folder are told apart by the variable. When the variable or the default names a project that is not there, `xp` says what to run, and takes no other. The server follows the same order, with the project of the call first: it keeps the default that it found when it started, and looks at it again only after a refusal for lack of a project.
+
+`-A` shows every project of the repository, whatever the default: `xp backlog` in one table, and the lists and `xp search` as they are, with the project in the first column. JSON and YAML have in `projects` what each project answers alone. It goes neither with the number of an iteration nor with `--only`, and a command that writes refuses it.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, empty for one in the backlog, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, `pending` for one in the backlog that waits for nothing, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them, and `needs_refinement` is `true` or empty. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
 
