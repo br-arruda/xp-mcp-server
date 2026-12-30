@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 
-**Status:** Accepted. Last revised on 2026-12-23 ([revisions](#revisions)).
+**Status:** Accepted. Not all that is here is built ([what is](#consequences)). Last revised on 2026-12-30 ([revisions](#revisions)).
 
 ## Context
 
@@ -24,10 +24,11 @@ The line is drawn by one test: would someone with only the clone, and nothing el
 
 **What passes the test stays beside the code,** in markdown files: the decisions, the contract with the rules, the conventions of the interface, and one document of the project, with the vision and the architecture. They are ordinary files, which the user and the AI assistant write directly, and xp does not (ADR-006).
 
-**All the rest is in the records,** in a repository of their own (ADR-004): the iterations, the stories, the spikes and the bugs, each with what was written about it on the way, from the acceptance criteria to the result. The report of a spike and its code stay together there, since both are of the experiment and not of the product. A project that wants the code of its spikes beside its own code may say so (ADR-002), and then the record keeps the branch and the commit where it is.
+**All the rest is in the records,** in a repository of their own (ADR-004): the iterations, the stories, the spikes and the bugs, each with what was written about it on the way, from the acceptance criteria to the result. The report of a spike and its code stay together there, since both are of the experiment and not of the product. It is so in every project, whatever repositories of code it has (ADR-002).
 
 ## Consequences
 
+- On 2026-12-30 the split is built. That the code of a spike is always in the records is decided and not built: until it is, a project may still say that the code of its spikes is beside its own code, and the record then keeps the branch and the commit where it is.
 - The history of the code tells only of the code. Closing an iteration is a change of status, and no text is cut from one file and pasted in another.
 - The records may be private while the code is public.
 - Who reads the code cannot open the records (unless they have access to the repository of the records), so a decision that was born in a spike or in a story carries its reasons written in it.
@@ -40,3 +41,4 @@ The line is drawn by one test: would someone with only the clone, and nothing el
 - **2026-12-16:** the records left the database of version 0.1.0, which had the prose in files beside it, for files in a repository of git (ADR-004).
 - **2026-12-17:** a bug is an item too.
 - **2026-12-23:** the text is led by the question that it answers; what xp reads in a record went to ADR-004.
+- **2026-12-30:** the code of a spike is always in the records; before, a project could keep it beside its own code.
