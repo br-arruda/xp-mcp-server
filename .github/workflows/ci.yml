@@ -707,9 +707,6 @@ jobs:
     needs: [check, sonarqube, fuzz]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       tags: ${{ steps.files.outputs.tags }}
       digest: ${{ steps.handed.outputs.digest }}

@@ -392,23 +392,41 @@ func TestTheNotesAreMadeWhereNothingCanBeWrittenAndNeverHoldTheRelease(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	build := read(t, "ci.yml").Jobs["build"]
-	for scope, access := range build.Permissions {
-		if access != "read" {
-			t.Errorf("the job that makes the notes has %s: %s", scope, access)
-		}
-	}
-	for _, step := range build.Steps {
-		if strings.Contains(step.Run, "scripts/notes.nu") {
-			if !step.ContinueOnError {
-				t.Error("the release is lost when the step of the notes fails")
-			}
-			if step.Limit == 0 {
-				t.Error("the release waits for as long as GitHub does not answer")
-			}
-		}
-	}
 	if got := strings.Count(string(content), "scripts/notes.nu"); got != 1 {
-		t.Errorf("the workflow makes the notes in %d places", got)
+		t.Fatalf("the workflow makes the notes in %d places", got)
+	}
+	workflow := read(t, "ci.yml")
+	build := workflow.Jobs["build"]
+	permissions := build.Permissions
+	if permissions == nil {
+		permissions = workflow.Permissions
+	}
+	if got, want := fmt.Sprint(permissions), "map[contents:read]"; got != want {
+		t.Errorf("the job that makes the notes has %s, want %s", got, want)
+	}
+	notes, handed, sent := -1, -1, -1
+	for i, step := range build.Steps {
+		if strings.Contains(step.Run, "scripts/notes.nu") {
+			notes = i
+			if !step.ContinueOnError || step.Limit == 0 {
+				t.Error("the release is lost when the step of the notes fails, or waits for as long as GitHub does not answer")
+			}
+			if got := step.Env["GH_TOKEN"]; got != "${{ secrets.GITHUB_TOKEN }}" {
+				t.Errorf("the step of the notes reads GitHub with the token %q", got)
+			}
+		}
+		if build.Outputs["digest"] == "${{ steps."+step.ID+".outputs.digest }}" {
+			handed = i
+			contains(t, step.Run, "tar --create", "digest=")
+		}
+		if strings.HasPrefix(step.Uses, "actions/upload-artifact@") {
+			sent = i
+		}
+	}
+	if notes == -1 || handed <= notes || sent <= handed {
+		t.Errorf("the notes are made in the step %d, the digest in %d, and the file is sent in %d", notes, handed, sent)
+	}
+	if got := strings.Count(string(content), "tar --create"); got != 1 {
+		t.Errorf("the workflow makes the file of the release in %d places", got)
 	}
 }
