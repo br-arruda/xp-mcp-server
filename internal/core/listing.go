@@ -81,8 +81,10 @@ func (i *BacklogIteration) add(item BacklogItem) {
 
 // ItemLine is what every list has of an item.
 type ItemLine struct {
-	Number int    `json:"number"`
-	Title  string `json:"title,omitempty"`
+	// Only where the items of several projects are together.
+	Project string `json:"-"`
+	Number  int    `json:"number"`
+	Title   string `json:"title,omitempty"`
 	// Only of an open item, and apart from the title, which has it before it only in words.
 	NeedsRefinement bool `json:"needs_refinement,omitempty"`
 	// What an open item depends on and is not done.

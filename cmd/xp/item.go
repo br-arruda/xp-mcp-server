@@ -89,6 +89,9 @@ func titleOf(line core.ItemLine) string {
 }
 
 func ofItem(line core.ItemLine, said string) string {
+	if line.Project != "" {
+		return fmt.Sprintf("%s#%d: %s", inline(line.Project), line.Number, inline(said))
+	}
 	return fmt.Sprintf("%d: %s", line.Number, inline(said))
 }
 

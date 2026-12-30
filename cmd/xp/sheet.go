@@ -95,8 +95,17 @@ func sheetOfProjects(projects []core.ListedProject) sheet {
 // sheetOfBacklog has in state what the JSON says by the group of the item, and fills in the type, the priority and the
 // status, which the JSON leaves out when they are the usual ones.
 func sheetOfBacklog(backlog core.Backlog, order sortOrder) sheet {
+	return sheetOfBacklogItems(order.itemsOf(backlog))
+}
+
+func sheetOfEveryBacklog(backlogs []core.Backlog, order sortOrder) sheet {
+	items := order.itemsOfEvery(backlogs)
+	return sheetOfBacklogItems(items).withProjects(func(row int) string { return items[row].Project })
+}
+
+func sheetOfBacklogItems(items []core.BacklogItem) sheet {
 	made := sheet{columns: slices.Concat([]string{"number", "type", "iteration", "priority", "state", "status"}, columnsOfEveryItem)}
-	for _, item := range order.itemsOf(backlog) {
+	for _, item := range items {
 		made.rows = append(made.rows, slices.Concat([]string{strconv.Itoa(item.Number), typeOf(item), numberOfIteration(item.Iteration), priorityOf(item), cmp.Or(item.State, "unknown_status"), statusOf(item)},
 			cellsOfEveryItem(item.ItemLine)))
 	}
