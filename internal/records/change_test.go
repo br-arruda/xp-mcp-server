@@ -1,6 +1,7 @@
 package records_test
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -343,6 +344,86 @@ func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
 		changed, err := project.Change(projectPath, []byte(projectFile), records.SetField(name, value))
 		if err == nil || !strings.Contains(err.Error(), strconv.Quote(name)) || !strings.Contains(err.Error(), "UTF-8") {
 			t.Errorf("Change() of %s = %q, %v, want a refusal that names the field", name, changed, err)
+		}
+	}
+}
+
+func TestAChangeOfAGroupKeepsTheCommentsInsideIt(t *testing.T) {
+	storage := func(more map[string]records.Destination) map[string]records.Destination {
+		all := map[string]records.Destination{"spikes": {Storage: "local"}}
+		maps.Copy(all, more)
+		return all
+	}
+	rules := map[string]records.Destination{"contracts": {Storage: "local", Path: "rules"}}
+	fixed, user := records.Language{Mode: "fixed", Language: "Portuguese"}, records.Language{Mode: "user"}
+	for _, c := range []struct {
+		name, group string
+		value       any
+		given, want string
+	}{
+		{"an entry is added", "storage", storage(rules),
+			"storage:\n  # mine\n  spikes:\n    storage: local\n",
+			"storage:\n  contracts:\n    storage: local\n    path: rules\n  # mine\n  spikes:\n    storage: local\n"},
+		{"another entry changes", "storage", storage(rules),
+			"storage: # where\n  # one\n  # two\n  contracts: # a\n    # deep\n    storage: local # b\n    path: 'old' # c\n  # three\n  spikes:\n    storage: local # d\n",
+			"storage: # where\n  # one\n  # two\n  contracts: # a\n    # deep\n    storage: local # b\n    path: 'rules' # c\n  # three\n  spikes:\n    storage: local # d\n"},
+		{"the entry above is taken out", "storage", storage(nil),
+			"storage:\n  # one\n  contracts: # gone\n    # deep\n    storage: local # gone\n    path: rules\n  # two\n  spikes:\n    storage: local\n",
+			"storage:\n  # one\n  # deep\n  # two\n  spikes:\n    storage: local\n"},
+		{"the last entry is taken out", "language", user,
+			"language:\n  # one\n  mode: fixed # two\n  # three\n  language: English\n",
+			"language:\n  # one\n  mode: user # two\n  # three\n"},
+		{"the group is on one line", "language", fixed,
+			"language: {mode: user} # mine\n",
+			"language: # mine\n  mode: fixed\n  language: Portuguese\n"},
+		{"the group is in braces on several lines", "language", fixed,
+			"language: {mode: fixed, # one\n  # two\n  language: English}\n",
+			"language:\n  mode: fixed # one\n  # two\n  language: Portuguese\n"},
+		{"a value is below its name", "language", user,
+			"language:\n  mode: # one\n    # two\n    fixed # one\n",
+			"language:\n  # one\n  # two\n  mode: user # one\n"},
+		{"a comment is beside the mark of a block of text", "language", fixed,
+			"language:\n  mode: fixed\n  language: | # one\n    English\n",
+			"language:\n  mode: fixed\n  # one\n  language: Portuguese\n"},
+		{"a comment is as the text", "language", records.Language{Mode: "fixed", Language: "a # b"},
+			"language:\n  mode: fixed\n  language: 'a # b' # b\n",
+			"language:\n  mode: fixed\n  language: 'a # b' # b\n"},
+		{"the comment was part of a text with no quotes", "language", fixed,
+			"language:\n  mode: fixed\n  language: C # 7\n",
+			"language:\n  mode: fixed\n  language: Portuguese\n"},
+		{"a line of a text looks as a comment", "language", fixed,
+			"language:\n  mode: fixed\n  language: |\n    a\n    # b\n",
+			"language:\n  mode: fixed\n  language: Portuguese\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			const above, below = "---\n# far above\n\n# above\n", "  # below\nworktrees: used # yes\n---\nNotes\n"
+			before := above + c.given + below
+			got := change(t, projectPath, before, records.SetField(c.group, c.value))
+			if want := above + c.want + below; got != want {
+				t.Errorf("changed file =\n%s\nwant\n%s", got, want)
+			}
+			if again := change(t, projectPath, got, records.SetField(c.group, c.value)); again != got {
+				t.Errorf("the same change again =\n%s\nwant\n%s", again, got)
+			}
+			windows := change(t, projectPath, string(withWindowsLineEnds(before)), records.SetField(c.group, c.value))
+			if want := string(withWindowsLineEnds(got)); windows != want {
+				t.Errorf("with Windows line ends =\n%q\nwant\n%q", windows, want)
+			}
+		})
+	}
+}
+
+func TestAChangeOfAGroupLeavesWhatIsAroundItAsItIs(t *testing.T) {
+	user := records.Language{Mode: "user"}
+	for given, want := range map[string]string{
+		"\n# far above\n\nlanguage:\n  mode: fixed\n":                                          "\n# far above\n\nlanguage:\n  mode: user\n",
+		"repository: \"a\n  # b\"\nlanguage: # mine\n  mode: fixed\n":                          "repository: \"a\n  # b\"\nlanguage: # mine\n  mode: user\n",
+		"language:\n  # one\n\n  # two\n\n\n# three\n\n  mode: fixed\n\n# below\n":             "language:\n  # one\n  # two\n  # three\n  mode: user\n\n# below\n",
+		"repository: &a user\nlanguage:\n  # with a reference, which YAML reads\n  mode: *a\n": "repository: &a user\nlanguage:\n  mode: user\n",
+	} {
+		before := "---\n" + given + "---\n"
+		if got := change(t, projectPath, before, records.SetField("language", user)); got != "---\n"+want+"---\n" {
+			t.Errorf("%q with another language is %q, want %q", before, got, "---\n"+want+"---\n")
 		}
 	}
 }
