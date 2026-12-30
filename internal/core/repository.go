@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -31,22 +32,28 @@ type NoRepository struct{ reason string }
 func (n NoRepository) Error() string { return n.reason }
 
 func FindRepository(workingDir string) (Repository, error) {
+	_, repository, err := findCheckout(workingDir)
+	return repository, err
+}
+
+func findCheckout(workingDir string) (folder string, repository Repository, err error) {
 	topLevel, err := runGit(workingDir, "rev-parse", "--show-toplevel")
 	var failure gitFailure
 	if errors.As(err, &failure) && strings.Contains(failure.message, "not a git repository") {
-		return Repository{}, NoRepository{fmt.Sprintf("%s is not inside a git repository", workingDir)}
+		return "", Repository{}, NoRepository{fmt.Sprintf("%s is not inside a git repository", workingDir)}
 	}
 	if err != nil {
-		return Repository{}, err
+		return "", Repository{}, err
 	}
 	origin, err := runGit(topLevel, "remote", "get-url", "origin")
 	if errors.As(err, &failure) && failure.exitCode == gitExitNoSuchRemote {
-		return Repository{}, NoRepository{fmt.Sprintf(`the git repository at %s has no remote named "origin"`, topLevel)}
+		return "", Repository{}, NoRepository{fmt.Sprintf(`the git repository at %s has no remote named "origin"`, topLevel)}
 	}
 	if err != nil {
-		return Repository{}, err
+		return "", Repository{}, err
 	}
-	return ParseOrigin(origin)
+	repository, err = ParseOrigin(origin)
+	return filepath.FromSlash(topLevel), repository, err
 }
 
 // The messages of git are read to tell its failures apart, so they must not be translated. A commit that a partial

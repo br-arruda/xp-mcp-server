@@ -93,25 +93,7 @@ func (w Workspace) labelsOrAll(label string) ([]string, error) {
 	if label != "" {
 		return []string{label}, nil
 	}
-	if w.repository == (Repository{}) {
-		return nil, errNotOpened
-	}
-	w.refresh(w.placesOf(""))
-	projects, err := w.projectsIn(w.placesOf(""))
-	if err != nil {
-		return nil, err
-	}
-	var labels []string
-	for _, project := range projects {
-		if w.checkBelongs(project) == nil {
-			labels = append(labels, project.Label)
-		}
-	}
-	if len(labels) == 0 {
-		// It says why there is none, and what to do.
-		_, err = w.chooseRefreshed("")
-	}
-	return labels, err
+	return w.Labels()
 }
 
 // themesToTags leaves with its theme an item that is written as it was, for nothing of it changes.

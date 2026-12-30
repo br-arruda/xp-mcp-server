@@ -76,7 +76,9 @@ func (w Workspace) BringNow(label string) {
 	if w.exchanges == nil {
 		return
 	}
-	for _, place := range w.placesOf(label) {
+	// What is wrong with the choice of the project is said by the reading that follows.
+	named, _ := w.nameProject(label)
+	for _, place := range w.placesOf(named.label) {
 		if !slices.Contains(w.exchanges.brought, place) {
 			w.exchanges.brought = append(w.exchanges.brought, place)
 			w.keep(place, w.storeIn(place).ExchangeNow())

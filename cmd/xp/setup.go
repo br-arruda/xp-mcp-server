@@ -106,7 +106,7 @@ func checkParts(flags *flag.FlagSet, only string, answer hooksAnswer) error {
 	var leftOut error
 	flags.Visit(func(given *flag.Flag) {
 		switch {
-		case only == skillPart && slices.Contains([]string{"accept-hooks", "decline-hooks", "project"}, given.Name):
+		case only == skillPart && slices.Contains([]string{"accept-hooks", "decline-hooks", "project", shortOfProject}, given.Name):
 			leftOut = misuse{"--" + given.Name + " is of the records, which --only " + skillPart + " leaves out"}
 		case only == hooksPart && given.Name == "skill-name":
 			leftOut = misuse{"--skill-name is of the skill, which --only " + hooksPart + " leaves out"}

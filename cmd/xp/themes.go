@@ -9,7 +9,7 @@ import (
 )
 
 func themesFlags(flags *flag.FlagSet) (project *string, toTags *bool) {
-	return flags.String("project", "", "label of the project; without it, every project of this repository"),
+	return projectFlagSaying(flags, "label of the project; without it, every project of this repository"),
 		flags.Bool("to-tags", false, "write the tags in place of the themes, in one commit for each project; without it, only say what would change")
 }
 

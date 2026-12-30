@@ -23,6 +23,8 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
 The verb comes first, then the type of record. For a story, a spike or a bug the type may be left out,
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
+The project of a command is the one of -p or --project, or else the one of the variable XP_PROJECT, the default of the folder, that use sets,
+or the only one of the repository.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
@@ -61,6 +63,7 @@ projects, iterations and items, and a search, with csv or tsv.
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
   sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
+  use                                    say which project the commands in this folder are of, and why; with the label of one, make it the default of the folder, on this machine
   setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; ask about the programs that xp calls and that were not confirmed on this machine; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
@@ -105,6 +108,7 @@ var subcommands = map[string]subcommand{
 	"recover": recoverItem,
 	"sync":    syncRecords,
 	"setup":   setUpTheMachine,
+	"use":     useProject,
 }
 
 func main() {
@@ -525,7 +529,15 @@ const (
 )
 
 func projectFlag(flags *flag.FlagSet) *string {
-	return flags.String("project", "", "label of the project")
+	return projectFlagSaying(flags, "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
+}
+
+const shortOfProject = "p"
+
+func projectFlagSaying(flags *flag.FlagSet, usage string) *string {
+	project := flags.String("project", "", usage)
+	flags.StringVar(project, shortOfProject, "", "the same as --project")
+	return project
 }
 
 func parse(flags *flag.FlagSet, args []string, arguments ...string) error {
@@ -565,12 +577,16 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 	again := flag.NewFlagSet("", flag.ContinueOnError)
 	again.SetOutput(io.Discard)
 	flags.VisitAll(func(each *flag.Flag) {
+		given := each.Name
+		if given == shortOfProject {
+			given = projectType
+		}
 		note := func(string) error {
-			if seen[each.Name] && !slices.Contains(repeatableFlags, each.Name) {
-				name = each.Name
+			if seen[given] && !slices.Contains(repeatableFlags, given) {
+				name = given
 				return errors.New("given twice")
 			}
-			seen[each.Name] = true
+			seen[given] = true
 			return nil
 		}
 		if yesOrNo, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && yesOrNo.IsBoolFlag() {
