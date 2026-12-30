@@ -42,6 +42,7 @@
 
 - **Write everything in this repository in English: code, names, messages, tool descriptions, comments, documentation, records and commit messages.** _Source: owner's decision 2026-12-13; ADR-005-record-language-setting_
 - **Do not write a comment that explains what the code does or how it does it; comment only the reason, and only when it cannot be easily derived from the code.** _Source: owner's decision 2026-12-13_
+- **Bring an open decision to the person only after investigating it, with its alternatives, what each costs and one recommended; never ask a question with no alternatives.** _Source: owner's decision 2026-12-29_
 - **Write every commit message and every pull request title as a Conventional Commit, `<type>[(scope)]: <description>`, with one of the types `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test` or `spike`. The scope is optional, and the description states the intent of the change. A merge commit keeps the message git or GitHub gives it, and a `fixup!`, `squash!` or `amend!` commit is squashed before the push.** _Source: owner's decision 2026-12-14: merges are made without squash, so every commit of a branch lands on `master` as it is_
 - **Write every script of the project, and every task of `mise.toml`, in nushell.** _Source: owner's decision 2026-12-21; ADR-019-the-language-of-the-scripts_
 - **In markdown, write a paragraph, and the text of an item of a list, in one line, with no line break inside it but one that is meant to be shown.** _Source: story 213_
@@ -68,5 +69,7 @@
 - **No tool of the MCP server deletes or recovers a record, nor answers the content of a deleted one; only the command line does.** _Source: owner's decision 2026-12-14: an assistant must not be able to take a record out of sight; ADR-015-the-rules-of-the-method_
 
 - **Never open another process to read its memory; only what the system publishes about it, such as its name, is read.** _Source: owner's decision 2026-12-22; ADR-008-writing-the-records_
+
+- **In the browser of the person, use only the tab that they gave: never list, read or open another.** _Source: owner's decision 2026-12-29_
 
 ## Revoked
