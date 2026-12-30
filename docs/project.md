@@ -6,7 +6,7 @@ This document holds the vision and the architecture of the project. The rules ev
 
 - **Repository:** a git repository of code, identified by its `origin`. A project may touch none, one or several.
 - **Records:** the projects, iterations, stories, spikes and bugs, one markdown file each, in a git repository of their own for each organization, outside the checkout.
-- **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`. Its records have their own remote, and nothing in them refers to the ones of another. `-o` or the variable `XP_ORGANIZATION` says it too, and outside a checkout there is a default one of the machine.
+- **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`. Its records have their own remote, and nothing in them refers to the ones of another. How a command knows its organization is in ADR-006.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, with its own records and a list of the repositories that it touches: none, one or several. A repository may be in several projects, at the same time or in sequence.
 - **Default project:** the one that a folder is about, as `xp use` said it on that machine for the clone or the worktree that is there.
@@ -94,7 +94,7 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** Go.
 - **Runs on:** inside the binary.
-- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; choose the organization by the flag, the variable `XP_ORGANIZATION`, the `origin` or, outside a checkout, the default of the machine; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had, unless every call names its own; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the repository that the settings of the project name when they are inside it.
+- **Responsibility:** identify the repository, if there is one, at start, from the working directory and the git `origin`; find the organization, as ADR-006 says; choose the project by the name in the command, the variable `XP_PROJECT`, the default of the folder, or the only one of the repository, and keep a session of the server in the one that it first had, unless every call names its own; find what other projects have about an item; enforce the methodology's invariants; compute the order and what is next; search the items by words; read the documents that govern the code, and write none; say what a person has to correct in which file; and resolve the places of the artifacts, relative to the root of the repository that the settings of the project name when they are inside it.
 - **Talks to:** the records, through the store; the files that govern the code, which it only reads; the `config.toml` of the host, where it writes only what the person confirms.
 
 ### Store of the records
