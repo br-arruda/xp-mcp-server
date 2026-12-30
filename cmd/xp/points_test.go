@@ -25,3 +25,21 @@ func TestShowIterationAndTheBacklogSayThePointsOfTheIterationAndWhatHasNoEstimat
 		t.Errorf("xp backlog printed\n%s\nwant it to say %q", backlog, want)
 	}
 }
+
+func TestEditTakesTheEstimateAway(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--points", "5", "Estimated")
+
+	cleared := mustRun(t, checkout, "edit", "--points", "", "2")
+
+	if shown := mustRun(t, checkout, "show", "2"); strings.Contains(cleared+shown, "**Points:**") {
+		t.Errorf("xp edit --points \"\" printed\n%s\nand xp show\n%s\nwant no points", cleared, shown)
+	}
+	for _, args := range [][]string{{"edit", "--points", " ", "2"}, {"create", "story", "--points", "", "Story"}} {
+		if _, stderr, status := runXP(t, checkout, args...); !strings.Contains(stderr, "use one of 1, 2, 3, 5, 8, 13 or 21") || status != 2 {
+			t.Errorf("xp %q: error output %q, exit status %d; want the scale and 2", args, stderr, status)
+		}
+	}
+}

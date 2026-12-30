@@ -190,14 +190,18 @@ func nobodyToAsk(missing []string) error {
 
 func storyFlags(flags *flag.FlagSet, fields map[string]any) {
 	criteriaFlag(flags, fields)
-	flags.Func("points", "estimate of the story, one of "+core.StoryPointScale, func(value string) error {
-		points, err := strconv.Atoi(value)
-		if err != nil {
-			return errors.New("use one of " + core.StoryPointScale)
-		}
-		fields["points"] = points
-		return nil
-	})
+	flags.Func("points", pointsUsage, func(value string) error { return setPoints(fields, value) })
+}
+
+const pointsUsage = "estimate of the story, one of " + core.StoryPointScale
+
+func setPoints(fields map[string]any, value string) error {
+	points, err := strconv.Atoi(value)
+	if err != nil {
+		return errors.New("use one of " + core.StoryPointScale)
+	}
+	fields["points"] = points
+	return nil
 }
 
 func criteriaFlag(flags *flag.FlagSet, fields map[string]any) {

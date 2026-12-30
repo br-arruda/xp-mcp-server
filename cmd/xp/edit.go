@@ -74,7 +74,14 @@ const codeUsage = "where a spike has its code in the repository of the code: `<b
 func editFlags(flags *flag.FlagSet) (project *string, output *outputFormat, fields map[string]any) {
 	project, output, fields = projectFlag(flags), outputFlag(flags), map[string]any{}
 	textFlag(flags, fields, "title", "title", "the new title")
-	storyFlags(flags, fields)
+	criteriaFlag(flags, fields)
+	flags.Func("points", pointsUsage+`; "" takes it away`, func(value string) error {
+		if value == "" {
+			fields["points"] = value
+			return nil
+		}
+		return setPoints(fields, value)
+	})
 	spikeFlags(flags, fields)
 	evidenceFlag(flags, fields)
 	textFlag(flags, fields, "findings", "findings", "the findings of a bug so far, one markdown text: the path followed, with what was ruled out and how, and the root cause")
