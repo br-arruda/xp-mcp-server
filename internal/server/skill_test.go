@@ -103,6 +103,22 @@ func TestTheSkillCallsTheOneOfTheContractAtTheSecondCorrectionOfTheSameBehaviour
 	t.Error("SKILL.md does not say to use `xp-contract` when the user corrects the same behaviour a second time")
 }
 
+// The names of the tools and of the field mark the steps, because a heading may be reworded.
+func TestARefinementSearchesThenWritesInTheItemThenBringsAlternativesAndOnlyThenWritesTheAcceptance(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join(skillFolder, "references", "refinement.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := string(content)
+	for _, step := range []string{"`search_items`", "`change_text`", "alternatives", "`acceptance_criteria`"} {
+		_, rest, found := strings.Cut(after, step)
+		if !found {
+			t.Fatalf("refinement.md does not have %s after the steps that come before it", step)
+		}
+		after = rest
+	}
+}
+
 func TestEachSmallSkillCitesOnlyToolsOfTheServerAndTheOnesThatItNeeds(t *testing.T) {
 	registered := registeredTools(t)
 

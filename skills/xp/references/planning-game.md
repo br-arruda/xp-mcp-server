@@ -12,9 +12,9 @@ Propose one or more iterations, as many as the user wants to plan, from what is 
 
 ## 3. Stories
 
-Use the stories already asked for and ask only about the scope still undefined. Do not invent stories. For each one, agree on:
+Use the stories already asked for, and do not invent others. One that is vague, or whose scope is undefined, is refined first ([refinement.md](refinement.md)). For each one, agree on:
 
-- **Acceptance criteria** that can be verified; `(client)` starts one that only the client can. A vague story is refined before any estimate.
+- **Acceptance criteria** that can be verified; `(client)` starts one that only the client can.
 - **Points:** 1 trivial, 2 simple, 3 medium, 5 complex, 8 very complex, 13 large and still one story, 21 the most the server takes: propose breaking it. Below 21 propose it only when the user asks: some work is complex and whole, and dividing it only for the size makes artificial parts. With no ground to estimate, by "Signs of a spike" in [SKILL.md](../SKILL.md), do not guess: propose a spike ([spike.md](spike.md)), and see section 6.
 - **Breakdown by layer:** one explicit task for each layer the story touches, leaving none out. For "sign in": frontend (form with validation and error), backend (the endpoint that returns a token), integration (the frontend handles a refusal) and database (the schema of the user).
 - **Test strategy:** unit always; integration when there is a boundary; end to end when it is a journey. A journey generates a child story `[E2E] <story>`, with the whole flow as its acceptance, its own estimate and the tag `tests`.

@@ -17,8 +17,8 @@ The priority says where the item goes: `insane` to the open iteration, always, a
 
 1. Call `search_items` of the MCP server `xp`, once for each way to say the idea, with one or two `words` of it. When an item already asks for the idea, write nothing and answer with that item. Then call `read_backlog`, which names the open iterations.
 2. Call `read_settings`: the language of the records, and where the decisions of the project live. Read the decisions that touch the idea.
-3. Look for the distinct ways to solve the problem. When the decisions point to one, write the item with it and the reasoning of why, and ask nothing.
-4. Otherwise ask at most 3 questions, in one prompt of options of the assistant, each option with its cost, yours first, and "I do not know"; where there is no such prompt, as a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.
+3. Look, with no question, for the distinct ways to solve the problem and what each costs, also in the code and in the documentation of what is used. When the decisions point to one, write the item with it and the reasoning of why, and ask nothing.
+4. Otherwise ask at most 3 questions, in one prompt of options of the assistant. The options of each question are the answers that you found, with what each costs: first the one you recommend, with the reason, and last "I do not know". Where there is no such prompt, write a numbered list in the text, with the options lettered. "I do not know" leads to another way, or to another question that helps to answer the first, within the same 3.
 5. Estimate in the points of [planning-game.md](../xp/references/planning-game.md).
 
 A defect needs neither a way to solve it nor points: ask only for the evidence that is missing.
@@ -27,7 +27,7 @@ A defect needs neither a way to solve it nor points: ask only for the evidence t
 
 - **A story,** with `create_story`: a short `title`, the `acceptance_criteria` taken from the idea, the `points`, the `priority`, the idea as the person said it in `origin`, and the `iteration`, if it goes to one.
 - **A defect,** with `create_bug`: a short `title`, the `evidence` that the person gave, the `priority`, their words in `origin`, and the `iteration`, if it goes to one.
-- **An idea still to be thought through,** when no question is left that helps or the person has no time now: the same one item, with `needs_refinement`. The `title` and the words of the person in `origin` are enough: its refinement investigates.
+- **An idea still to be thought through,** when it asks for a longer investigation, no question is left that helps or the person has no time now: the same one item, with `needs_refinement`. The `title` and the words of the person in `origin` are enough: its refinement investigates.
 - **At 21 points,** write the story and suggest a refinement: it investigates and reorganizes the idea, without having to break it.
 - **A spike first,** with `create_spike`, when an estimate or a decision of the idea depends on something nobody checked, by the signs of a spike in [SKILL.md](../xp/SKILL.md) and [spike.md](../xp/references/spike.md): its `uncertainties`, a `time_box` you propose, and the idea it serves in `origin`. The story comes with its findings; say so.
 - **Then the notes,** only when there is something to tell that no field says, with `change_text` on the item just created, with `append` and a `text` that opens with the heading `## Notes`. In a few lines, repeating no field, such as the priority or the iteration: why this way to solve it, what was asked and answered, and what is still open. Never put these in the decisions of the item, which hold only what was decided.

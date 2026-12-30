@@ -40,7 +40,7 @@ Do not impose a rigid sequence of phases. A gap blocks a change only when it aff
 
 Take the item that `next` names, unless the user names another. With `next_is_refinement`, what comes is its refinement, not its code: investigate first. An `insane` one comes before what is in progress: what `to_resume` names when you start it stays as it is, and you go back to it when it ends. One already in progress is resumed without changing its status, when it is yours. An item under `waiting` depends on others that are not done: do not start it unless the user asks. One under `blocked` waits for something outside the records: do not start it before the user says that the wait is over.
 
-**Signs of a spike.** Propose one (in a refinement, run it), with its uncertainties and a time box, when the next decision or estimate depends on something nobody has done or checked: whether it can be done; how a library, an API, a platform or an infrastructure really behaves when the documentation does not settle it; a performance or a limit that only a measurement shows; two alternatives that only an experiment tells apart. It is not a spike when it is a preference or a product choice (the user decides) or a documented use of a tool (read the documentation first). In doubt, say which assumption was not checked and propose the spike instead of deciding as if it were proven.
+**Signs of a spike.** Propose one (in a refinement, as [references/refinement.md](references/refinement.md) says), with its uncertainties and a time box, when the next decision or estimate depends on something nobody has done or checked: whether it can be done; how a library, an API, a platform or an infrastructure really behaves when the documentation does not settle it; a performance or a limit that only a measurement shows; two alternatives that only an experiment tells apart. It is not a spike when it is a preference or a product choice (the user decides) or a documented use of a tool (read the documentation first). In doubt, say which assumption was not checked and propose the spike instead of deciding as if it were proven.
 
 ## Moving between activities
 
@@ -52,7 +52,7 @@ Changing procedure neither creates a new approval step nor revokes one already g
 
 Whatever needs the client's decision, answer or action is asked, never only mentioned. When the environment has a tool that asks a question with options, use it: one question for each thing that waits, each complete by itself, with the options that exist and yours first. Without such a tool, end the message with the question in a paragraph of its own.
 
-A sentence inside a report does not count. Before ending a message, go through what is open and waits for the client (a validation, a refinement, a choice, an approval) and ask about each, or say that nothing waits.
+A sentence inside a report does not count. Before ending a message, go through what is open and waits for the client (a validation, the decisions of a refinement already investigated, a choice, an approval) and ask about each, or say that nothing waits.
 
 ## Rules of the records
 
@@ -61,7 +61,7 @@ A sentence inside a report does not count. Before ending a message, go through w
 - An item is pending, in progress, done or discarded. An abandoned item is discarded, with a reason, and never marked as done, not even to finish the iteration.
 - Nothing closed is reopened. What comes after it is a new item, or a new iteration that says it extends the earlier one.
 - Work for another project is an item of that project, done by an agent opened there. No agent writes in the repository of another project.
-- Do not invent stories, decisions, context, alternatives or evidence.
+- Do not invent stories, decisions, context, alternatives or evidence. An alternative that your investigation found is not invented: say what it rests on.
 - When the user corrects the same behaviour a second time, use the skill `xp-contract`, which proposes the rule of the contract that would have prevented it.
 - A project may use no ADRs, by a rule of its contract. Then none is written or proposed, and [references/decisions.md](references/decisions.md) says where a decision goes, for every procedure that asks to record one.
 
