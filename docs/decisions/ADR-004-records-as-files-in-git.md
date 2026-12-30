@@ -30,7 +30,7 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 
 **The title is a heading because the tools of markdown look for one.** A language server, the program that tells an editor where a link leads and what cites a file, was tried with one (marksman): it finds what cites an item only from a heading of level 1, and answers nothing for a title in the fields. With the title in both places there would be two to keep equal, and a checker of markdown that counts the field as a heading would see two first headings. The rest of the line is the title as it is written, with nothing escaped but a line break. Whoever asks xp for an item, or creates one, still gets and gives the title by itself.
 
-**A line break in a title is written as `<br>`.** A title may have one, because a field in YAML could hold it, and a heading is one line. The mark goes in the place of each break, and the title is kept whole. The other ways were to leave the record in its old folder until a person corrected the title, to change the break into a space, or to keep such a title in a field too, with its first line as the heading. The first asks for work by hand, the second changes what a person wrote, and the third has the title in two places.
+**A line break in a title is written as `<br>`.** A title may have one, because a field in YAML could hold it, and a heading is one line. The mark goes in the place of each break, and the title is kept whole. The other ways were to leave the record in its old folder until a person corrected the title, to change the break into a space, or to keep such a title in a field too, with its first line as the heading. The first asks for work by hand, the second changes what a person wrote, and the third has the title in two places. In a heading `<br>` is always a line break, also when a person wrote it, or when a title of before had it as text, and nothing escapes it. The cost, which the owner accepted, is that a title cannot show the text `<br>`.
 
 **A project is in `projects/<project>/`,** in the repository of its organization, whether it has a repository of code or not. Before, its folder was inside two others, named after the organization and the repository. Its place would then depend on a repository that the project may not have, or may get later (ADR-007), and to move it would break the links to all its items. By its label alone, it moves only if the project is renamed. The organization stays, but outside: it is the folder where the whole repository of records is, and in no path inside it.
 
@@ -56,7 +56,7 @@ What the records may hold is told by a number at their root, their model, and an
 
 **All the projects of a repository of records pass together, in one commit of its own,** before anything else is written by an xp that knows the new places. Until then it reads the old ones as they are. One project at a time was the other way. It was left because the model is one for all of them, so an older xp would stop at the first project anyway, and because a link from one project to another would have to be corrected each time that one of the two passed.
 
-**Two projects of one organization with the same label are told apart before.** They would get the same folder. The passage is refused while there are any, and names them, for the user to rename all but one. In two organizations the same label is no obstacle. A command that renames a project is needed for this, and is not designed (ADR-011).
+**Two projects of one organization with the same label are told apart before.** They would get the same folder. The passage is refused while there are any, and names them, for the user to rename all but one. In two organizations the same label is no obstacle. It is done with `xp edit project --label <new>` (ADR-007).
 
 **The user says yes first.** An older xp shows no backlog once the records have passed, as told below, so nobody should find it out by surprise. xp says so, asks at `xp setup`, and refuses every write until then, with what to run; reading goes on. The other way was that the first write does the passage with no question, as with the other models, and it was left for that surprise. An assistant never answers for the user. Only the machine that does the passage asks: the others receive it done.
 
@@ -82,9 +82,8 @@ What the records may hold is told by a number at their root, their model, and an
 
 ### Left open
 
-The owner did not decide these, and each waits for them.
+The owner did not decide this, and it waits for them.
 
-- **A title that already has the text `<br>`.** xp would read it back as a line break. How the two are told apart, if they are, was not said.
 - **How a repository with projects of several organizations is divided.** It was not said how each one keeps its history, which one keeps the remote of today and which gets a new one, what becomes of the old repository, whether one yes is enough for all of them, or how a machine that did not do the passage gets its records in the new folders. Nor was it said what becomes of a link, written by hand, from a project to one of another organization, or of a project that has today a folder and a remote of its own, when the rest of its organization is elsewhere.
 
 ## Consequences
@@ -112,4 +111,4 @@ The owner did not decide these, and each waits for them.
 - **2026-12-23:** the text is led by the question that it answers; the rules of the method went to ADR-015, and the order of the work to ADR-016.
 - **2026-12-27:** an item may be in the backlog, in no iteration; a move needs no version.
 - **2026-12-29:** an item is in the folder of its type and no longer in the one of its iteration, which is a field; its title is the first heading of its text and no longer a field; how the records of before pass to it. On the same day the owner decided what was left open: the title of an iteration is a heading too; the passage waits for a yes; what becomes of a file that cannot be read, of an item in an old folder and of a text that has a heading of level 1. Then also that every project is in `projects/<project>/`, and that the passage waits until no two have the same label. What becomes of a title with a line break was then seen to be missing, and was left open.
-- **2026-12-30:** each organization has a repository of records of its own, to whose folder the passage takes the records of today, and the label of a project is unique only in its organization. A line break in a title is written as `<br>` in the heading. What these leave without an answer is [left open](#left-open).
+- **2026-12-30:** each organization has a repository of records of its own, to whose folder the passage takes the records of today, and the label of a project is unique only in its organization. A line break in a title is written as `<br>` in the heading, where that text is always a break. What these leave without an answer is [left open](#left-open).

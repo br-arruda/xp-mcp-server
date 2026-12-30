@@ -36,7 +36,7 @@ The question is: **how does an item refer to one of another project, so that it 
 
 **What is not the name of a project is not a citation.** What comes before the `#` has to be the label of a project of the same organization, where it is unique (ADR-007). So `acme/shop#42`, by which GitHub names an issue of a repository, stays as text. Nor is a number alone one: inside a project, "see 66" stays plain text (ADR-004).
 
-**A name that comes to mean two projects is corrected by a person.** Two machines, working apart, may create projects with the same label in one organization. The exchange then stops as a conflict, and a person renames one of them (ADR-011). xp shows the citations already written with that label as something to correct, and does not choose which project they mean. Whether the command that renames a project, which is not designed, corrects any of them is not decided.
+**A name that comes to mean two projects is corrected by a person.** Two machines, working apart, may create projects with the same label in one organization. The exchange then stops as a conflict, and a person renames one of them (ADR-011). xp shows the citations already written with that label as something to correct, and does not choose which project they mean. In any other case nothing is in doubt: `xp edit project --label`, which renames a project, writes again the links and the dependencies that cite it (ADR-007).
 
 **The link follows the item.** It does not break when the item is planned, because its file does not move (ADR-004). An item gets another number only when two machines created the same one (ADR-011). xp then corrects the fields and the links that it wrote, in this project and in the others, as it already corrects the dependencies.
 
@@ -74,4 +74,4 @@ The project of an assistant is the one that its session is about (ADR-007). It m
 ## Revisions
 
 - **2026-12-29:** the owner decided, on the day of the record, most of what it left open: how a reserved project is reached, where its name is seen and what it may leave in another project; what happens to a short name that comes to mean two projects; and that a number inside a project stays plain text. Then also the last two: a name written by hand becomes a link when xp next writes the item, and the server refuses what an assistant may not do in another project.
-- **2026-12-30:** a reference never crosses organizations, whose records are now apart, and a label is unique only in its organization. Two projects created apart with one label are a conflict of the exchange. A session in which every call names its project is held to none.
+- **2026-12-30:** a reference never crosses organizations, whose records are now apart, and a label is unique only in its organization. Two projects created apart with one label are a conflict of the exchange. The citations of a project follow its new label. A session in which every call names its project is held to none.
