@@ -39,7 +39,7 @@ Two other lists were rejected. The one of every commit, with those of the docume
 ## Consequences
 
 - Whoever can join a pull request can publish, and there is no moment to look at a version before it goes out: what is on `master` is taken as ready.
-- Whoever wrote a pull request can still change its description after it was joined, and the notes would then say what nobody reviewed. This is accepted: the release follows the join by minutes, only who can write in the repository joins a change, and the text goes to the notes alone, never to a file of the release. Nor can it pass for another part of the notes or hide one: its headings are put below the ones of the notes, and a text that could leave a block of code, a comment or HTML open is left out, with a warning in the log.
+- Whoever wrote a pull request can still change its description after it was joined, and the notes would then say what nobody reviewed. This is accepted: the release follows the join by minutes, only who can write in the repository joins a change, and the text goes to the notes alone, never to a file of the release. Nor can it hide another part of the notes or pass for one, because only plain text is copied: paragraphs, lists and code inside a line. A description with anything else in that section, as a heading, a block of code or HTML, is left out, with a warning in the log.
 - A pull request whose description says nothing for who uses xp is only in the lists.
 - The type of a commit is no longer only a word: a wrong one releases too much, or nothing.
 - A release that fails leaves no tag, and its commits go out in the next one.

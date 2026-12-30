@@ -5,11 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 const lists = "## Changelog\n### Features\n* abc: feat: the third\n"
@@ -118,7 +125,7 @@ func same(t *testing.T, got, want string) {
 
 func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 	folder, answers := aClone(t,
-		aPullRequest{"feat(cli): the first", section("<!-- What they see. -->\r\n\r\nOne.\r\n\r\n```markdown\r\n## A heading of a record\r\n```\r\n\r\n**Before updating:** nothing to do.")},
+		aPullRequest{"feat(cli): the first", section("<!-- What they see. -->\r\n\r\nOne.\r\n\r\n**Before updating:** nothing to do.")},
 		aPullRequest{"ci: with no section", "Bumps a library."},
 		aPullRequest{"ci: with no text", section("<!-- What they see. -->")},
 		aPullRequest{"fix!: the second", section("Two.")},
@@ -130,8 +137,6 @@ func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 
 One.
 
-`+"```markdown\n## A heading of a record\n```"+`
-
 **Before updating:** nothing to do.
 
 ### the second ([#10](https://example.com/pull))
@@ -139,61 +144,188 @@ One.
 Two.`))
 }
 
+const ofChanges = "## What changes for who uses xp\n\n"
+
 // The text of a pull request may change after the merge, when nobody reviews it.
-func TestASectionThatWouldSpoilTheNotesBelowItIsLeftOutAndNamed(t *testing.T) {
+func TestASectionWithAnythingButPlainTextIsLeftOutAndNamed(t *testing.T) {
 	for name, text := range map[string]string{
-		"a block of code with no end":                  "One.\n\n```sh\nxp backlog",
-		"a block that another character does not end":  "```\none\n~~~",
-		"a block that a shorter line does not end":     "````\none\n```",
-		"a block that a line with a word does not end": "```\none\n``` two",
-		"a block that ends outside its list":           "- one\n\n  ```\n  two\n```",
-		"a block of a quote that the quote leaves":     "> ```\n> one\n\ntwo\n> ```",
-		"a comment with no end":                        "One.\n\n<!-- What they see.",
-		"HTML that hides what comes after it":          "<details>\n\nOne.",
-		"HTML beside code":                             "`one` <details> `two`",
-		"HTML that only looks like code":               "One \\` <details> ` two.",
-		"HTML after code of the line before":           "One ` two\nthree ` <details> ` four ` five.",
-		"a title over a line of dashes":                "One.\n\nSecurity\n--------",
-		"a title that ends as a heading, far inside":   "One\n    ## Security\n---",
-		"a title over a line of equals":                "One.\n\n- Changelog\n  ===",
+		"a block of code":                            "```\none\n```",
+		"a block of code with no end":                "One.\n\n```sh\nxp backlog",
+		"a block that another character ends":        "```\none\n~~~",
+		"a block that a shorter line ends":           "````\none\n```",
+		"a sample in a longer block":                 "````markdown\n```\n## Heading\n```\n````\n\nOne.",
+		"another character in a block":               "```\n~~~\n## Heading\n```\n\nOne.",
+		"a block that ends outside its list":         "- one\n\n  ```\n  two\n```",
+		"a block of a quote that the quote leaves":   "> ```\n> one\n\ntwo\n> ```",
+		"a block of tildes":                          "~~~\none\n~~~",
+		"HTML in a paragraph, as in a block":         "One thing changes\n2. ~~~\n   <details>\n   ~~~",
+		"a comment in a paragraph, as in a block":    "One thing changes\n2. ~~~\n   <!--\n   ~~~",
+		"a heading in a paragraph, as in a block":    "One thing changes\n2. ~~~\n   ## Security\n   ~~~",
+		"HTML far inside, after a paragraph":         "One.\n    ~~~\n    <details>\n    ~~~",
+		"a comment with no end":                      "One.\n\n<!-- What they see.",
+		"a comment of many lines":                    "One.\n\n<!-- two\nthree -->",
+		"a comment with something after it":          "<!-- One. --> two",
+		"HTML that hides what comes after it":        "<details>\n\nOne.",
+		"HTML beside code":                           "`one` <details> `two`",
+		"HTML that only looks like code":             "One \\` <details> ` two.",
+		"HTML after code of the line before":         "One ` two\nthree ` <details> ` four ` five.",
+		"HTML between longer marks of code":          "One ``two` <details> `three``.",
+		"HTML after a mark of code in code":          "One `two``three` <details>",
+		"a character written as HTML":                "One &lt;details&gt;.",
+		"a title over a line of dashes":              "One.\n\nSecurity\n--------",
+		"a title over one dash":                      "Security\n-",
+		"a title over a line of dashes, in a list":   "- Security\n  ---",
+		"a title over a line of equals":              "One.\n\nChangelog\n===",
+		"a title that ends as a heading, far inside": "One\n    ## Security\n---",
+		"a line across the page":                     "One.\n\n***\n\nTwo.",
+		"a line of dashes across the page":           "One.\n\n---\n\nTwo.",
+		"a heading of the section":                   "One.\n\n### Security",
+		"a heading after a space":                    "One.\n\n ## Security",
+		"a heading before a tab":                     "One.\n\n##\tSecurity",
+		"a heading inside a list":                    "- ## Security",
+		"a heading inside a quote":                   "> ## Security",
+		"a numbered list":                            "1. One.",
+		"a list of asterisks":                        "* One.",
+		"a list far inside":                          "- one\n    - two",
+		"a table":                                    "one | two\n--- | ---",
+		"a link that another part would take":        "[Security]: https://example.com",
+		"an image":                                   "![one](https://example.com/one.png)",
+		"a line that starts with a tab":              "\tOne.",
+		"text that is written from right to left":    "One \u202etwo.",
 	} {
 		t.Run(name, func(t *testing.T) {
-			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + text + "\n"}, aPullRequest{"fix: the second", section("Two.")})
+			folder, answers := aClone(t, aPullRequest{"fix: the first", ofChanges + text + "\n"}, aPullRequest{"fix: the second", section("Two.")})
 			notes, said := theNotes(t, folder, answers)
-			same(t, notes, over("## What changes for who uses xp\n\n### the second ([#8](https://example.com/pull))\n\nTwo."))
+			same(t, notes, over(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
 			contains(t, said, "::warning::", "#7")
 		})
 	}
 }
 
-func TestASectionIsCopiedAsMarkdownReadsIt(t *testing.T) {
-	for name, test := range map[string]struct{ text, want string }{
-		"a sample in a longer block":        {"````markdown\n```\n## Heading\n```\n````\n\nOne.", ""},
-		"another character in a block":      {"```\n~~~\n## Heading\n```\n\nOne.", ""},
-		"a block of a list":                 {"- one\n\n  ```\n  ## Heading\n  ```\n- two", ""},
-		"a block of a quote":                {"> ```\n>\n> ## Heading\n> ```", ""},
-		"a sample in a list, far inside":    {"```\n    ```\n## Heading\n```", ""},
-		"a comment in a block":              {"```\n<!-- one\n```", ""},
-		"code with what looks like HTML":    {"`xp show <number>` and `<!-- one`, at <https://example.com>.", ""},
-		"a line of dashes":                  {"One.\n\n---\n\nTwo.", ""},
-		"the spaces of the first line":      {"    one\n\nTwo.", ""},
-		"a comment of many lines":           {"One.\n\n<!-- two\nthree --> four", "One.\n\n\n four"},
-		"a heading of the section":          {"One.\n\n### Security\n\nTwo.", "One.\n\n#### Security\n\nTwo."},
-		"a heading of the last level":       {"###### One", "###### One"},
-		"a heading inside a list":           {"- ## Security", "- #### Security"},
-		"a heading inside a quote":          {"> #\tSecurity", "> ####\tSecurity"},
-		"the next heading, after a space":   {"One.\n\n ## Security\n\nTwo.", "One."},
-		"the next heading, before a tab":    {"One.\n\n##\tSecurity\n\nTwo.", "One."},
-		"the next heading, of the document": {"One.\n\n# Security\n\nTwo.", "One."},
-	} {
+func TestASectionOfPlainTextIsCopiedWhole(t *testing.T) {
+	texts := map[string]string{
+		"lines of a paragraph":           "One, \"two\"\n**three:** (four)\n`five`",
+		"code with what is not plain":    "`xp show <number>`, `<!-- one`, `a & b`, `\\` and `## Notes`.",
+		"a list in a list, with more":    "- one\n  - two\n\n  Three.\n- `four`",
+		"a version and a number":         "0.25.0 is the first.\n\n3 of them.",
+		"a paragraph with other letters": "Não há nada a fazer — só atualizar.",
+	}
+	for _, file := range []string{"what-changes-43.md", "what-changes-47.md"} {
+		content, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[file] = strings.TrimSpace(strings.ReplaceAll(string(content), "\r\n", "\n"))
+	}
+	for name, text := range texts {
 		t.Run(name, func(t *testing.T) {
-			if test.want == "" {
-				test.want = test.text
-			}
-			folder, answers := aClone(t, aPullRequest{"fix: the first", "## What changes for who uses xp\n\n" + test.text + "\n"})
+			folder, answers := aClone(t, aPullRequest{"fix: the first", section(text)})
 			notes, _ := theNotes(t, folder, answers)
-			same(t, notes, over("## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"+test.want+""))
+			same(t, notes, over(ofTheFirst+text))
 		})
+	}
+}
+
+func TestTheTemplateOfThePullRequestsAddsNothingToTheNotes(t *testing.T) {
+	template, err := os.ReadFile("../../.github/pull_request_template.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, answers := aClone(t, aPullRequest{"fix: the first", string(template)},
+		aPullRequest{"fix: the second", strings.Replace(string(template), "## How it was checked", "Two.\n\n## How it was checked", 1)})
+	notes, said := theNotes(t, folder, answers)
+	same(t, notes, over(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
+	if strings.Contains(said, "::warning::") {
+		t.Errorf("it warns of the comments of the template:\n%s", said)
+	}
+}
+
+func TestATitleThatIsNotPlainTextIsNotCopied(t *testing.T) {
+	folder, answers := aClone(t, aPullRequest{"fix: <details> of the first", section("One.")})
+	answers[ofAdvisories] = []any{[]any{map[string]any{
+		"state": "published", "summary": "<details>", "html_url": "https://example.com/GHSA-1",
+		"identifiers":     []any{map[string]any{"type": "GHSA", "value": "GHSA-1"}},
+		"vulnerabilities": []any{map[string]any{"patched_versions": "0.2.0"}},
+	}}}
+	notes, _ := theNotes(t, folder, answers)
+	same(t, notes, over(ofChanges+"### [#7](https://example.com/pull)\n\nOne.\n\n"+
+		"## Security\n\nThis version corrects these vulnerabilities of xp:\n\n- [GHSA-1](https://example.com/GHSA-1)"))
+}
+
+// Whatever the pieces come to together, what is copied must be only paragraphs and lists to who reads markdown.
+func TestWhatIsCopiedHasNothingButParagraphsAndLists(t *testing.T) {
+	starts := []string{"", "", "", "", "", "- ", "- ", "  - ", "  ", " ", "   ", "    ", "2. ", "* ", "> ", "\t"}
+	pieces := []string{
+		"", "", "text", "text", "**bold** text", "`code`", "`<details>` and `<!--`", "a ` b", "\\`", "``", "`", "```", "````", "~~~", "```sh", "``` a`b",
+		"<details>", "<!--", "-->", "<!-- one -->", "## Security", "##\tSecurity", "# One", "### One", "---", "===", "-", "***", "** *", "2.", "2. ", "| a | b |",
+		"| - | - |", "[a]: b", "&lt;", "*", "_", "**", "***a", "\u2028", "\v", "\f", "\r",
+	}
+	random := rand.New(rand.NewPCG(1, 2))
+	bodies := make([]string, 4000)
+	for i := range bodies {
+		var text strings.Builder
+		text.WriteString(ofChanges)
+		for range 1 + random.IntN(5) {
+			// Most lines are of the first ones, which are copied: a body with one that is not is left out whole.
+			harmless := random.IntN(4) > 0
+			within := func(first, all int) int {
+				if harmless {
+					return random.IntN(first)
+				}
+				return random.IntN(all)
+			}
+			text.WriteString(starts[within(9, len(starts))])
+			for range 1 + random.IntN(2) {
+				text.WriteString(pieces[within(7, len(pieces))])
+			}
+			text.WriteString("\n")
+		}
+		bodies[i] = text.String()
+	}
+	content, err := json.Marshal(bodies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	write(t, filepath.Join(folder, "bodies.json"), string(content))
+	notes, err := os.ReadFile("../../scripts/notes.nu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(folder, "notes.nu"), string(notes)+"\ndef \"main sections\" [] { open bodies.json | each { section } | to json --raw }\n")
+	var sections []struct{ Text, Why string }
+	if err := json.Unmarshal([]byte(output(t, folder, "nu", "notes.nu", "sections")), &sections); err != nil {
+		t.Fatal(err)
+	}
+	copied := 0
+	for i, section := range sections {
+		if section.Text == "" {
+			continue
+		}
+		copied++
+		source := []byte(ofChanges + "### One\n\n" + section.Text + "\n\n## Security\n\n" + lists)
+		var headings []string
+		document := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(source))
+		if err := ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+			if !entering {
+				return ast.WalkContinue, nil
+			}
+			switch node := node.(type) {
+			case *ast.Heading:
+				headings = append(headings, fmt.Sprintf("%d %t %s", node.Level, node.Parent() == document, node.Lines().Value(source)))
+			case *ast.HTMLBlock, *ast.RawHTML, *ast.CodeBlock, *ast.FencedCodeBlock, *ast.ThematicBreak, *ast.Blockquote, *ast.Image, *east.Table:
+				t.Errorf("%q gives a %s", bodies[i], node.Kind())
+			}
+			return ast.WalkContinue, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := strings.Join(headings, ", "), "2 true What changes for who uses xp, 3 true One, 2 true Security, 2 true Changelog, 3 true Features"; got != want {
+			t.Errorf("%q gives the headings %s", bodies[i], got)
+		}
+	}
+	if copied < len(bodies)/20 {
+		t.Errorf("only %d of %d were copied", copied, len(bodies))
 	}
 }
 
@@ -287,7 +419,7 @@ func TestTheNotesAreTheListsAloneWhenGitHubCannotBeRead(t *testing.T) {
 
 const (
 	ofReleases = "repos/{owner}/{repo}/releases?per_page=100"
-	ofTheFirst = "## What changes for who uses xp\n\n### the first ([#7](https://example.com/pull))\n\n"
+	ofTheFirst = ofChanges + "### the first ([#7](https://example.com/pull))\n\n"
 )
 
 func published(answers map[string]any, body any) {
@@ -320,6 +452,7 @@ func TestTheNotesOfAPublishedReleaseAreWrittenAgain(t *testing.T) {
 		"no lists":                {"By hand.\n", strings.TrimSuffix(over(ofTheFirst+"One."), lists) + "By hand.\n"},
 		"nothing":                 {nil, strings.TrimSuffix(over(ofTheFirst+"One."), lists)},
 		"a line between the two":  {strings.Replace(over(ofTheFirst+"Before."), lists, "By hand.\n\n"+lists, 1), strings.Replace(over(ofTheFirst+"One."), lists, "By hand.\n\n"+lists, 1)},
+		"no line after the mark":  {strings.Replace(over(ofTheFirst+"Before."), "-->\n\n", "-->\n", 1), over(ofTheFirst + "One.")},
 		"what it would write now": {over(ofTheFirst + "One."), ""},
 	} {
 		t.Run(name, func(t *testing.T) {

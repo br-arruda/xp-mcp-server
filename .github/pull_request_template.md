@@ -7,7 +7,7 @@
 
 ## What changes for who uses xp
 
-<!-- What they see or can do now. Say so when nothing changes for them. The notes of the release start with this section, as it is here, so write it with no HTML outside code. -->
+<!-- What they see or can do now. Say so when nothing changes for them. The notes of the release start with this section, as it is here, so it may have only paragraphs, lists with "- " and code inside a line: with a heading, a block of code, a numbered list, a table, a link in brackets or HTML, it is left out of them. -->
 
 <!-- End it with a line that starts with "**Before updating:**" and says what to do before the update, or that there is nothing to do. -->
 
