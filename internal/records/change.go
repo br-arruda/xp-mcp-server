@@ -124,13 +124,12 @@ func (d *document) endOf(n int) int {
 	if last.Tag != "!!null" && last.Line < end {
 		first = last.Line + 1 + strings.Count(quotedText.FindString(d.from(last)), "\n")
 	}
-	isBlock := last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
-	if isBlock {
+	if isBlock(last) {
 		end = d.endOfBlock(last, parent, end)
 	}
 	for ; end > first; end-- {
 		line := strings.TrimRight(d.lines[end-1], yamlSpaces)
-		if !isBlock {
+		if !isBlock(last) {
 			line = strings.TrimLeft(line, yamlSpaces)
 		}
 		if line != "" && line[0] != '#' {
@@ -230,7 +229,7 @@ func (d *document) commentBeside(n int, f field, end int) string {
 		return ""
 	}
 	line := d.lines[end-1]
-	if node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+	if isBlock(node) {
 		line = d.lines[node.Line]
 	}
 	line = strings.TrimRight(line, "\r\n")
@@ -321,7 +320,7 @@ func keepCommentsOfValue(oldKey, old, key, value *yaml.Node, f field) {
 	isText := f.correct == nil
 	switch {
 	case comment == "":
-	case old.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
+	case isBlock(old), isBlock(value) && old.Style != 0:
 		between = joinComments(between, comment)
 	case !isText || old.Style != 0:
 		value.LineComment = comment
@@ -330,6 +329,10 @@ func keepCommentsOfValue(oldKey, old, key, value *yaml.Node, f field) {
 		}
 	}
 	key.HeadComment = joinComments(key.HeadComment, between, old.HeadComment)
+}
+
+func isBlock(node *yaml.Node) bool {
+	return node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0
 }
 
 func indexOfName(mapping *yaml.Node, name string) int {
