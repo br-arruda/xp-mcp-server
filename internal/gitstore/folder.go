@@ -19,7 +19,9 @@ import (
 )
 
 const (
-	joinFile  = "xp-joining"
+	joinFile = "xp-joining"
+	// It has the commit of each side while a merge is open, and until what the person made of it is looked at.
+	mergeFile = "xp-merging"
 	mergeHead = "MERGE_HEAD"
 )
 
@@ -443,7 +445,7 @@ func (w writer) openMerge(a advance) error {
 	for _, file := range a.Conflicts {
 		message += listedConflict + file + "\n"
 	}
-	for _, part := range [][2]string{{"MERGE_MSG", message}, {"MERGE_MODE", ""}, {mergeHead, a.Merging + "\n"}} {
+	for _, part := range [][2]string{{mergeFile, a.Head + " " + a.Merging}, {"MERGE_MSG", message}, {"MERGE_MODE", ""}, {mergeHead, a.Merging + "\n"}} {
 		if err := w.writeWhole(part[0], []byte(part[1])); err != nil {
 			return err
 		}

@@ -45,6 +45,9 @@ func (s Store) conclude(out *Outcome) error {
 		if err := w.refuseUnsolved(files, conflicts); err != nil {
 			return err
 		}
+		if err := w.refuseSolvedWithTheRuleLost("HEAD"); err != nil {
+			return err
+		}
 		if err := w.addAll(files); err != nil {
 			return err
 		}

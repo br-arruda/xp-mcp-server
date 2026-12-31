@@ -223,3 +223,69 @@ func TestARepositoryInsideASpikeThatAnotherHostTookOutStaysWhole(t *testing.T) {
 		})
 	}
 }
+
+// mergeThatLosesTheRule leaves a merge to solve in the .gitignore that hides the secret of this host, solved without the rule.
+func mergeThatLosesTheRule(t *testing.T) (here, there host) {
+	t.Helper()
+	const rules = "sample/spikes/K003/.gitignore"
+	here, there = hostsWithSecret(t)
+	byHand(t, there.root, rules, ".secret\nthere/\n")
+	there.mustSync(t)
+	byHand(t, here.root, rules, ".secret\nhere/\n")
+	if out := here.Sync(); len(out.Conflicts) != 1 {
+		t.Fatalf("Sync() = %+v, want a merge to solve", out)
+	}
+	byHand(t, here.root, rules, "here/\nthere/\n")
+	return here, there
+}
+
+func TestAMergeSolvedWithoutTheRuleThatHidASecretStaysOpen(t *testing.T) {
+	here, there := mergeThatLosesTheRule(t)
+	remote := remoteOf(t, here)
+	was, sent := here.git(t, "rev-parse", "HEAD"), gittest.Git(t, remote, "rev-parse", "main")
+
+	for range 2 {
+		out := here.Sync()
+
+		checkNoBlobHas(t, remote, "SECRET")
+		if !strings.Contains(out.Reason, here.Path("sample/spikes/K003/.secret")) || !strings.Contains(out.Reason, ".gitignore of the spike") {
+			t.Errorf("Sync() = %+v, want it to name what git would see", out)
+		}
+		if out.Concluded || !here.IsMerging() || here.git(t, "rev-parse", "HEAD") != was || gittest.Git(t, remote, "rev-parse", "main") != sent {
+			t.Errorf("Sync() = %+v, want the merge open and nothing sent", out)
+		}
+	}
+	checkNoBlobHas(t, here.root, "SECRET")
+
+	byHand(t, here.root, "sample/spikes/K003/.gitignore", ".secret\nhere/\nthere/\n")
+	here.mustSync(t)
+	mustWrite(t, here.Store, "after", story, titled("after"))
+	here.mustSync(t)
+	there.mustSync(t)
+	checkSame(t, here, there)
+	checkContent(t, here.root, "sample/spikes/K003/.secret", "SECRET")
+	checkNoBlobHas(t, remote, "SECRET")
+}
+
+func TestAMergeConcludedWithGitWithoutTheRuleThatHidASecretStopsTheNextCommand(t *testing.T) {
+	here, _ := mergeThatLosesTheRule(t)
+	remote := remoteOf(t, here)
+	here.git(t, "add", "projects/sample/spikes/K003/.gitignore")
+	here.git(t, "commit", "--quiet", "--message", "mine")
+
+	err := write(here.Store, "after", story, titled("after"))
+	out := here.Sync()
+
+	for _, said := range []string{fmt.Sprint(err), out.Reason} {
+		if !strings.Contains(said, here.Path("sample/spikes/K003/.secret")) {
+			t.Errorf("it says %q, want it to name what git sees now", said)
+		}
+	}
+	checkNoBlobHas(t, here.root, "SECRET")
+	checkNoBlobHas(t, remote, "SECRET")
+
+	here.move(t, "spikes/K003/.secret", "../../secret")
+	mustWrite(t, here.Store, "after", story, titled("after"))
+	here.mustSync(t)
+	checkNoBlobHas(t, remote, "SECRET")
+}

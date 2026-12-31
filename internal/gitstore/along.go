@@ -3,6 +3,7 @@ package gitstore
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -45,6 +46,68 @@ func (w writer) refuseIgnoredNoMore(a advance, after entries) error {
 		return stuck{err}
 	}
 	return nil
+}
+
+// refuseSolvedWithTheRuleLost refuses a merge that the person solved without a rule that a commit had, when git would
+// see without it what it ignored beside the code of a spike: the next write would commit it, and send it.
+func (w writer) refuseSolvedWithTheRuleLost(commit string) error {
+	answer, err := w.run(nil, "ls-files", "--others", "-z")
+	if err != nil {
+		return err
+	}
+	code := slices.DeleteFunc(split(answer), func(file string) bool { return !records.IsCode(inProject(file)) })
+	if len(code) == 0 {
+		return nil
+	}
+	had, err := w.entriesOf(commit)
+	if err != nil {
+		return err
+	}
+	rules, objects := map[string]string{}, map[string]string{}
+	for file, entry := range had {
+		if mode, object, _ := strings.Cut(entry, " "); path.Base(file) == ".gitignore" && strings.HasPrefix(mode, "100") {
+			objects[file] = object
+		}
+	}
+	if err := w.addTexts(rules, objects); err != nil {
+		return err
+	}
+	were, err := w.ignoredBy(rules, code)
+	if err != nil {
+		return err
+	}
+	ignored, err := w.ignoredCode(were)
+	if err != nil {
+		return err
+	}
+	seen := slices.DeleteFunc(were, func(file string) bool { return slices.Contains(ignored, file) })
+	if len(seen) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the merge was solved without the rule by which git ignored files of a spike: %s; nothing was changed; "+
+		"put the rule back in the .gitignore of the spike, or move them out of the spike, and run xp sync", w.paths(seen))
+}
+
+// finishMerge looks at a merge that the person concluded with git, and not with xp sync.
+func (w writer) finishMerge() error {
+	kept, err := os.ReadFile(w.git(mergeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, open := os.Stat(w.git(mergeHead)); err != nil || open == nil {
+		return err
+	}
+	before, merged, _ := strings.Cut(string(kept), " ")
+	isDone, err := w.isInside(merged, "HEAD")
+	if err != nil {
+		return err
+	}
+	if isDone {
+		if err := w.refuseSolvedWithTheRuleLost(before); err != nil {
+			return err
+		}
+	}
+	return os.Remove(w.git(mergeFile))
 }
 
 func (w writer) hiddenAmong(files []string) (map[string]bool, error) {
