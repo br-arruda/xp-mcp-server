@@ -16,7 +16,8 @@ import (
 const marked = "rec &tattle ^ %OS% it's"
 
 // batchEditorInAFolderWithASpace puts a stand-in editor behind a batch file of the shape of the code.cmd of VS Code, in
-// a folder with a space, names it with the arguments in the configuration, and keeps the records in the marked folder.
+// a folder with a space, names it with the arguments in the configuration, and keeps the records in the marked folder. It
+// answers the folder of the records of the organization.
 func batchEditorInAFolderWithASpace(t *testing.T, play standin.Play, args string) (records string) {
 	t.Helper()
 	home := gittest.IsolateFromTheUser(t)
@@ -33,10 +34,10 @@ func batchEditorInAFolderWithASpace(t *testing.T, play standin.Play, args string
 		t.Errorf("cmd.exe ran %s %q, out of the path of the file", call.Program, call.Args)
 		return standin.Exit(0)
 	})
-	written := strings.Replace(configOf(t), "[hooks]\n", "[hooks]\n\"~/"+marked+"\" = false\n", 1)
+	written := strings.Replace(configOf(t), "[hooks]\n", "[hooks]\n\"~/"+marked+"/acme\" = false\n", 1)
 	mustWrite(t, configFile(), "folder = \"~/"+marked+"\"\n"+written+"\n[editor]\ncommand = '"+batch+"'\nargs = "+args+"\n")
 	t.Setenv("TMPDIR", t.TempDir())
-	return filepath.Join(home, marked)
+	return filepath.Join(home, marked, "acme")
 }
 
 func TestABatchEditorInAFolderWithASpaceGetsAPathWithMarksWholeAndNothingElseRuns(t *testing.T) {
