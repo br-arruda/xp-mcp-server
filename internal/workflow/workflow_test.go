@@ -21,6 +21,7 @@ type workflow struct {
 		Needs       any
 		Outputs     map[string]string
 		Permissions map[string]string
+		Strategy    struct{ Matrix map[string]any }
 		Steps       []struct {
 			ID, Name, If    string
 			Run, Uses       string
@@ -30,6 +31,20 @@ type workflow struct {
 			Limit           int  `yaml:"timeout-minutes"`
 		}
 	}
+}
+
+func namesOf(needs any) []string {
+	switch needs := needs.(type) {
+	case string:
+		return []string{needs}
+	case []any:
+		var names []string
+		for _, name := range needs {
+			names = append(names, name.(string))
+		}
+		return names
+	}
+	return nil
 }
 
 func read(t *testing.T, name string) workflow {

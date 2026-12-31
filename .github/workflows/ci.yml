@@ -41,7 +41,83 @@ jobs:
       # GitHub takes no job without a step.
       - run: 'true'
 
+  # Whether the change is of documents alone, for which no other job builds or tests the program. It is a job, and not a
+  # filter of the paths of the workflow, because GitHub waits for ever for a required check of a workflow that did not start.
+  # The skill is no document: it goes inside the program. When this job fails `check` is skipped, which GitHub takes for a
+  # yes, and `SonarQube` is what fails.
+  changes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: nu {0}
+    outputs:
+      documents: ${{ steps.files.outputs.documents }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push may bring any number of commits.
+          fetch-depth: 0
+      - uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
+      - name: Whether every file is a document
+        id: files
+        env:
+          # The commit of a pull request is its merge with `master`, whose first parent is `master`.
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          # A file that was moved counts in both places.
+          let changed = git diff --name-only --no-renames -z $env.BEFORE HEAD
+          let files = $changed | split row (char nul) | where $it != ''
+          let others = $files | where $it !~ '^(docs/.+|[^/]+\.md|\.github/.+\.md)$'
+          let documents = ($files | is-not-empty) and ($others | is-empty)
+          print $"($files | length) files changed, ($others | length) of them no document."
+          $"documents=($documents)\n" | save --append $env.GITHUB_OUTPUT
+
+  # What the hooks before a commit check in a document. The form of the decisions is checked by the last release of xp,
+  # and not by the xp of the checkout as in the hook, so that nothing is built: what changed is no code.
+  documents:
+    needs: [changes]
+    if: needs.changes.outputs.documents == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: nu {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hustcer/setup-nu@1b8faed9a8ff673c8ce0beae243e0b72d0787241 # v3.30
+        with:
+          version: ${{ env.NUSHELL }}
+      - run: pipx run --spec pre-commit==4.7.0 pre-commit run rumdl-check --all-files --show-diff-on-failure
+      - name: The last release of xp
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          let archive = $env.RUNNER_TEMP | path join xp.tar.gz
+          gh release download --pattern '*_linux_amd64.tar.gz' --output $archive
+          tar --extract --file $archive --directory $env.RUNNER_TEMP xp
+          $"($env.RUNNER_TEMP)\n" | save --append $env.GITHUB_PATH
+      - run: xp check decisions ...(glob docs/decisions/ADR-*.md)
+
+  # The answers that `master` requires beside `check`, for a pull request of documents alone. They are apart from the jobs
+  # that give them for any other change, because a job that is skipped may show its name as it is written, and not worked
+  # out. `check` has a plain name, and answers by being skipped.
+  answers:
+    name: ${{ needs.changes.outputs.documents == 'true' && matrix.answer || 'The answers for documents alone' }}
+    needs: [changes, documents]
+    if: ${{ always() && github.event_name == 'pull_request' && needs.changes.outputs.documents == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        answer: [SonarQube, Windows, macOS]
+    steps:
+      - if: ${{ always() && needs.documents.result != 'success' }}
+        run: exit 1
+
   check:
+    needs: [changes]
+    if: needs.changes.outputs.documents != 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -145,8 +221,8 @@ jobs:
   # Linux skipped. A test of what Windows cannot have is not built there.
   windows-parts:
     name: Windows, ${{ matrix.part }}
-    needs: [full]
-    if: needs.full.outputs.all == 'true'
+    needs: [changes, full]
+    if: needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true'
     runs-on: ${{ matrix.machine || 'windows-latest' }}
     env:
       SYSTEM: Windows
@@ -490,8 +566,8 @@ jobs:
   # parts would only wait for another to end. The steps are the ones of Windows.
   macos-parts:
     name: macOS, ${{ matrix.part }}
-    needs: [full]
-    if: needs.full.outputs.all == 'true'
+    needs: [changes, full]
+    if: needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true'
     runs-on: macos-latest
     env:
       SYSTEM: macOS
@@ -534,9 +610,9 @@ jobs:
   # that `master` goes on waiting for `Windows`: GitHub shows the name of a skipped job as it is written here, and one that
   # it worked out would be the second.
   windows:
-    name: ${{ needs.full.outputs.all == 'true' && 'Windows' || 'Windows, not asked for' }}
-    needs: [full, check, windows-parts]
-    if: ${{ always() && needs.full.outputs.all == 'true' }}
+    name: ${{ needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true' && 'Windows' || 'Windows, not asked for' }}
+    needs: [changes, full, check, windows-parts]
+    if: ${{ always() && needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-latest
     env:
       SYSTEM: Windows
@@ -606,9 +682,9 @@ jobs:
   # The check that `master` requires for macOS, one for both processors. It asks what the job `Windows` asks, and runs,
   # or is skipped by another name, for the same reasons.
   macos:
-    name: ${{ needs.full.outputs.all == 'true' && 'macOS' || 'macOS, not asked for' }}
-    needs: [full, check, macos-parts]
-    if: ${{ always() && needs.full.outputs.all == 'true' }}
+    name: ${{ needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true' && 'macOS' || 'macOS, not asked for' }}
+    needs: [changes, full, check, macos-parts]
+    if: ${{ always() && needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-latest
     env:
       SYSTEM: macOS
@@ -621,15 +697,15 @@ jobs:
   sonarqube:
     # The analysis with the coverage of Linux alone has another name, so that it is never taken for the one that `master`
     # requires, not even between the end of `macOS` and the start of the second analysis.
-    name: ${{ needs.full.outputs.all == 'true' && 'SonarQube' || 'SonarQube, Linux alone' }}
-    needs: [full, check, windows, macos]
+    name: ${{ needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true' && 'SonarQube' || 'SonarQube, Linux alone' }}
+    needs: [changes, full, check, windows, macos]
     # GitHub skips a job that waits for one that failed or was cancelled, and takes a skipped job for one that
-    # passed, also where `master` requires it. So this one always runs, also in a run that a person cancelled, and
-    # its first step fails it, with no analysis, when a job that it waits for did not pass, cancelled or not;
-    # `Windows` and `macOS` count only when they were asked for. A run cancelled after all passed is analysed, and the
-    # result is the one of the analysis. What builds and publishes a release has no such condition, and so runs only
-    # when all that it waits for passed.
-    if: ${{ always() }}
+    # passed, also where `master` requires it. So this one always runs, but for documents alone, also in a run that a
+    # person cancelled, and its first step fails it, with no analysis, when a job that it waits for did not pass,
+    # cancelled or not; `Windows` and `macOS` count only when they were asked for. A run cancelled after all passed is
+    # analysed, and the result is the one of the analysis. What builds and publishes a release has no such condition, and
+    # so runs only when all that it waits for passed.
+    if: ${{ always() && needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -682,8 +758,8 @@ jobs:
   # It is no part of `check`, because what it finds depends on chance, and a pull request would be held for what it did
   # not change.
   fuzz:
-    needs: [full]
-    if: github.event_name == 'pull_request' && needs.full.outputs.all == 'true'
+    needs: [changes, full]
+    if: github.event_name == 'pull_request' && needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true'
     runs-on: ubuntu-latest
     # The targets share three minutes, and the rest is for go to build them. It is less than the tests on Windows take,
     # beside which it runs, so no pull request waits longer for it.

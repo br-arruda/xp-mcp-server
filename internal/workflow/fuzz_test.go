@@ -98,20 +98,13 @@ func TestTheInputsThatGoMakesAreTriedInTheWholeCIOfAPullRequestAndHoldNoRelease(
 		t.Errorf("fuzz runs when %q, want %q", got, want)
 	}
 	// Without it the condition has nothing to read, and is never true.
-	if got := fmt.Sprint(jobs["fuzz"].Needs); got != "[full]" {
-		t.Errorf("fuzz waits for %s, want [full]", got)
+	if got := fmt.Sprint(jobs["fuzz"].Needs); got != "[changes full]" {
+		t.Errorf("fuzz waits for %s, want [changes full]", got)
 	}
 	// GitHub skips a job when one that it waits for, also through another, was skipped.
 	waits := []string{"release"}
 	for n := 0; n < len(waits); n++ {
-		switch needs := jobs[waits[n]].Needs.(type) {
-		case string:
-			waits = append(waits, needs)
-		case []any:
-			for _, name := range needs {
-				waits = append(waits, name.(string))
-			}
-		}
+		waits = append(waits, namesOf(jobs[waits[n]].Needs)...)
 	}
 	if !slices.Contains(waits, "build") || slices.Contains(waits, "fuzz") {
 		t.Errorf("the release waits for %v, want build and not fuzz among them", waits)
