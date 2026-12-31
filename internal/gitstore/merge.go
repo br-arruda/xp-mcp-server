@@ -102,11 +102,9 @@ func (m *merged) mergeFile(w writer, file, base, ours, theirs string) (joined st
 	if slices.ContainsFunc(texts, isBinary) {
 		return ours, false, nil
 	}
+	// Both are of the model of this xp, or nothing would be joined, and differ in the release alone.
 	if file == records.ModelFile {
-		if later, isModel := w.joinModels(texts[1], texts[2]); isModel {
-			object, err := w.run(later.Content(), "hash-object", "-w", "--stdin")
-			return mode + " " + strings.TrimSpace(object), true, err
-		}
+		return ours, true, nil
 	}
 	m.findLostStart(file, texts)
 	var content []byte

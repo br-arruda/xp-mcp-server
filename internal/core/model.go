@@ -15,20 +15,20 @@ func SetRelease(given string) { release = given }
 // modelWarnings holds what was said of each repository of records, so that a long session says it once.
 var modelWarnings sync.Map
 
-// ModelNotices say once that the records are of a model that this xp only reads, or that the file of the model cannot be read.
+// ModelNotices say once that the records are of a model that this xp does not write, or that the file of the model cannot be read.
 func (w Workspace) ModelNotices() []string {
 	if w.exchanges == nil {
 		return nil
 	}
 	var notices []string
 	for _, place := range w.exchanges.places {
-		err := w.storeIn(place).LaterModel()
+		err := w.storeIn(place).OtherModel()
 		if err == nil {
 			continue
 		}
 		text := err.Error()
-		if later, isLater := errors.AsType[records.Newer](err); isLater {
-			text = later.Warning()
+		if other, isOther := errors.AsType[records.OtherModel](err); isOther {
+			text = other.Warning()
 		}
 		if _, said := modelWarnings.LoadOrStore(place.Folder+"\x00"+text, true); !said {
 			notices = append(notices, text)
@@ -39,8 +39,8 @@ func (w Workspace) ModelNotices() []string {
 
 // refusedForModel keeps the refusal of a write as the warning, which would say the same again.
 func refusedForModel(err error) error {
-	if later, isLater := errors.AsType[records.Newer](err); isLater {
-		modelWarnings.Store(later.Root+"\x00"+later.Warning(), true)
+	if other, isOther := errors.AsType[records.OtherModel](err); isOther {
+		modelWarnings.Store(other.Root+"\x00"+other.Warning(), true)
 	}
 	return err
 }

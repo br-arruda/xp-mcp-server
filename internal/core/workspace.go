@@ -122,10 +122,15 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	}
 	place := w.config.Of(w.name(), chosen)
 	w.tellOf(place)
-	return w.toRead(place).Read(func(tree fs.FS) error {
+	store := w.toRead(place)
+	return store.Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return err
+		}
+		// Who corrected the files of a model of before one by one would lose what the script of the warning keeps.
+		if model, err := store.Model(); err == nil && model.IsBefore(records.LastModel) {
+			project.Problems = nil
 		}
 		return read(project, tree)
 	})

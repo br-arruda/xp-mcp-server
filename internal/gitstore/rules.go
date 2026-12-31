@@ -230,7 +230,7 @@ func (s Store) Prepare() (done Prepared, err error) {
 		if err := w.open(); err != nil {
 			return err
 		}
-		if err := w.refuseLaterModel(); err != nil {
+		if err := w.refuseOtherModel(); err != nil {
 			return err
 		}
 		// They are written before the person is asked, who then answers once. What a try that is done again wrote counts too.

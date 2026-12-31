@@ -47,8 +47,8 @@ func (s Store) join(asked bool, out *Outcome) error {
 			return stuck{err}
 		}
 		var byHand error
-		// What the person changed here waits, as any write of a model that this xp only reads.
-		if w.laterThanKnown(here) == nil {
+		// What the person changed here waits, as any write of a model that this xp does not write.
+		if w.otherThanKnown(here) == nil {
 			byHand = heldByHooks(w.commitAllByHand())
 		}
 		// The hooks that the person accepts next may be among what is new, and what they did not see stays here.
@@ -76,7 +76,7 @@ func (w writer) joinWhatIsNew(asked bool, out *Outcome) error {
 	if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
 		return err
 	}
-	if err := w.refuseJoinOfLaterModel(at); err != nil {
+	if err := w.refuseJoinOfOtherModel(at); err != nil {
 		return stuck{err}
 	}
 	return w.joinWith(at, asked, out)

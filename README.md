@@ -380,20 +380,20 @@ xp: 1 commit waits here to go to the remote: ...
 **The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at their root, `~/.local/share/xp/xp-model`, with the release that raised them to it:
 
 ```text
-2
+6
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress and the setting `worktrees`, and model 4 the settings `visibility` and `citations`, and model 5 the items in no iteration and the ones marked as needing refinement. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch, setting `worktrees`, `visibility` or `citations`, item in no iteration or item that needs refinement: a machine with an older `xp` then only reads the records, and shows all of these as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it says to pass them first, by the script `scripts/passage.nu` of the repository of `xp`. `xp --version` and the server say up to which model they write:
 
 ```text
-xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
+xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 6
 ```
 
 An `xp` older than the records only reads them, and says so once; every write, by the command line and by the server, is refused, and so is the join of what waits on that machine with them, which waits for the newer `xp`:
 
 ```text
-xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp writes only up to model 2, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
+xp status: the records in /home/ana/.local/share/xp are of model 7, and this xp writes only up to model 6, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup` and accept it again.

@@ -37,9 +37,3 @@ func TestAMarkOfTheModelThatIsNoNumberSaysWhatToWrite(t *testing.T) {
 		}
 	}
 }
-
-func TestWithoutItsFileTheRecordsAreOfTheFirstModel(t *testing.T) {
-	if got := records.FirstModel; got != (records.ModelMark{Version: 1}) {
-		t.Errorf("FirstModel = %+v, want version 1", got)
-	}
-}

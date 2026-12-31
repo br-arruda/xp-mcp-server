@@ -31,7 +31,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
-	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
+	`"model_notices" says that the records are of a model that this server does not write: tell the person what it says to do, which is to install another xp or to run a script, and change nothing. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
 	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
 

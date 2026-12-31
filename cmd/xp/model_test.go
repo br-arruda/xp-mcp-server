@@ -12,13 +12,18 @@ import (
 
 func withLaterModel(t *testing.T) (checkout, root string) {
 	t.Helper()
+	return withModel(t, "7\nxp 0.10.0\n")
+}
+
+func withModel(t *testing.T, model string) (checkout, root string) {
+	t.Helper()
 	gittest.IsolateFromTheUser(t)
 	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	root = filepath.Join(gittest.Home(), ".local", "share", "xp")
-	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "7\nxp 0.10.0\n")
+	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), model)
 	gittest.Git(t, root, "add", records.ModelFile)
-	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")
+	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "another model")
 	return checkout, root
 }
 
@@ -36,8 +41,8 @@ func TestTheHooksThatThePersonAcceptedStayAcceptedWhenTheModelOfTheRecordsIsRais
 			runXP(t, checkout, "create", "project", "feature-a")
 			mustRun(t, checkout, "create", "iteration", "First")
 			mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It works.", "Story one")
-			gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "5\nxp 0.9.0\n")
-			gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--all", "--message", "an earlier model")
+			gittest.Git(t, root, "rm", "--quiet", records.ModelFile)
+			gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "no model")
 			mustRun(t, checkout, "setup", "--accept-hooks")
 
 			raise(t, checkout)
@@ -64,6 +69,22 @@ func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefus
 	}
 	if !strings.HasPrefix(refused, "xp status: the records in "+root+" are of model 7") || !strings.Contains(refused, "install xp 0.10.0") || refusedStatus != 1 {
 		t.Errorf("xp status: error output %q, exit status %d; want the refusal and 1", refused, refusedStatus)
+	}
+}
+
+func TestRecordsOfAModelOfBeforeAreReadWithAWarningAndEveryCommandThatWritesIsRefused(t *testing.T) {
+	checkout, root := withModel(t, "5\nxp 0.23.0\n")
+	passage := "the records in " + root + " are of model 5, which this xp does not read, so it changes nothing; " +
+		"before this version is used, they pass to model 6 by the script scripts/passage.nu of the repository of xp\n"
+
+	_, warned, status := runXP(t, checkout, "backlog")
+	_, refused, refusedStatus := runXP(t, checkout, "create", "iteration", "Second")
+
+	if warned != "xp: "+passage || status != 0 {
+		t.Errorf("xp backlog: error output %q, exit status %d; want %q and 0", warned, status, passage)
+	}
+	if refused != "xp create: "+passage || refusedStatus != 1 {
+		t.Errorf("xp create iteration: error output %q, exit status %d; want the refusal and 1", refused, refusedStatus)
 	}
 }
 

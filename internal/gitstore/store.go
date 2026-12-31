@@ -281,7 +281,7 @@ func (w writer) write(project string, plan func(fs.FS) (Change, error)) error {
 	if err := w.refuseUnfinishedWork(); err != nil {
 		return err
 	}
-	if err := w.refuseLaterModel(); err != nil {
+	if err := w.refuseOtherModel(); err != nil {
 		return err
 	}
 	if _, err := w.bringUpToDate(); err != nil {
