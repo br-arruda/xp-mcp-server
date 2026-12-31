@@ -464,6 +464,18 @@ Before model 6, all the records were in one repository, at `~/.local/share/xp` i
 
 The old remote has the history of every organization that was in it, so only one of them may keep it. Each of the others takes an empty remote and a repository of its own: `git init` in its folder in the place of the clone, with the rest as above.
 
+Records of a model before 5, or with no `xp-model`, are refused by `xp` in the same way, and by `passage.nu` until the file says 5. Each model up to 5 only added to the one before, so after step 1 `echo 5 > ~/.local/share/xp/xp-model` is enough.
+
+A `config.toml` of before may also have tables such as `[projects."acme/site/website"]`, each with a `folder` and a `remote` of its own. Run step 1 in the checkout of each such project too. In step 2, pass each of these folders by the same two scripts, to a new folder of its own. In step 3, before the commit, move its projects to the ones of their organization, where no other project may have the same label:
+
+```sh
+nu scripts/passage.nu ~/other-records ~/others-of-model-6
+nu scripts/check-passage.nu ~/other-records ~/others-of-model-6
+mv ~/others-of-model-6/acme/projects/website ~/.local/share/xp/acme/projects/
+```
+
+In step 4, take these tables out of `config.toml`, on every machine: `xp` refuses to read the file while one is there. The history of such a project stays in its old remote.
+
 ## Commands
 
 A command puts the verb first and the type of record after it: `xp <verb> [type] [flags] <number>`. For a story, a spike or a bug the type may be left out.
