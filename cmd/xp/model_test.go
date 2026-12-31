@@ -72,20 +72,19 @@ func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefus
 	}
 }
 
-func TestRecordsOfAModelOfBeforeAreReadWithAWarningAndEveryCommandThatWritesIsRefused(t *testing.T) {
+func TestRecordsOfAModelOfBeforeAreRefusedByEveryCommandThatReadsOrWritesThem(t *testing.T) {
 	checkout, root := withModel(t, "5\nxp 0.23.0\n")
 	passage := "the records in " + root + " are of model 5, which this xp does not read, so it changes nothing; " +
 		"before this version is used, they pass to model 6 by the script scripts/passage.nu of the repository of xp\n"
 
-	_, warned, status := runXP(t, checkout, "backlog")
-	_, refused, refusedStatus := runXP(t, checkout, "create", "iteration", "Second")
+	for _, args := range [][]string{{"backlog"}, {"check"}, {"show", "1"}, {"create", "iteration", "Second"}} {
+		printed, refused, status := runXP(t, checkout, args...)
 
-	if warned != "xp: "+passage || status != 0 {
-		t.Errorf("xp backlog: error output %q, exit status %d; want %q and 0", warned, status, passage)
+		if printed != "" || refused != "xp "+args[0]+": "+passage || status != 1 {
+			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the refusal alone and 1", args, printed, refused, status)
+		}
 	}
-	if refused != "xp create: "+passage || refusedStatus != 1 {
-		t.Errorf("xp create iteration: error output %q, exit status %d; want the refusal and 1", refused, refusedStatus)
-	}
+	mustRun(t, checkout, "setup", "--only", "skill")
 }
 
 func TestTheRefusalOfAWriteIsTheWarningOfTheModel(t *testing.T) {

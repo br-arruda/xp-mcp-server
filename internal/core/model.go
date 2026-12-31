@@ -37,7 +37,7 @@ func (w Workspace) ModelNotices() []string {
 	return notices
 }
 
-// refusedForModel keeps the refusal of a write as the warning, which would say the same again.
+// refusedForModel keeps a refusal as the warning, which would say the same again.
 func refusedForModel(err error) error {
 	if other, isOther := errors.AsType[records.OtherModel](err); isOther {
 		modelWarnings.Store(other.Root+"\x00"+other.Warning(), true)

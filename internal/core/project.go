@@ -138,7 +138,7 @@ func (w Workspace) projectsIn(places []config.Place) ([]records.Project, error) 
 			return err
 		})
 		if err != nil {
-			return nil, err
+			return nil, refusedForModel(err)
 		}
 	}
 	slices.SortFunc(projects, func(a, b records.Project) int { return strings.Compare(a.Label, b.Label) })

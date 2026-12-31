@@ -134,7 +134,7 @@ func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
 const ofBefore = "are of model 5, which this xp does not read, so it changes nothing; before this version is used, " +
 	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
 
-func TestInRecordsOfAModelOfBeforeNothingIsWritten(t *testing.T) {
+func TestRecordsOfAModelOfBeforeAreNeitherReadNorWritten(t *testing.T) {
 	store, root := sampleOf(t, 0)
 	commitModelByHand(t, root, "5\nxp 0.23.0\n")
 	byHand(t, root, story, before+"by hand\n")
@@ -143,7 +143,9 @@ func TestInRecordsOfAModelOfBeforeNothingIsWritten(t *testing.T) {
 	written := write(store, "more", "sample/stories/S002.md", before)
 	_, prepared := store.Prepare()
 
-	for _, err := range []error{written, prepared} {
+	read := store.Read(func(fs.FS) error { return nil })
+
+	for _, err := range []error{written, prepared, read} {
 		if err == nil || err.Error() != "the records in "+root+" "+ofBefore {
 			t.Errorf("error = %v, want the script that takes them to model 6", err)
 		}
@@ -174,6 +176,20 @@ func TestRecordsOfAModelOfBeforeOnTheRemoteAreNotJoinedWithWhatWaitsHere(t *test
 	}
 	if err := write(here.Store, "more", story, titled("more")); err == nil || !strings.Contains(err.Error(), ofBefore) {
 		t.Errorf("Write() error = %v, want the records of the remote refused", err)
+	}
+}
+
+func TestRecordsThatPassedToThisModelAreWrittenAndSentToARemoteThatHasOnlyTheOnesOfBefore(t *testing.T) {
+	gitstore.ModelsUpTo(t, 5)
+	here, _, remote := twoHostsOf(t, 5)
+	gitstore.ModelsUpTo(t, 6)
+	commitModelByHand(t, here.root, "6\n")
+
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: 6}, "after", story, titled("after"))
+	here.mustExchange(t)
+
+	if sent := gittest.Git(t, remote, "show", "main:"+records.ModelFile); sent != "6\n" {
+		t.Errorf("the remote has the model %q, want 6", sent)
 	}
 }
 

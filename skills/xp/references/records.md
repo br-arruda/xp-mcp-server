@@ -31,7 +31,7 @@ After creating a project, before any other decision, follow "Whether the project
 
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup` prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which also prints the programs that nobody confirmed on this machine, with the command to run only with the yes of the user to those paths, and what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
 
-**`model_notices`** in an answer, or a refusal that says the same, means that the records are of a model that this `xp` does not write: a later one, which another machine wrote, or an earlier one, whose items it does not show. Tell the user what it says to do, which is to install another `xp` or to run a script, and change nothing until then.
+**`model_notices`** in an answer, or a refusal that says the same, means that the records are of a model that this `xp` does not write: a later one, which another machine wrote and this `xp` only reads, or an earlier one, which it refuses to read too. Tell the user what it says to do, which is to install another `xp` or to run a script, and change nothing until then.
 
 **`reading_notices`** in an answer says that another `xp` was writing, and which process it is, so the answer is what was last committed. Go on with it, and read again before you change what it says. A write that is refused because another holds the lock is tried again later. Tell the user which process it is when it lasts; the lock goes away by itself, and there is no file to remove.
 

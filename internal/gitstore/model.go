@@ -51,23 +51,41 @@ func (w writer) modelAt(commit string) (records.ModelMark, error) {
 	return w.readModel(content{mode: mode, text: []byte(text)})
 }
 
+// refuseModelOfBefore is for a read, which would show the records as if there were none. What the file of the model has
+// wrong stops only a write.
+func (s Store) refuseModelOfBefore() error {
+	if here, err := s.Model(); err == nil && here.IsBefore(lastModel) {
+		return s.unlocked().otherThanKnown(here)
+	}
+	return nil
+}
+
 // refuseOtherModel looks also at what came from the remote, since this host would only write what it cannot join.
 func (w writer) refuseOtherModel() error {
 	here, err := w.model()
 	if err != nil {
 		return err
 	}
+	if err := w.otherThanKnown(here); err != nil {
+		return err
+	}
 	at, err := w.whole().ends()
+	if err != nil || at.tip == "" {
+		return err
+	}
+	there, err := w.modelAt(at.tip)
 	if err != nil {
 		return err
 	}
-	var there records.ModelMark
-	if at.tip != "" {
-		if there, err = w.modelAt(at.tip); err != nil {
-			return err
-		}
+	refused := w.otherThanKnown(there)
+	if refused == nil {
+		return nil
 	}
-	return w.otherThanKnown(here, there)
+	// The records here may be those of the remote after they passed to this model.
+	if behind, err := w.count(at.head, at.tip); err != nil || behind == 0 {
+		return err
+	}
+	return refused
 }
 
 func (w writer) otherThanKnown(models ...records.ModelMark) error {

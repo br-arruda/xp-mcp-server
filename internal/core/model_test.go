@@ -64,28 +64,25 @@ func TestRecordsOfALaterModelAreReadWithAWarningOnceAndNeverWritten(t *testing.T
 	}
 }
 
-func TestRecordsOfAModelOfBeforeAreReadWithAWarningOnceAndNeverWritten(t *testing.T) {
+func TestRecordsOfAModelOfBeforeAreRefusedForEveryReadAndWrite(t *testing.T) {
 	workspace := newProject(t)
-	gittest.WriteFile(t, filepath.Join(repository(), "acme", "repo", "sample", "it01", "S001.md"), "# Story\n")
 	gittest.WriteFile(t, filepath.Join(repository(), records.ModelFile), "5\nxp 0.23.0\n")
-	gittest.Git(t, repository(), "add", "--all")
-	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "of before")
+	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--all", "--message", "of before")
 	before := files(t)
-	passage := []string{"the records in " + repository() + " are of model 5, which this xp does not read", "scripts/passage.nu"}
 
-	backlog := readBacklog(t, workspace)
-	notices := workspace.ModelNotices()
-	_, err := workspace.CreateIteration(core.NewIteration{Title: "Second"})
-
-	checkRefused(t, "CreateIteration()", err, passage...)
-	checkSameFiles(t, before)
-	checkRefused(t, "ModelNotices()", errorsIn(notices), passage...)
-	if len(notices) != 1 || len(workspace.ModelNotices()) != 0 {
-		t.Errorf("ModelNotices() = %q, want one, once", notices)
+	for name, act := range map[string]func() error{
+		"ReadBacklog()":     func() error { _, err := workspace.ReadBacklog(""); return err },
+		"ReadProjects()":    func() error { _, err := workspace.ReadProjects(); return err },
+		"CreateIteration()": func() error { _, err := workspace.CreateIteration(core.NewIteration{Title: "a"}); return err },
+	} {
+		for range 2 {
+			checkRefused(t, name, act(), "the records in "+repository()+" are of model 5, which this xp does not read", "scripts/passage.nu")
+		}
 	}
-	// An advice to move each file would lose what the script keeps.
-	if len(backlog.Problems) != 0 {
-		t.Errorf("Problems = %+v, want none", backlog.Problems)
+
+	checkSameFiles(t, before)
+	if notices := workspace.ModelNotices(); len(notices) != 0 {
+		t.Errorf("ModelNotices() = %q, want none more than the refusals", notices)
 	}
 }
 

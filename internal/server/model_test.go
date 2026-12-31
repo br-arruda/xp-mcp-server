@@ -32,3 +32,21 @@ func TestRecordsOfALaterModelAreReadWithANoticeOnceAndEveryToolThatWritesIsRefus
 		}
 	}
 }
+
+func TestRecordsOfAModelOfBeforeAreRefusedByEveryToolEachTime(t *testing.T) {
+	session := newSession(t)
+	root := filepath.Join(gittest.Home(), ".local", "share", "xp")
+	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "5\nxp 0.23.0\n")
+	gittest.Git(t, root, "add", records.ModelFile)
+	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "of before")
+
+	for _, tool := range []string{"read_backlog", "read_backlog", "read_iterations", "read_item", "read_settings"} {
+		given := map[string]any{}
+		if tool == "read_item" {
+			given["number"] = 1
+		}
+		if refusal := callToolError(t, session, tool, given); !strings.Contains(refusal, "are of model 5, which this xp does not read") || !strings.Contains(refusal, "scripts/passage.nu") {
+			t.Errorf("%s: the refusal is %q, want the model and the script", tool, refusal)
+		}
+	}
+}

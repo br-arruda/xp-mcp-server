@@ -91,6 +91,12 @@ func (s Store) git(parts ...string) string {
 // Read waits for the write in course, so that no read sees half of one.
 func (s Store) Read(read func(fs.FS) error) error {
 	free, err := s.lockToRead()
+	if err := s.refuseModelOfBefore(); err != nil {
+		if free != nil {
+			err = errors.Join(err, free())
+		}
+		return err
+	}
 	if _, isHeld := errors.AsType[Held](err); isHeld && s.met != nil {
 		committed, err := s.lastCommitted()
 		if err != nil {

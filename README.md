@@ -384,7 +384,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it says to pass them first, by the script `scripts/passage.nu` of the repository of `xp`. `xp --version` and the server say up to which model they write:
+New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it reads and writes nothing, and every command says to pass them first, by the script `scripts/passage.nu` of the repository of `xp`. `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 6
