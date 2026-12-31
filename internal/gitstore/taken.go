@@ -20,12 +20,6 @@ func (w writer) taking(files map[string]content) (taker writer, done func(), err
 	if !w.checks {
 		return w, nothing, nil
 	}
-	for _, c := range files {
-		// Git asks the repository in the folder for its commit.
-		if c.mode == submodule {
-			return w, nothing, nil
-		}
-	}
 	apart := w
 	apart.root, apart.folder = w.git(commitFolder), ""
 	// What stays there when it cannot be removed is what the hooks let through, and the next commit removes it.

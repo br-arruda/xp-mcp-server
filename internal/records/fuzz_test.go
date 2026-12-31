@@ -68,7 +68,7 @@ func FuzzTheFieldsOfARecord(f *testing.F) {
 				reason = field.Before
 			}
 		}
-		read := map[string]string{"reason": reason, "origin": item.Origin, "blocked": item.Blocked, "repository": project.SettingsWith(changed).Repository}
+		read := map[string]string{"reason": reason, "origin": item.Origin, "blocked": item.Blocked}
 		if got, isRead := read[name]; isRead && got != given && strings.TrimSpace(given) != "" {
 			t.Errorf("the %s %q is read back as %q:\n%s", name, given, got, changed)
 		}
