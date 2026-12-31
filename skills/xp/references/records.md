@@ -1,6 +1,6 @@
 # Records — what lives where, and how to use the server
 
-The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/it06/` holds `iteration.md`, a story as `S066.md`, a bug as `B112.md` and a spike as `K074/README.md`; `backlog/`, beside it, holds the items of no iteration. Fields on top, prose below. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
+The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/` holds a story as `stories/S066.md`, a bug as `bugs/B112.md`, a spike as `spikes/K074/README.md` and an iteration as `iterations/06.md`. Fields on top, the title as the first heading, prose below; the iteration of an item is its field `iteration`, which an item of the backlog does not have. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
 
 ## Vocabulary
 
