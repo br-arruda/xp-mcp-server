@@ -42,10 +42,10 @@ var recordsOfModel5 = map[string]string{
 	"acme/shop/stock/it01/iteration.md":       "---\ntitle: The stock\nstatus: open\n---\n",
 	"acme/shop/stock/it01/B001.md":            "---\ntitle: It is wrong\nstatus: discarded\n---\n",
 	"acme/site/site/project.md":               "---\nrepository: git.example.com/acme/site\n---\n",
-	"acme/site/site/backlog/S002.md":          "---\ntitle: A page\nstatus: pending\n---\n",
+	"acme/site/site/backlog/S002.md":          "---\nstatus: pending\ntitle: |-\n  A page\n\n  in two parts\n---\n",
 	"umbrella/rain/rain/project.md":           "---\nrepository: git.example.com/umbrella/rain\n---\n",
 	"umbrella/rain/rain/it01/iteration.md":    "---\ntitle: Rain\nstatus: open\n---\n",
-	"umbrella/rain/rain/it01/S001.md":         "---\ntitle: It rains\nstatus: pending\n---\n",
+	"umbrella/rain/rain/it01/S001.md":         "---\r\ntitle: It rains\r\nstatus: pending\r\n---\r\nA lot\r\n",
 }
 
 var recordsOfModel6 = map[string]string{
@@ -65,12 +65,12 @@ var recordsOfModel6 = map[string]string{
 	"acme/projects/stock/iterations/01.md":          "---\nstatus: open\n---\n# The stock\n",
 	"acme/projects/stock/bugs/B001.md":              "---\niteration: 1\nrepositories: [git.example.com/acme/shop]\nstatus: discarded\n---\n# It is wrong\n",
 	"acme/projects/site/project.md":                 "---\nrepository: git.example.com/acme/site\n---\n",
-	"acme/projects/site/stories/S002.md":            "---\nrepositories: [git.example.com/acme/site]\nstatus: pending\n---\n# A page\n",
+	"acme/projects/site/stories/S002.md":            "---\nstatus: pending\nrepositories: [git.example.com/acme/site]\n---\n# A page<br><br>in two parts\n",
 	"umbrella/xp-model":                             "6\n",
 	"umbrella/.gitignore":                           ".env\n",
 	"umbrella/projects/rain/project.md":             "---\nrepository: git.example.com/umbrella/rain\n---\n",
 	"umbrella/projects/rain/iterations/01.md":       "---\nstatus: open\n---\n# Rain\n",
-	"umbrella/projects/rain/stories/S001.md":        "---\niteration: 1\nrepositories: [git.example.com/umbrella/rain]\nstatus: pending\n---\n# It rains\n",
+	"umbrella/projects/rain/stories/S001.md":        "---\r\niteration: 1\r\nrepositories: [git.example.com/umbrella/rain]\r\nstatus: pending\r\n---\r\n# It rains\r\n\r\nA lot\r\n",
 	"acme/projects/shop/spikes/K003/README.md":      "---\nstatus: in_progress\niteration: 2\nrepositories: [git.example.com/acme/shop]\ntime_box: 2h\n---\n# It is folded\n\n[code](probe/main.go), [story](../../stories/S001.md)\n",
 	"acme/projects/shop/stories/S001.md": "---\niteration: 1\nrepositories: [git.example.com/acme/shop]\nstatus: done\norigin: 'Said: \"now\"'\n---\n# One line<br>and \"another\"\n\n" +
 		"# A heading of its own\n\n" +
@@ -209,7 +209,11 @@ func TestTheCheckOfThePassageCountsTheItemsOfEachProjectByStatus(t *testing.T) {
 }
 
 func TestTheCheckOfThePassageNamesEachFileThatDiffers(t *testing.T) {
-	const item = "acme/projects/shop/stories/S001.md"
+	const (
+		item = "acme/projects/shop/stories/S001.md"
+		page = "acme/projects/site/stories/S002.md"
+		rain = "umbrella/projects/rain/stories/S001.md"
+	)
 	replaced := func(file, old, new string) map[string]string {
 		if !strings.Contains(recordsOfModel6[file], old) {
 			t.Fatalf("%s has no %q", file, old)
@@ -220,9 +224,16 @@ func TestTheCheckOfThePassageNamesEachFileThatDiffers(t *testing.T) {
 		changes map[string]string
 		file    string
 	}{
-		"one byte of a text":               {replaced(item, "of its own", "of its oWn"), item},
-		"one byte of the end of a text":    {replaced("acme/projects/shop/bugs/B005.md", "no line end", "no line end\n"), "acme/projects/shop/bugs/B005.md"},
-		"the title":                        {replaced(item, "One line<br>", "One line "), item},
+		"one byte of a text":            {replaced(item, "of its own", "of its oWn"), item},
+		"one byte of the end of a text": {replaced("acme/projects/shop/bugs/B005.md", "no line end", "no line end\n"), "acme/projects/shop/bugs/B005.md"},
+		"the title":                     {replaced(item, "One line<br>", "One line "), item},
+		"a title cut at its first part": {
+			map[string]string{page: "---\nrepositories: [git.example.com/acme/site]\nstatus: pending\n\n  in two parts\n---\n# A page\n"}, page,
+		},
+		"the line end of a field":          {replaced(rain, "iteration: 1\r\n", "iteration: 1\n"), rain},
+		"the line end of a title":          {replaced(rain, "# It rains\r\n", "# It rains\n"), rain},
+		"the line end below a title":       {replaced(rain, "rains\r\n\r\n", "rains\r\n\n"), rain},
+		"the line end of the last ---":     {replaced(rain, "---\r\n#", "---\n#"), rain},
 		"another field":                    {replaced(item, "now", "later"), item},
 		"a field that is gone":             {replaced("acme/projects/shop/spikes/K003/README.md", "time_box: 2h\n", ""), "acme/projects/shop/spikes/K003/README.md"},
 		"the iteration":                    {replaced(item, "iteration: 1", "iteration: 2"), item},

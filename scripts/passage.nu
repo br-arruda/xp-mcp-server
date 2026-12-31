@@ -107,23 +107,22 @@ def without-repository [file: string]: string -> record {
 def with-heading [file: string, repository: any]: string -> any {
   let before = $in | parts
   if $before == null { return null }
-  let lines = $before.fields | split row "\n"
-  let first = $lines | enumerate | where item =~ '^title[ \t]*:' | get --optional 0.index
-  if $first == null { return null }
-  let count = 1 + ($lines | skip ($first + 1) | take while { $in !~ '^\S' and $in != '' } | length)
-  let written = $lines | skip $first | first $count | str join "\n"
-  let read = try { $written | from yaml | get title } catch { return null }
+  # An empty line is of the title when another line of it comes after.
+  let cut = $before.fields | parse --regex '(?m)\A(?<above>(?s:.*?))^(?<title>title[ \t]*:.*(?:\n(?:[ \t\r]*\n)*[ \t]+\S.*)*)\n(?<under>(?s:.*))\z' | get --optional 0
+  if $cut == null { return null }
+  let read = try { $cut.title | from yaml | get title } catch { return null }
   # YAML takes a title such as 1.10 for a number, and would write it as another.
-  let title = if ($read | describe) == string { $read } else { $written | str replace --regex '^title[ \t]*:' '' | str trim }
+  let title = if ($read | describe) == string { $read } else { $cut.title | str replace --regex '^title[ \t]*:' '' | str trim }
   if ($title | is-empty) { return null }
 
   let iteration = $file | parse --regex '/it0*(?<number>\d+)/[^/]+(?:/README\.md)?$' | get --optional 0.number
   let added = if $file ends-with /iteration.md { [] } else {
     [(if $iteration != null { $"iteration: ($iteration)" }) (if $repository != null { $"repositories: [($repository)]" })] | compact
   }
-  let fields = [...($lines | first $first) ...$added ...($lines | skip ($first + $count))] | str join "\n"
-  let heading = $"# ($title | str replace --all "\n" '<br>')\n"
-  let gap = if $before.below =~ '\A(\r?\n|\z)' { '' } else { "\n" }
+  let line_end = if $before.open ends-with "\r\n" { "\r\n" } else { "\n" }
+  let fields = $cut.above + ($added | each { $in + $line_end } | str join) + $cut.under
+  let heading = $"# ($title | str replace --all "\n" '<br>')($line_end)"
+  let gap = if $before.below =~ '\A(\r?\n|\z)' { '' } else { $line_end }
   {top: ($before.open + $fields + $before.close + $heading + $gap), below: $before.below}
 }
 

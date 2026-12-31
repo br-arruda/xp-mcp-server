@@ -23,7 +23,9 @@ def main [
   let missing = $both | where file == null | each {|it| $"($it.to): it is missing, and was ($it.from)" }
   let invented = $both | where to == null | each {|it| $"($it.file): it was in no place before" }
   let differ = $both | where to != null and file != null | par-each --keep-order {|it|
-    let said = try { differences $old $new $it $projects } catch {|failed| [$"it cannot be compared: ($failed.msg)"] }
+    let runs = [($old | path join $it.from) ($new | path join $it.to)] | each { is-executable }
+    let said = if $runs.0 == $runs.1 { [] } else { [$"it runs as a program: ($runs.1), and before: ($runs.0)"] }
+    let said = $said ++ (try { differences $old $new $it $projects } catch {|failed| [$"it cannot be compared: ($failed.msg)"] })
     $said | each {|what| $"($it.to): ($what)" }
   } | flatten
 
@@ -41,6 +43,9 @@ def main [
   }
   print $"($expected | length) files are as they were"
 }
+
+# Windows has no such mark, and there it is always false.
+def is-executable []: path -> bool { (ls --long --directory $in | get --optional 0.mode | default '') =~ '^..x' }
 
 def files-of [folder: path, except: string] {
   cd $folder
@@ -107,7 +112,7 @@ def differences [old: path, new: path, it: record, projects: table]: nothing -> 
   if $kind == settings {
     let kept = $before.fields | where { not ($project.is_all_local and $in starts-with 'repository:') }
     return [
-      ...(compare-lines $kept $after.fields)
+      ...(compare-lines [$before.open ...$kept $before.close] [$after.open ...$after.fields $after.close])
       ...(compare-text $before.below $after.below $old $new $it)
     ]
   }
@@ -115,24 +120,26 @@ def differences [old: path, new: path, it: record, projects: table]: nothing -> 
   let set = $after.fields | str join "\n" | from yaml
   let iteration = if $kind == item { $it.from | parse --regex '/it(?<number>\d+)/' | get --optional 0.number | if $in != null { into int } }
   let repositories = if $kind == item and $project.repository != null { [$project.repository] }
+  let added = $after.fields | where $it =~ '^(iteration|repositories):'
   let kept = $after.fields | where $it !~ '^(iteration|repositories):'
   let at = $before.fields | enumerate | where item =~ '^title[ \t]*:' | first | get index
-  let gone = [1 (($before.fields | length) - ($kept | length))] | math max
-  let title = $before.fields | skip $at | first $gone
+  let below_title = $before.fields | skip ($at + 1) | take until {|line| $line =~ '^\S' } | reverse | skip while {|line| ($line | str trim) == '' }
+  let gone = 1 + ($below_title | length)
   let rest = [...($before.fields | first $at) ...($before.fields | skip ($at + $gone))]
-  let read = $title | str join "\n" | from yaml
-  let text = if ($read.title | describe) == string { $read.title } else { $title.0 | split row --number 2 ':' | last | str trim }
-  let heading = $"# ($text | split row "\n" | str join '<br>')"
+  let title = read-fields $was | get title
+  let text = if ($title | describe) == string { $title } else { $before.fields | get $at | split row --number 2 ':' | last | str trim }
+  let cr = if $before.open ends-with "\r" { "\r" } else { '' }
+  let heading = $"# ($text | split row "\n" | str join '<br>')($cr)"
   let below = $after.below | split row --number 2 "\n"
-  let gap = if $before.below == '' or $before.below =~ '\A\r?\n' { '' } else { "\n" }
+  let gap = if $before.below == '' or $before.below =~ '\A\r?\n' { '' } else { $"($cr)\n" }
   let under = $below.1? | default ''
   [
     (if ($set | get --optional iteration) != $iteration { $"its iteration is ($set | get --optional iteration), and was ($iteration)" })
     (if ($set | get --optional repositories) != $repositories { $"its repositories are ($set | get --optional repositories | to nuon), and the one of its project is ($project.repository)" })
-    (if ($read | columns) != [title] { $"it lost more fields than its title: ($read | columns | str join ', ')" })
+    (if ($added | any {|line| ($line ends-with "\r") != ($cr != '') }) { 'the lines of its new fields do not end as the others' })
     (if $below.0 != $heading { $"its title is ($below.0 | to nuon), and was ($heading | to nuon)" })
-    (if not ($under starts-with $gap) { 'no empty line is below its title' })
-    ...(compare-lines $rest $kept)
+    (if not ($under starts-with $gap) { 'no empty line, with the line end of the file, is below its title' })
+    ...(compare-lines [$before.open ...$rest $before.close] [$after.open ...$kept $after.close])
     ...(compare-text $before.below ($under | str substring ($gap | str length)..) $old $new $it)
   ] | compact
 }
@@ -141,7 +148,7 @@ def apart []: string -> record {
   let lines = $in | split row "\n"
   let marks = $lines | enumerate | where { ($in.item | str trim --right) == '---' } | get index
   if $marks.0? != 0 or $marks.1? == null { error make {msg: 'it has no fields'} }
-  {fields: ($lines | first $marks.1 | skip 1), below: ($lines | skip ($marks.1 + 1) | str join "\n")}
+  {open: $lines.0, close: ($lines | get $marks.1), fields: ($lines | first $marks.1 | skip 1), below: ($lines | skip ($marks.1 + 1) | str join "\n")}
 }
 
 def compare-lines [before: list<string>, after: list<string>]: nothing -> list<string> {
