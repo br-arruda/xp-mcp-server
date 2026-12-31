@@ -30,7 +30,31 @@ func checkoutWithProjects(t *testing.T, labels ...string) string {
 	for _, label := range labels {
 		callTool(t, session, "create_project", map[string]any{"label": label}, &struct{}{})
 	}
+	clearDefaults(t)
 	return checkout
+}
+
+func clearDefaults(t *testing.T) {
+	t.Helper()
+	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local/state/xp/defaults")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAProjectThatTheServerCreatesIsTheDefaultOfItsFolderForItsNextCallsToo(t *testing.T) {
+	checkout := checkoutWithProjects(t, "feature-a", "feature-b")
+	session := connect(t, checkout)
+	if refusal := callToolError(t, session, "read_backlog", nil); !strings.Contains(refusal, `"feature-a", "feature-b"`) || !strings.Contains(refusal, "xp use <project>") {
+		t.Errorf("read_backlog = %q, want the projects and what sets the default", refusal)
+	}
+
+	callTool(t, session, "create_project", map[string]any{"label": "feature-c"}, &struct{}{})
+
+	for name, one := range map[string]*mcp.ClientSession{"the same session": session, "another": connect(t, checkout)} {
+		if got := projectWritten(t, one, nil); got != "feature-c" {
+			t.Errorf("%s wrote in %q, want the project that was created", name, got)
+		}
+	}
 }
 
 func projectWritten(t *testing.T, session *mcp.ClientSession, given map[string]any) string {

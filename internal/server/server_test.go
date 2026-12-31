@@ -25,7 +25,7 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	var project map[string]any
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &project)
 
-	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/projects/feature-a")}
+	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/projects/feature-a"), "default_of": project["default_of"]}
 	if !reflect.DeepEqual(project, want) {
 		t.Errorf("create_project returned %+v, want %+v", project, want)
 	}

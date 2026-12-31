@@ -66,13 +66,13 @@ func TestTheFirstProjectOfAHostAsksAboutEachProgramAndKeepsTheAnswers(t *testing
 
 	seen, status := atATerminal(t, checkout, answers, "create project feature-a")
 
-	checkSeen(t, seen, status, 0, append(asked, filepath.Join(checkout, "none")+" cannot be git: "+notThere+"\n", "Project \"feature-a\" created.\n")...)
+	checkSeen(t, seen, status, 0, append(asked, filepath.Join(checkout, "none")+" cannot be git: "+notThere+"\n", saysCreated(t, checkout, "feature-a")+"\n")...)
 	want := "[programs]\ngit = " + strconv.Quote(mine) + "\n" + kept + "declined = [" + strconv.Quote(git) + "]\n"
 	if got := configOf(t); got != want || strings.Contains(seen, "sh [") {
 		t.Errorf("the configuration is %q, want %q, and no question about sh in\n%s", got, want, seen)
 	}
 	seen, status = atATerminal(t, checkout, "", "create project feature-b")
-	if want := "Project \"feature-b\" created.\n"; !strings.HasSuffix(seen, want) || strings.Contains(seen, "[") || status != 0 {
+	if want := saysCreated(t, checkout, "feature-b") + "\n"; !strings.HasSuffix(seen, want) || strings.Contains(seen, "[") || status != 0 {
 		t.Errorf("the second project: %q with exit status %d, want no question", seen, status)
 	}
 }

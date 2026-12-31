@@ -168,6 +168,7 @@ func TestTheCreationOfAProjectWhoseExchangeBringsAnotherBacklogSaysItOnce(t *tes
 		t.Errorf("create_project answered remote = %+v, want a notice with %q", r, restart)
 	}
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
+	clearDefaults(t)
 	for of, read := range map[string]struct {
 		session *mcp.ClientSession
 		want    string

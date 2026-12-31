@@ -201,6 +201,7 @@ func TestTheStatusOfAnItemKeepsWhoStartedItAndWhenAndItsClosing(t *testing.T) {
 
 	started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent: 7"})
 	want := created
+	want.Repositories = []string{here}
 	want.Status, want.StartedOn, want.StartedBy, want.StartedAt, want.UpdatedAt, want.Version = "in_progress", "laptop", "agent: 7", started.UpdatedAt, started.UpdatedAt, started.Version
 	if !reflect.DeepEqual(started, want) || started.StartedAt == "" {
 		t.Errorf("started = %+v, want %+v", started, want)

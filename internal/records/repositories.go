@@ -27,3 +27,19 @@ func (i *inspection) checkRepositories(value *yaml.Node, name string) {
 		}
 	}
 }
+
+// Repositories answers those that the project touches: the one that its settings name for its documents, and the ones that
+// its items name, but for the deleted ones.
+func (p Project) Repositories() []string {
+	var all []string
+	if p.Settings.Repository != "" {
+		all = append(all, p.Settings.Repository)
+	}
+	for _, item := range p.Items() {
+		if item.Status != "deleted" {
+			all = append(all, item.Repositories...)
+		}
+	}
+	slices.Sort(all)
+	return slices.Compact(all)
+}

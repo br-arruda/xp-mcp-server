@@ -15,6 +15,7 @@ func checkoutOfTwoOrganizations(t *testing.T) (checkout string) {
 	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), strings.Replace(gittest.Programs(t), "[hooks]\n", "[hooks]\n\"~/.local/share/xp/beta\" = false\n", 1))
 	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
+	mustRun(t, checkout, "use", "--clear")
 	projectWithAStory(t, gittest.NewCheckout(t, "https://example.com/acme/infra.git"), "infra")
 	projectWithAStory(t, gittest.NewCheckout(t, "https://example.com/beta/support.git"), "support")
 	return checkout
@@ -37,9 +38,18 @@ func TestTheFlagSaysTheOrganizationOfACommandInAnyFolder(t *testing.T) {
 	if printed := mustRun(t, t.TempDir(), "show", "--organization", "beta", "-p", "support", "1"); !strings.Contains(printed, "in_progress") {
 		t.Errorf("xp show printed %q, want the story that was started", printed)
 	}
-	mustRun(t, checkout, "create", "project", "-o", "beta", "desk")
-	if path := filepath.Join(gittest.Home(), ".local/share/xp/beta/projects/desk/project.md"); mustRead(t, path) != "---\nrepository: example.com/acme/sample\n---\n" {
-		t.Errorf("%s = %q, want the repository of the checkout", path, mustRead(t, path))
+}
+
+func TestAProjectIsNotCreatedInTheCheckoutOfAnotherOrganization(t *testing.T) {
+	checkout := checkoutOfTwoOrganizations(t)
+
+	_, stderr, status := runXP(t, checkout, "create", "project", "-o", "beta", "desk")
+
+	if status != 1 || !strings.Contains(stderr, `this checkout is of the organization "acme", and not of "beta"`) || !strings.Contains(stderr, `give --organization with "acme"`) {
+		t.Errorf("xp create project -o beta said %q (exit status %d), want that the checkout is of acme", stderr, status)
+	}
+	if _, err := os.Stat(filepath.Join(gittest.Home(), ".local/share/xp/beta/projects/desk")); !os.IsNotExist(err) {
+		t.Errorf("the project is there: %v", err)
 	}
 }
 
@@ -63,11 +73,12 @@ func TestTheRefusalForLackOfAProjectSaysWhatTheCommandTakes(t *testing.T) {
 			t.Errorf("xp %q said %q (exit status %d), want %q", args, stderr, status, want)
 		}
 	}
-	const ofAcme, ofBeta = `, with one of "feature-a", "infra", or create one`, `, with one of "support", or create one`
+	const ofAcme, ofBeta = `, with one of "feature-a", "infra", or create one`, `, with one of "support", or set the one of this folder with xp use <project>, or create one`
+	const orUse = `, with one of "feature-a", "infra", or set the one of this folder with xp use <project>, or create one`
 
 	check(withoutOrigin, "give --project"+ofAcme, "backlog", "-o", "acme")
 	check(checkout, "give --project"+ofBeta, "create", "story", "-o", "beta", "Lost")
-	check(withoutProject, "give --project"+ofAcme, "backlog")
+	check(withoutProject, "give --project"+orUse, "backlog")
 	check(withoutProject, "run xp use <project>"+ofAcme, "use")
 	t.Setenv("XP_PROJECT", "gone")
 	check(withoutProject, "give --project to each command"+ofAcme, "use")

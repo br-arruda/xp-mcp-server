@@ -24,11 +24,11 @@ const usage = `usage: %[1]s <verb> [type] [flags] <number>
 
 The verb comes first, then the type of record. For a story, a spike or a bug the type may be left out,
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
-The project of a command is the one of -p or --project, or else the one of the variable XP_PROJECT, the default of the folder, that use sets,
-or the only one of the repository.
+The project of a command is the one of -p or --project, or else the one of the variable XP_PROJECT, the default of the folder, that use
+and create project set, or the only one that has the repository, by its settings or its items.
 The records of each organization are apart. The one of a command is the one of -o or --organization, or else the one of the variable
-XP_ORGANIZATION, the one that the origin of the repository names, as acme of acme/shop, the default-organization of config.toml,
-or the only one whose records this machine has.
+XP_ORGANIZATION, the one of the default of the folder, the one that the origin of the repository names, as acme of acme/shop,
+the default-organization of config.toml, or the only one whose records this machine has.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
@@ -474,7 +474,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 	}
 	item, err := changeItemStatus(workspace, read, core.StatusChange{
 		Project: *project, Number: positional[0], Status: positional[1], Reason: *reason, Findings: *findings,
-		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver,
+		Decisions: *decisions, Result: *result, Code: *code, By: *by, TakeOver: *takeOver, IsWhereTheWorkIs: true,
 		Holder: records.Holder{Agent: *agent, Worktree: *worktree, Branch: *branch},
 	})
 	if err != nil {
@@ -563,13 +563,13 @@ func ofOrganization(flags *flag.FlagSet) {
 		}
 		return nil
 	}
-	flags.Func(organizationFlag, "`name` of the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one that the origin of the repository names, the default-organization of config.toml, and then the only one whose records this machine has", keep)
+	flags.Func(organizationFlag, "`name` of the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one of the default of the folder, the one that the origin of the repository names, the default-organization of config.toml, and then the only one whose records this machine has", keep)
 	flags.Func(shortOfOrganization, "the same as --organization", keep)
 }
 
 func projectFlag(flags *flag.FlagSet) *string {
 	ofOrganization(flags)
-	project := flags.String("project", "", "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
+	project := flags.String("project", "", "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use and xp create project set, and then the only one that has the repository")
 	flags.StringVar(project, shortOfProject, "", "the same as --project")
 	return project
 }

@@ -18,7 +18,7 @@ func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
 
 	project, err := workspace.CreateProject(core.NewProject{Label: "feature-a"})
 
-	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a")}); err != nil || project != want {
+	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a"), DefaultOf: project.DefaultOf}); err != nil || project != want {
 		t.Errorf("CreateProject() = %+v, %v, want %+v", project, err, want)
 	}
 	want := map[string]string{"projects/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
@@ -145,28 +145,40 @@ func TestAProjectOfAnotherHostIsNeitherChosenNorReusedAndIsListedWithItsProblem(
 	workspace := openWorkspace(t, underAnotherHost(t, "other.example"))
 	const says = `project "feature-a" belongs to the repository example.com/acme/repo, not to other.example/acme/repo`
 
-	checkRefused(t, "ReadBacklog(feature-a)", errorOf(workspace.ReadBacklog("feature-a")), says)
-	checkRefused(t, "CreateProject(feature-a)", errorOf(workspace.CreateProject(core.NewProject{Label: "feature-a", Separate: true})), says)
+	if err := errorOf(workspace.ReadBacklog("feature-a")); err == nil || err.Error() != refusedUnder("other.example") {
+		t.Errorf("ReadBacklog(feature-a) error = %v, want %s", err, refusedUnder("other.example"))
+	}
+	checkRefused(t, "CreateProject(feature-a)", errorOf(workspace.CreateProject(core.NewProject{Label: "feature-a", Separate: true})), `there is already a project "feature-a", of example.com/acme/repo, and not of other.example/acme/repo`)
 	want := core.Projects{Projects: []core.ListedProject{{Label: "feature-a", Problems: []string{says}}}}
 	if projects, err := workspace.ReadProjects(); err != nil || !reflect.DeepEqual(projects, want) {
 		t.Errorf("ReadProjects() = %+v, %v, want %+v", projects, err, want)
 	}
 }
 
-// underAnotherHost answers a checkout whose origin has another host than the one that the project feature-a was created with.
+// underAnotherHost answers a checkout with no default whose origin has another host than the one that the project feature-a
+// was created with.
 func underAnotherHost(t *testing.T, host string) (checkout string) {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)
 	checkout = gittest.NewCheckout(t, origin)
-	createProject(t, openWorkspace(t, checkout), "feature-a")
+	workspace := openWorkspace(t, checkout)
+	createProject(t, workspace, "feature-a")
+	clearDefault(t, workspace)
 	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@"+host+":acme/repo.git")
 	return checkout
+}
+
+func clearDefault(t *testing.T, workspace core.Workspace) {
+	t.Helper()
+	if _, _, err := workspace.ClearDefault(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func refusedUnder(host string) string {
 	return `project "feature-a", in ` + pathOf("feature-a/project.md") + `, belongs to example.com/acme/repo, and the origin of this repository is ` + host + `/acme/repo. ` +
 		`Ask the person whether they are one repository, as when a host is an SSH alias. If they are, give origin, with git remote set-url, an address with the host of the project, ` +
-		`or keep it and take the line repository out of that project.md, so that any host finds it. If they are not, create a project with the argument "separate" and another label`
+		`or keep it and correct the host where that project.md, or an item of the project, names the repository. If they are not, create a project with the argument "separate" and another label`
 }
 
 func TestRecordsUnderAnotherHostAreNamedInTheRefusalAndFoundInTheWaysThatItGives(t *testing.T) {
@@ -174,8 +186,8 @@ func TestRecordsUnderAnotherHostAreNamedInTheRefusalAndFoundInTheWaysThatItGives
 		"the address of the project": func(t *testing.T, checkout string) {
 			gittest.Git(t, checkout, "remote", "set-url", "origin", "git@example.com:acme/repo.git")
 		},
-		"the line repository taken out": func(t *testing.T, _ string) {
-			replaceByHand(t, "feature-a/project.md", "repository: example.com/acme/repo\n", "")
+		"the host corrected in the project": func(t *testing.T, _ string) {
+			replaceByHand(t, "feature-a/project.md", "example.com", "work-alias")
 		},
 	} {
 		t.Run(way, func(t *testing.T) {
@@ -212,6 +224,7 @@ func TestAProjectBesideRecordsUnderAnotherHostIsCreatedOnlyAsOneOfASeparateRepos
 		t.Errorf("ReadBacklog() = %+v, want the one of feature-b", backlog)
 	}
 	createProject(t, workspace, "feature-c")
+	clearDefault(t, workspace)
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
 	if backlog := readBacklog(t, openWorkspace(t, checkout)); backlog.Project != "feature-a" {
 		t.Errorf("ReadBacklog() from the first repository = %+v, want the one of feature-a", backlog)
@@ -252,8 +265,8 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Kept in sight")
 	createProject(t, workspace, "other")
-	writeByHand(t, "sample/project.md", "---\nlanguage: user\n---\n")
-	problem := pathOf("sample/project.md") + `:2: the field "language" needs its own fields below it`
+	writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nlanguage: user\n---\n")
+	problem := pathOf("sample/project.md") + `:3: the field "language" needs its own fields below it`
 
 	projects, err := workspace.ReadProjects()
 	if err != nil || len(projects.Projects) != 2 || len(projects.Projects[0].Problems) != 0 || len(projects.Projects[1].Problems) != 1 ||
@@ -270,7 +283,7 @@ func TestAProjectWhoseFileIsBrokenIsListedAndReadWithItsProblem(t *testing.T) {
 	}
 	checkRefused(t, "ChangeSettings()", errorOf(workspace.ChangeSettings(core.SettingsChange{
 		Project: "sample", LanguageMode: "user", Version: settings.Version,
-	})), "corrected by hand first", filepath.FromSlash("sample/project.md:2: "))
+	})), "corrected by hand first", filepath.FromSlash("sample/project.md:3: "))
 }
 
 func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {

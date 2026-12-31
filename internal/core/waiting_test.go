@@ -58,11 +58,11 @@ var writes = map[string]struct {
 		return errorOf(w.RecoverItem(core.ItemRecovery{Number: "4", Status: "pending"}))
 	}, "sample/stories/S004.md"},
 	"settings": {func(t *testing.T, w core.Workspace) error {
-		settings, err := w.ReadSettings("")
+		settings, err := w.ReadSettings("sample")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return errorOf(w.ChangeSettings(core.SettingsChange{LanguageMode: "user", Version: settings.Version}))
+		return errorOf(w.ChangeSettings(core.SettingsChange{Project: "sample", LanguageMode: "user", Version: settings.Version}))
 	}, "sample/project.md"},
 }
 

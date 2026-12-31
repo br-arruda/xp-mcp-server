@@ -19,7 +19,7 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 		args []string
 		want string
 	}{
-		{[]string{"create", "project", "feature-a"}, `Project "feature-a" created.`},
+		{[]string{"create", "project", "feature-a"}, saysCreated(t, checkout, "feature-a")},
 		{[]string{"create", "iteration", "First"}, `Iteration 1 created.`},
 		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--points", "2", "Story one"},
 			`Story 1 created in iteration 1.`},

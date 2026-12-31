@@ -129,7 +129,7 @@ func (w Workspace) FoldersOfDecisions() []string {
 			continue
 		}
 		for _, destination := range destinationsOf(project) {
-			if destination.Artifact == decisionsArtifact {
+			if destination.Artifact == decisionsArtifact && (destination.Storage == storageLocal || project.Settings.Repository == w.identity()) {
 				folders = append(folders, w.resolve(project.Label, destination))
 			}
 		}

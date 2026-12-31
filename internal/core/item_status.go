@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +28,10 @@ type StatusChange struct {
 	By   string
 	// Only of a start.
 	records.Holder
+	// The one where the work starts, also only of a start.
+	Repository string
+	// The command runs where the work is, whatever the name of the worktree.
+	IsWhereTheWorkIs bool
 	// Starts also what somebody has in progress.
 	TakeOver bool
 }
@@ -37,12 +43,13 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 			*given = ""
 		}
 	}
-	for _, given := range []*string{&change.Agent, &change.Worktree, &change.Branch} {
+	for _, given := range []*string{&change.Agent, &change.Worktree, &change.Branch, &change.Repository} {
 		*given = strings.TrimSpace(*given)
 	}
 	if change.Status == statusInProgress {
 		w.BringNow()
 	}
+	repository, missing := w.repositoryOfWork(change)
 	takenFrom, toResume := "", ""
 	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {
 		if err := checkStatusChange(d.project, held, change); err != nil {
@@ -64,6 +71,9 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		if change.Code != "" {
 			edits = append(edits, editOfCode(d.project, held, change.Code))
 		}
+		if repository != "" && !slices.Contains(held.Repositories, repository) {
+			edits = append(edits, records.SetField("repositories", append(slices.Clone(held.Repositories), repository)))
+		}
 		return d.edit(held.Path, edits...)
 	})
 	if err != nil || change.Status == statusInProgress && w.LostStart(item) {
@@ -74,10 +84,50 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		return item, nil
 	}
 	item.TakenFrom = takenFrom
+	var warnings []string
 	if len(item.Needs) > 0 {
-		item.Warning = fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs))
+		warnings = append(warnings, fmt.Sprintf("%s %d was started before what it depends on is done: %s", item.Type, item.Number, inWords(item.Needs)))
 	}
+	if missing != "" {
+		warnings = append(warnings, missing)
+	}
+	item.Warning = strings.Join(warnings, "; ")
 	return item, err
+}
+
+// repositoryOfWork answers the repository where the work starts, or, when a guess would be kept as a fact, what is missing.
+func (w Workspace) repositoryOfWork(change StatusChange) (repository, missing string) {
+	switch {
+	case change.Status != statusInProgress || change.Repository != "":
+		return change.Repository, ""
+	case w.isInRepository() && (change.IsWhereTheWorkIs || change.Worktree == "" || w.hasWorktree(change.Worktree)):
+		return w.identity(), ""
+	case change.Worktree == "" || change.IsWhereTheWorkIs:
+		return "", ""
+	}
+	return "", fmt.Sprintf("the item does not say the repository where the work starts, because git has no worktree %q of the one where this server started; "+
+		`to say it, put the item back to pending and start it again with "repository"`, change.Worktree)
+}
+
+// hasWorktree asks git whether the worktree, by its name or its path relative to the main checkout, is of the repository where xp started.
+func (w Workspace) hasWorktree(name string) bool {
+	listed, err := runGit(w.workingDir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return false
+	}
+	main := ""
+	for line := range strings.Lines(listed) {
+		folder, isFolder := strings.CutPrefix(strings.TrimRight(line, "\r\n"), "worktree ")
+		if !isFolder {
+			continue
+		}
+		main = cmp.Or(main, folder)
+		from, err := filepath.Rel(filepath.FromSlash(main), filepath.FromSlash(folder))
+		if path.Base(folder) == name || err == nil && from == filepath.Clean(filepath.FromSlash(name)) {
+			return true
+		}
+	}
+	return false
 }
 
 // resumptionAround answers what else is in progress on this host when a bug or an insane item starts, or is closed after it started, for the person to come
@@ -208,7 +258,7 @@ func checkStatusChange(project records.Project, item records.Item, change Status
 
 func checkHolder(change StatusChange) error {
 	if change.Status != statusInProgress {
-		for _, given := range []struct{ name, value string }{{"agent", change.Agent}, {"worktree", change.Worktree}, {"branch", change.Branch}} {
+		for _, given := range []struct{ name, value string }{{"agent", change.Agent}, {"worktree", change.Worktree}, {"branch", change.Branch}, {"repository", change.Repository}} {
 			if given.value != "" {
 				return ArgumentError{Argument: given.name, After: " applies only to the change to in_progress"}
 			}

@@ -60,8 +60,8 @@ func New(workingDir, build string) *Server {
 		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
-	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), createProject,
-		"Create a project of this repository with the given label, among the records of its organization, and return it. "+
+	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), found.createProject,
+		"Create a project of this repository with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
 			"ask the person whether they are right, and give them in programs only with their yes.")
@@ -349,7 +349,7 @@ type createProjectArguments struct {
 
 func confirmProgramsIn(workingDir string) func(createProjectArguments) error {
 	return func(in createProjectArguments) error {
-		if err := core.RefuseNewProject(workingDir, in.Label); err != nil {
+		if err := core.RefuseNewProject(workingDir, in.Organization, in.Label); err != nil {
 			return err
 		}
 		return confirmPrograms(in)
@@ -378,21 +378,23 @@ func confirmPrograms(in createProjectArguments) error {
 		core.SayFound(found, "so nothing was created"), programs)
 }
 
-func createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
+// createProject has the next call read the default of the folder again, which is now another.
+func (f *foundRepository) createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
+	defer f.forget()
 	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
 }
 
 type ofOrganization interface{ organization() string }
 
 type organizationArgument struct {
-	Organization string `json:"organization,omitempty" jsonschema:"the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one that this session was of until now, the one that the origin of the repository names, the default-organization of the config.toml of this machine, and the only one whose records it has"`
+	Organization string `json:"organization,omitempty" jsonschema:"the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one that this session was of until now, the one of the default of the folder where this server started, that xp use and create_project set, the one that the origin of the repository names, the default-organization of the config.toml of this machine, and the only one whose records it has"`
 }
 
 func (o organizationArgument) organization() string { return o.Organization }
 
 type projectArgument struct {
 	organizationArgument
-	Project string `json:"project,omitempty" jsonschema:"label of the project, of any repository of the organization; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use sets, and the only project of this repository"`
+	Project string `json:"project,omitempty" jsonschema:"label of the project, of any repository of the organization; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use and create_project set, and the only project of this repository"`
 }
 
 type createIterationArguments struct {
@@ -586,13 +588,15 @@ type changeItemStatusArguments struct {
 	Agent     string `json:"agent,omitempty" jsonschema:"only for in_progress: the agent that gets the item, such as the name of a subagent; it is shown while the item is in progress"`
 	Worktree  string `json:"worktree,omitempty" jsonschema:"only for in_progress: the worktree where the work is done, by its name or its path relative to the main checkout, never an absolute path"`
 	Branch    string `json:"branch,omitempty" jsonschema:"only for in_progress: the branch where the work is done"`
-	TakeOver  bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
+	// Without it xp asks git, which knows only the worktrees of the repository where the server started.
+	Repository string `json:"repository,omitempty" jsonschema:"only for in_progress: the repository of the code where the work starts, with its host, as git.example.com/acme/shop, which is added to the ones of the item; needed only when it is not the one where this server started, and then a warning says that it is missing"`
+	TakeOver   bool   `json:"take_over,omitempty" jsonschema:"start an item that is already in progress, rewriting who has it; only when the person said yes to taking it over"`
 }
 
 func changeItemStatus(workspace core.Workspace, in changeItemStatusArguments) (core.Item, error) {
 	return workspace.ChangeItemStatus(core.StatusChange{
 		Project: in.Project, Number: string(in.Number), Version: in.Version, Status: in.Status, Reason: in.Reason,
-		Findings: in.Findings, Decisions: in.Decisions, Result: in.Result, Code: in.Code, By: in.By, TakeOver: in.TakeOver,
+		Findings: in.Findings, Decisions: in.Decisions, Result: in.Result, Code: in.Code, By: in.By, TakeOver: in.TakeOver, Repository: in.Repository,
 		Holder: records.Holder{Agent: in.Agent, Worktree: in.Worktree, Branch: in.Branch},
 	})
 }

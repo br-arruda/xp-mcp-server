@@ -15,12 +15,18 @@ type NoOrganization struct{ error }
 
 func (n NoOrganization) Unwrap() error { return n.error }
 
+func namedOrganization(given string) string { return cmp.Or(given, os.Getenv(organizationVariable)) }
+
 func (w Workspace) findOrganization(given string) (string, error) {
-	named := cmp.Or(given, os.Getenv(organizationVariable))
+	named := namedOrganization(given)
 	if named != "" {
 		return named, config.RefuseOrganization(named)
 	}
-	if known := cmp.Or(w.repository.Organization, w.config.DefaultOrganization); known != "" {
+	kept := w.byDefault.organization
+	if w.byDefault.err != nil {
+		kept = ""
+	}
+	if known := cmp.Or(kept, w.repository.Organization, w.config.DefaultOrganization); known != "" {
 		return known, nil
 	}
 	here, err := w.config.Organizations()

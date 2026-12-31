@@ -149,6 +149,7 @@ func TestTheRulesReachTheAssistantAsToolErrorsWithTheirMessage(t *testing.T) {
 			for _, project := range rule.projects {
 				callTool(t, session, "create_project", map[string]any{"label": project}, &struct{}{})
 			}
+			clearDefaults(t)
 			if len(rule.projects) == 1 {
 				startIterationWithAStory(t, session)
 			}

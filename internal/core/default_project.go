@@ -30,10 +30,13 @@ const (
 )
 
 type UsedProject struct {
+	Organization string `json:"organization,omitempty"`
 	Project      string `json:"project,omitempty"`
 	From         string `json:"from,omitempty"`
 	Folder       string `json:"folder"`
 	OverriddenBy string `json:"variable,omitempty"`
+	// The variable of the organization gives another, so what names no organization here passes over the default.
+	PassedOverBy string `json:"organization_variable,omitempty"`
 }
 
 // The person may correct the choice while a server runs, so a server that gets this refusal looks at the default again.
@@ -92,17 +95,18 @@ func (u unknownProject) Unwrap() error { return u.error }
 
 // The error waits for who needs the default, because a command that names its project does not.
 type folderDefault struct {
-	folder string
-	mark   string
-	label  string
-	err    error
+	folder              string
+	mark                string
+	organization, label string
+	err                 error
 }
 
 type keptDefault struct {
 	// The name of the file is a digest, which does not tell a person the folder.
-	Folder  string `json:"folder"`
-	Project string `json:"project"`
-	Mark    string `json:"mark"`
+	Folder       string `json:"folder"`
+	Organization string `json:"organization"`
+	Project      string `json:"project"`
+	Mark         string `json:"mark"`
 }
 
 // fileOfDefault does not follow XDG_STATE_HOME, because Codex does not hand it to the server, which would then use
@@ -155,8 +159,8 @@ func readDefault(here checkout) folderDefault {
 	if err == nil {
 		err = json.Unmarshal(content, &kept)
 	}
-	if err == nil && kept.Project == "" {
-		err = errors.New("it names no project")
+	if err == nil && (kept.Organization == "" || kept.Project == "") {
+		err = errors.New("it does not name both the organization and the project")
 	}
 	if err != nil {
 		found.err = NotChosen{fmt.Errorf("the default project of %s cannot be read from %s: %w; run xp use <project> to set it again", folder, file, err)}
@@ -164,7 +168,7 @@ func readDefault(here checkout) folderDefault {
 	if err == nil && kept.Mark != found.mark {
 		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was not set for the checkout that is there now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
 	}
-	found.label = kept.Project
+	found.organization, found.label = kept.Organization, kept.Project
 	return found
 }
 
@@ -173,7 +177,7 @@ func (d folderDefault) keep() (err error) {
 	if err != nil {
 		return err
 	}
-	content, err := json.Marshal(keptDefault{Folder: d.folder, Project: d.label, Mark: d.mark})
+	content, err := json.Marshal(keptDefault{Folder: d.folder, Organization: d.organization, Project: d.label, Mark: d.mark})
 	if err != nil {
 		return err
 	}
@@ -207,6 +211,9 @@ func (w Workspace) nameProject(given string) (naming, error) {
 	if label := w.session.project(w.organization); label != "" {
 		return naming{label, fromSession}, nil
 	}
+	if kept := w.byDefault.organization; w.isNamed && kept != "" && kept != w.organization {
+		return naming{from: FromOnlyProject}, nil
+	}
 	if w.byDefault.err != nil {
 		return naming{}, w.byDefault.err
 	}
@@ -223,7 +230,7 @@ func (w Workspace) explain(named naming, err error) error {
 	who := map[string]string{
 		FromVariable: "the variable " + projectVariable + " names", FromFolder: "the default of " + w.byDefault.folder + " names", fromSession: "until now this session was of",
 	}[named.from]
-	projects, failed := w.projects()
+	projects, failed := w.projects("")
 	if failed != nil {
 		return failed
 	}
@@ -253,15 +260,22 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	if err != nil {
 		return UsedProject{}, err
 	}
-	w.byDefault.label = chosen
-	if err := w.byDefault.keep(); err != nil {
+	if err := w.keepDefault(chosen); err != nil {
 		return UsedProject{}, err
 	}
-	used := UsedProject{Project: chosen, From: FromFolder, Folder: w.byDefault.folder}
+	used := UsedProject{Organization: w.organization, Project: chosen, From: FromFolder, Folder: w.byDefault.folder}
 	if first := os.Getenv(projectVariable); first != chosen {
 		used.OverriddenBy = first
 	}
+	if first := os.Getenv(organizationVariable); first != w.organization {
+		used.PassedOverBy = first
+	}
 	return used, nil
+}
+
+func (w Workspace) keepDefault(label string) error {
+	w.byDefault.organization, w.byDefault.label = w.organization, label
+	return w.byDefault.keep()
 }
 
 // ClearDefault reads nothing of the default, so that it works also for one that is refused.
@@ -304,7 +318,7 @@ func (w Workspace) ReadUsedProject() (UsedProject, error) {
 		return UsedProject{}, err
 	}
 	chosen, err := w.chooseRefreshed("")
-	return UsedProject{Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
+	return UsedProject{Organization: w.organization, Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
 }
 
 func (w Workspace) Labels() ([]string, error) {
@@ -325,7 +339,7 @@ func (w Workspace) Labels() ([]string, error) {
 }
 
 func (w Workspace) labels() ([]string, error) {
-	projects, err := w.projects()
+	projects, err := w.projects("")
 	return labelsOf(projects, func(project records.Project) bool { return w.refuseHost(project) == nil }), err
 }
 

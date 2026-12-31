@@ -74,7 +74,7 @@ func setUp(label string) error {
 	if err != nil {
 		return err
 	}
-	if err := core.RefuseNewProject(workingDir, label); err != nil {
+	if err := core.RefuseNewProject(workingDir, givenOrganization, label); err != nil {
 		return err
 	}
 	found, err := core.UnconfirmedPrograms()

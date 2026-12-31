@@ -12,8 +12,10 @@ import (
 
 type Workspace struct {
 	organization string
-	repository   Repository
-	outside      error
+	// The command, the call or the variable says the organization.
+	isNamed    bool
+	repository Repository
+	outside    error
 	// Where git is asked about the repository of the code.
 	workingDir string
 	byDefault  folderDefault
@@ -60,7 +62,7 @@ func (w Workspace) Again(organization string) (Workspace, error) {
 	}
 	again := Workspace{
 		repository: w.repository, outside: w.outside, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
-		exchanges: &exchanges{},
+		exchanges: &exchanges{}, isNamed: namedOrganization(organization) != "",
 	}
 	again.organization, err = again.findOrganization(organization)
 	return again, err

@@ -117,7 +117,7 @@ func TestNothingOutsideTheRepositoryOrTheRecordsIsRead(t *testing.T) {
 	writeByHand(t, "secret.md", "# Secret\n")
 
 	for _, storage := range []string{"repository", "local"} {
-		writeByHand(t, "sample/project.md", "---\nstorage:\n  project_document:\n    storage: "+storage+"\n    path: docs/../../secret.md\n---\n")
+		writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nstorage:\n  project_document:\n    storage: "+storage+"\n    path: docs/../../secret.md\n---\n")
 		if listed := readDocuments(t, workspace, ""); len(listed.Missing) != 1 || !strings.HasPrefix(listed.Missing[0], "project_document: ../secret.md ") {
 			t.Errorf("with the storage %s, ReadDocuments() = %+v, want the project document not read, and said", storage, listed)
 		}
@@ -158,7 +158,7 @@ func TestInAWorktreeItsOwnDocumentsAreReadAndWithNoBranchTheCommitIsSaid(t *test
 
 func TestAPlaceThatTheSettingsDoNotSayWellIsToldBesideTheUsualOneThatIsRead(t *testing.T) {
 	workspace, _ := projectWithDocuments(t)
-	writeByHand(t, "sample/project.md", "---\nstorage:\n  decisions:\n    storage: elsewhere\n    path: adr/\n---\n")
+	writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nstorage:\n  decisions:\n    storage: elsewhere\n    path: adr/\n---\n")
 
 	if listed := readDocuments(t, workspace, ""); len(listed.Documents) != 4 || len(listed.Problems) != 1 || !strings.Contains(listed.Problems[0], "storage") {
 		t.Errorf("ReadDocuments() = %+v, want the documents of the usual places and what to correct in the settings", listed)

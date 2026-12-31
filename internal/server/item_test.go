@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,6 +134,20 @@ func TestTheAgentTheWorktreeAndTheBranchAreGivenToTheStartAndAnswered(t *testing
 		if item[name] != want || backlog.Iterations[0].InProgress[0][name] != want {
 			t.Errorf("read_item answered %v and read_backlog %+v, want the %s %q in both", item, backlog, name, want)
 		}
+	}
+}
+
+func TestTheRepositoryWhereTheWorkStartsIsGivenToTheStartOrSaidToBeMissing(t *testing.T) {
+	session := newSession(t)
+
+	missing := changeStatus(t, session, 1, map[string]any{"status": "in_progress", "worktree": "feature-a"})
+	if len(missing.Repositories) != 0 || !strings.Contains(missing.Warning, `start it again with "repository"`) {
+		t.Errorf("a start in a worktree that git does not know = %+v, want no repository, and what to give", missing)
+	}
+	changeStatus(t, session, 1, map[string]any{"status": "pending"})
+	given := changeStatus(t, session, 1, map[string]any{"status": "in_progress", "worktree": "feature-a", "repository": "example.com/acme/infra"})
+	if !slices.Equal(given.Repositories, []string{"example.com/acme/infra"}) || given.Warning != "" {
+		t.Errorf("a start in the repository of the call = %+v, want that one", given)
 	}
 }
 

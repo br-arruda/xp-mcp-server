@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -51,8 +50,11 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	var elsewhere string
 	err := w.read(label, func(project records.Project, _ fs.FS) error {
 		found.Project, places = project.Label, destinationsOf(project)
-		if !w.belongs(project) {
-			elsewhere = "is in the repository " + cmp.Or(project.Settings.Repository, "of the project") + ", and is read only in a checkout of it"
+		switch of := project.Settings.Repository; {
+		case of == "":
+			elsewhere = "is in no repository, because " + w.pathOf(project.Path) + " does not say which one has the documents"
+		case !w.isInRepository() || of != w.identity():
+			elsewhere = "is in the repository " + of + ", and is read only in a checkout of it"
 		}
 		found.Problems = w.problemsOfSettings(project)
 		return nil

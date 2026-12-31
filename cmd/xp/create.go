@@ -47,7 +47,8 @@ func createProject(args []string, stdout io.Writer) error {
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "A label cannot be a word of the command line; the refusal lists them."
+		asked.note = "It is of the repository of this checkout, and becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created. " +
+			"A label cannot be a word of the command line; the refusal lists them."
 		return asked
 	}
 	if err != nil {
@@ -64,7 +65,7 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, project, printf(stdout, "Project %q created.\n", project.Label))
+	return writeRecord(stdout, *output, project, printf(stdout, "Project %q created; it is now the default of %s.\n", project.Label, project.DefaultOf))
 }
 
 func createIteration(args []string, stdout io.Writer) error {

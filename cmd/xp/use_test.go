@@ -20,6 +20,9 @@ func checkoutWithProjects(t *testing.T, labels ...string) string {
 	for _, label := range labels {
 		projectWithAStory(t, checkout, label)
 	}
+	if len(labels) > 0 {
+		mustRun(t, checkout, "use", "--clear")
+	}
 	return checkout
 }
 
@@ -42,8 +45,10 @@ func TestTheProjectIsTheOneOfTheFlagThenOfTheVariableThenTheDefaultOfTheFolderTh
 	for _, label := range []string{"feature-b", "feature-c"} {
 		projectWithAStory(t, checkout, label)
 	}
+	checkProjectOf(t, checkout, "feature-c")
+	mustRun(t, checkout, "use", "--clear")
 
-	if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, `"feature-a", "feature-b", "feature-c"`) {
+	if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, `"feature-a", "feature-b", "feature-c", or set the one of this folder with xp use <project>`) {
 		t.Errorf("xp backlog with nothing chosen: error output %q, exit status %d; want the projects listed and 1", stderr, status)
 	}
 	mustRun(t, checkout, "use", "feature-a")
@@ -77,7 +82,7 @@ func TestEachFolderHasADefaultOfItsOwnKeptInTheStateOfTheMachineAndNeverInTheCod
 	mustRun(t, inside, "use", "feature-a")
 	mustRun(t, inside, "use", "feature-b")
 
-	if want := "Project \"feature-a\" is now the default of " + topOf(t, checkout) + ".\n"; said != want {
+	if want := "Project \"feature-a\" of the organization \"acme\" is now the default of " + topOf(t, checkout) + ".\n"; said != want {
 		t.Errorf("xp use printed %q, want %q", said, want)
 	}
 	checkProjectOf(t, checkout, "feature-a")
@@ -103,15 +108,16 @@ func TestUseAloneSaysTheProjectAndWhereItComesFrom(t *testing.T) {
 		}
 	}
 
-	check(`Project "feature-a", the only one of this repository.`)
+	check(`Project "feature-a" of the organization "acme", the only one of this repository.`)
 	projectWithAStory(t, checkout, "feature-b")
+	mustRun(t, checkout, "use", "--clear")
 	if stdout, stderr, status := runXP(t, checkout, "use"); stdout != "" || status != 1 || !strings.Contains(stderr, `"feature-a", "feature-b"`) {
 		t.Errorf("xp use with nothing chosen: printed %q, error output %q, exit status %d; want the projects listed and 1", stdout, stderr, status)
 	}
 	mustRun(t, checkout, "use", "feature-b")
-	check(`Project "feature-b", the default of ` + topOf(t, checkout) + `.`)
+	check(`Project "feature-b" of the organization "acme", the default of ` + topOf(t, checkout) + `.`)
 	t.Setenv("XP_PROJECT", "feature-a")
-	check(`Project "feature-a", from the variable XP_PROJECT.`)
+	check(`Project "feature-a" of the organization "acme", from the variable XP_PROJECT.`)
 
 	var asJSON map[string]string
 	if err := json.Unmarshal([]byte(mustRun(t, checkout, "use", "--output", "json")), &asJSON); err != nil {
@@ -169,10 +175,11 @@ func TestAFileOfADefaultThatCannotBeReadIsRefusedWithItsPathAndNotTakenForNone(t
 	checkout := checkoutWithProjects(t, "feature-a")
 	mustRun(t, checkout, "use", "feature-a")
 	file := fileOfTheDefault(t)
-	mustWrite(t, file, "{")
-
-	if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, file) || !strings.Contains(stderr, "xp use <project>") {
-		t.Errorf("xp backlog with a broken default: error output %q, exit status %d; want the file, what to run and 1", stderr, status)
+	for _, broken := range []string{"{", `{"folder":"any","project":"feature-a","mark":"clone of acme/sample"}`} {
+		mustWrite(t, file, broken)
+		if _, stderr, status := runXP(t, checkout, "backlog"); status != 1 || !strings.Contains(stderr, file) || !strings.Contains(stderr, "xp use <project>") {
+			t.Errorf("xp backlog with the default %s: error output %q, exit status %d; want the file, what to run and 1", broken, stderr, status)
+		}
 	}
 	checkProjectOf(t, checkout, "feature-a", "-p", "feature-a")
 	mustRun(t, checkout, "use", "feature-a")
@@ -280,7 +287,7 @@ func TestADefaultWithNoMarkOfItsCheckoutIsRefused(t *testing.T) {
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 	for _, dir := range []string{checkout, worktree} {
 		mustRun(t, dir, "use", "beta")
-		for _, before := range []string{`{"folder":"any","project":"beta"}`, `{"folder":"any","project":"beta","made":"2026-12-17T10:00:00.7Z"}`} {
+		for _, before := range []string{`{"folder":"any","organization":"acme","project":"beta"}`, `{"folder":"any","organization":"acme","project":"beta","made":"2026-12-17T10:00:00.7Z"}`} {
 			mustWrite(t, fileOfTheDefault(t), before)
 			checkDefaultRefused(t, dir)
 		}
@@ -381,5 +388,35 @@ func TestEachTextAnswerOfAWriteNamesTheProjectWhereThereAreSeveral(t *testing.T)
 		if said := mustRun(t, checkout, args...); strings.Contains(said, line) || !strings.Contains(said, "alpha") {
 			t.Errorf("xp %v printed %q, want the project as it already says it", args, said)
 		}
+	}
+}
+
+func TestUseTakesTheOrganizationAndKeepsItWithTheProject(t *testing.T) {
+	checkout := checkoutOfTwoOrganizations(t)
+	want := "Project \"support\" of the organization \"beta\" is now the default of " + topOf(t, checkout) + ".\n"
+
+	if said := mustRun(t, checkout, "use", "-o", "beta", "support"); said != want {
+		t.Errorf("xp use -o beta support printed %q, want %q", said, want)
+	}
+
+	checkProjectOf(t, checkout, "support")
+	checkProjectOf(t, checkout, "feature-a", "-o", "acme")
+	t.Setenv("XP_ORGANIZATION", "acme")
+	checkProjectOf(t, checkout, "feature-a")
+	want += "The variable XP_ORGANIZATION is set and comes first: here a command is still of the organization \"acme\".\n"
+	if said := mustRun(t, checkout, "use", "-o", "beta", "support"); said != want {
+		t.Errorf("xp use under another XP_ORGANIZATION printed %q, want %q", said, want)
+	}
+}
+
+func TestAProjectCreatedInACheckoutIsSaidToBeTheDefaultOfItsFolder(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, origin)
+
+	if said, want := mustRun(t, checkout, "create", "project", "web"), saysCreated(t, checkout, "web")+"\n"; said != want {
+		t.Errorf("xp create project printed %q, want %q", said, want)
+	}
+	if said := mustRun(t, checkout, "use"); !strings.Contains(said, `"web" of the organization "acme", the default of `) {
+		t.Errorf("xp use printed %q, want the project that was created", said)
 	}
 }

@@ -904,7 +904,7 @@ func TestProgramsLeftForLaterInSetupAreAskedAboutByTheFirstProject(t *testing.T)
 		t.Errorf("the configuration is %q, want no program confirmed", configOf(t))
 	}
 	seen, status = atATerminal(t, checkout, enters+"\n", "create project feature-a")
-	checkSeen(t, seen, status, 0, "git ["+pathOf(t, "git")+"]: ", "Project \"feature-a\" created.")
+	checkSeen(t, seen, status, 0, "git ["+pathOf(t, "git")+"]: ", "Project \"feature-a\" created; ")
 	if strings.Contains(seen, "later") {
 		t.Errorf("what was seen is\n%s\nwant no way to leave for later the programs of a project that is created now", seen)
 	}
@@ -965,7 +965,7 @@ func TestAGitThatNobodyConfirmedIsAskedAboutByTheFirstProjectAlsoWhereTheOthersW
 	checkSeen(t, refused, 0, 0, "git at "+git, "only with their yes")
 	checkNotAskedAgain(refused)
 	seen, status = atATerminal(t, checkout, "\n", "create project feature-a")
-	checkSeen(t, seen, status, 0, "git ["+git+"]: ", "Project \"feature-a\" created.")
+	checkSeen(t, seen, status, 0, "git ["+git+"]: ", "Project \"feature-a\" created; ")
 	checkNotAskedAgain(seen)
 	checkGit(t, checkout, git)
 }

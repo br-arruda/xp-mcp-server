@@ -86,7 +86,7 @@ func TestTheCodeOfTheSpikesLivesInTheRepositoryOfTheCodeOrInTheFolderOfEachOne(t
 			t.Errorf("ChangeSettings() = %+v, %v, want %+v", settings, err, want)
 		}
 	}
-	writeByHand(t, "sample/project.md", "---\nstorage:\n  spikes:\n    storage: local\n    path: code/\n---\n")
+	writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nstorage:\n  spikes:\n    storage: local\n    path: code/\n---\n")
 	if settings := readSettings(t, workspace); settings.Storage[3].Storage != "local" || settings.Storage[3].Path != "" || settings.Problems != nil {
 		t.Errorf("ReadSettings() with a path that was set before = %+v, want it to be no problem and not answered", settings)
 	}
@@ -158,7 +158,7 @@ func TestASettingThatAlreadyHoldsIsNotWritten(t *testing.T) {
 		checkSameFiles(t, before)
 	}
 
-	writeByHand(t, "sample/project.md", "---\nvisibility: secret\n---\n")
+	writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nvisibility: secret\n---\n")
 	_, err := workspace.ChangeSettings(core.SettingsChange{Visibility: "private", Version: readSettings(t, workspace).Version})
 	checkRefused(t, "the setting over a file to correct", err, "has to be corrected by hand first", "visibility")
 }
@@ -184,7 +184,7 @@ func TestTheHeadingOfASectionIsSetBeforeTheFirstRecordThatHasIt(t *testing.T) {
 func TestAChangeOfSettingsFromAStaleVersionIsRefusedWithThemAsTheyAre(t *testing.T) {
 	workspace := newProject(t)
 	stale := readSettings(t, workspace).Version
-	writeByHand(t, "sample/project.md", "---\nlanguage:\n  mode: user\n---\n")
+	writeByHand(t, "sample/project.md", "---\nrepository: "+here+"\nlanguage:\n  mode: user\n---\n")
 	current := readSettings(t, workspace)
 	before := files(t)
 

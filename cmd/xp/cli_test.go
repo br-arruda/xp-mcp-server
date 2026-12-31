@@ -118,8 +118,10 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 		t.Fatal(err)
 	}
 
+	mustRun(t, checkout, "use", "--clear")
+
 	stdout, stderr, status := runXP(t, checkout, "backlog")
-	want := `xp backlog: there is more than one project in this repository; give the label of one of "feature-a", "feature-b"` + "\n"
+	want := `xp backlog: there is more than one project in this repository; give --project, with one of "feature-a", "feature-b", or set the one of this folder with xp use <project>` + "\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp backlog with two projects: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
@@ -145,9 +147,14 @@ func TestWithRecordsUnderAnotherHostTheRefusalsNameTheFlagThatCreatesAProjectBes
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, the flag at the end and 1", args, stdout, stderr, status)
 		}
 	}
-	if stdout := mustRun(t, checkout, "create", "project", "--separate", "feature-b"); stdout != "Project \"feature-b\" created.\n" {
+	if stdout := mustRun(t, checkout, "create", "project", "--separate", "feature-b"); stdout != saysCreated(t, checkout, "feature-b")+"\n" {
 		t.Errorf("xp create project --separate printed %q", stdout)
 	}
+}
+
+func saysCreated(t *testing.T, checkout, project string) string {
+	t.Helper()
+	return "Project \"" + project + "\" created; it is now the default of " + topOf(t, checkout) + "."
 }
 
 func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
@@ -240,13 +247,14 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 	checkout := gittest.NewCheckout(t, origin)
 	addSpike(t, projectWithAStory(t, checkout, "feature-a"), "feature-a")
 	projectWithAStory(t, checkout, "feature-b")
+	mustRun(t, checkout, "use", "--clear")
 
 	for _, refusal := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"status", "1", "done"},
-			`there is more than one project in this repository; give the label of one of "feature-a", "feature-b"`},
+			`there is more than one project in this repository; give --project, with one of "feature-a", "feature-b", or set the one of this folder with xp use <project>`},
 		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in the organization "acme"; its records would be in ` + recordPath("feature-c")},
 		{[]string{"status", "--project", "feature-a", "9", "done"}, `story, spike or bug 9 does not exist in project "feature-a"`},
 		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
@@ -426,12 +434,11 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 	for _, run := range []struct {
 		args, stdout, stderr []string
 	}{
-		{[]string{"create", "project", "feature-a"}, []string{`Project "feature-a" created.`}, nil},
+		{[]string{"create", "project", "feature-a"}, []string{saysCreated(t, checkout, "feature-a")}, nil},
 		{[]string{"create", "iteration", "First"}, []string{`Iteration 1 created.`}, nil},
-		{[]string{"create", "project", "feature-b"}, []string{`Project "feature-b" created.`}, nil},
+		{[]string{"create", "project", "feature-b"}, []string{saysCreated(t, checkout, "feature-b")}, nil},
 		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{"In project feature-b:", `Iteration 1 created.`}, nil},
-		{[]string{"create", "iteration", "Third"}, nil, []string{`xp create: there is more than one project ` +
-			`in this repository; give the label of one of "feature-a", "feature-b"`}},
+		{[]string{"create", "iteration", "Third"}, []string{"In project feature-b:", `Iteration 2 created.`}, nil},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -737,7 +744,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",
 			[]string{"-project", "-reason", "-findings", "-code", "-by"}},
 		{[]string{"delete", "--help"}, "usage: xp delete [story|spike|bug] [flags] <number>\n", []string{"-project", "-output"}},
-		{[]string{"use", "--help"}, "usage: xp use [flags] [<project>]\nMakes the project the default of this folder", []string{"-output"}},
+		{[]string{"use", "--help"}, "usage: xp use [flags] [<project>]\nMakes the project, with its organization, the default of this folder", []string{"-output"}},
 		{[]string{"recover", "--help"}, "usage: xp recover [story|spike|bug] [flags] <number> <status>\n", []string{"-project", "-output"}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, help.args...)

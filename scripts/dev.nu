@@ -8,8 +8,8 @@ const servers = [[file table]; [.mcp.json mcpServers] [.codex/config.toml mcp_se
 # names, because that home may also have the skill `xp`, whose agents would come before the released ones of the person.
 const copies = [
   [from to names];
-  [.agents/skills .claude/skills [xp-dev xp-dev-backlog xp-dev-contract]]
-  [.agents/skills .agents/skills [xp-dev xp-dev-backlog xp-dev-contract]]
+  [.agents/skills .claude/skills [xp-dev xp-dev-backlog xp-dev-contract xp-dev-wave]]
+  [.agents/skills .agents/skills [xp-dev xp-dev-backlog xp-dev-contract xp-dev-wave]]
   [.claude/agents .claude/agents [xp-dev-writer.md xp-dev-reviewer.md]]
   [.codex/agents .codex/agents [xp-dev-writer.toml xp-dev-reviewer.toml]]
 ]
