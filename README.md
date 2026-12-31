@@ -397,7 +397,7 @@ xp: 1 commit waits here to go to the remote: ...
 xp 0.9.0
 ```
 
-New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it reads and writes nothing, and every command says to pass them first, by the script `scripts/passage.nu` of the repository of `xp`. `xp --version` and the server say up to which model they write:
+New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it reads and writes nothing, and every command says to pass them first (see below). `xp --version` and the server say up to which model they write:
 
 ```text
 xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 6
@@ -410,6 +410,15 @@ xp status: the records in /home/ana/.local/share/xp/acme are of model 7, and thi
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup` and accept it again.
+
+**Records of before pass to this model once, by two scripts** of [this repository](https://github.com/br-arruda/xp-mcp-server/tree/master/scripts), which `xp` itself does not have. They take records of model 5, all in one repository with `<organization>/<repository>/<project>/` in it, and run with [nushell](https://www.nushell.sh). `scripts/passage.nu` writes them in a new folder, with one folder for each organization, and changes nothing in the ones that it reads; `scripts/check-passage.nu` compares the two, file by file, names each file that lost anything, and counts the items of each project by status:
+
+```sh
+nu scripts/passage.nu ~/.local/share/xp ~/records-of-model-6
+nu scripts/check-passage.nu ~/.local/share/xp ~/records-of-model-6
+```
+
+Then keep the old repository in another place, put the folder of each organization in `~/.local/share/xp/`, make each a repository with a first commit of all that is in it, and write the remote of each in the `config.toml` (see [Configuration](#configuration)). Do it on one machine alone: the others take the records from the new remote. The old repository is the way back.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
