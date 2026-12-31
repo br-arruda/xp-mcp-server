@@ -15,6 +15,9 @@ import (
 
 // openToWrite is for a command that writes, which is when the person is asked about the git that xp uses.
 func openToWrite() (core.Workspace, error) {
+	if err := core.RefuseRecordsOfBefore(); err != nil {
+		return core.Workspace{}, err
+	}
 	if err := settle("git"); err != nil {
 		return core.Workspace{}, err
 	}

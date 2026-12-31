@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,5 +49,39 @@ func TestRecordsOfAModelOfBeforeAreRefusedByEveryToolEachTime(t *testing.T) {
 		if refusal := callToolError(t, session, tool, given); !strings.Contains(refusal, "are of model 5, which this xp does not read") || !strings.Contains(refusal, "scripts/passage.nu") {
 			t.Errorf("%s: the refusal is %q, want the model and the script", tool, refusal)
 		}
+	}
+}
+
+func TestRecordsOfBeforeTheModelByOrganizationAreRefusedByEveryToolBeforeAnythingChanges(t *testing.T) {
+	for name, hasRemote := range map[string]bool{"with a remote": true, "with no remote": false} {
+		t.Run(name, func(t *testing.T) {
+			home := gittest.IsolateFromTheUser(t)
+			root, remote := filepath.Join(home, ".local", "share", "xp"), filepath.Join(t.TempDir(), "records.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+			if hasRemote {
+				gittest.WriteFile(t, filepath.Join(home, ".config/xp/config.toml"), "[organizations.acme]\nremote = '"+remote+"'\n"+gittest.Programs(t))
+			}
+			gittest.WriteFile(t, filepath.Join(root, "acme/sample/website/project.md"), "---\nrepository: example.com/acme/sample\n---\n")
+			gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "5\n")
+			gittest.Git(t, root, "init", "--quiet")
+			session := connect(t, gittest.NewCheckout(t, origin))
+			before, sent := gittest.EveryFile(t, home), gittest.EveryFile(t, remote)
+
+			for _, call := range []struct {
+				tool string
+				args map[string]any
+			}{
+				{"read_backlog", nil}, {"read_backlog", nil}, {"read_item", map[string]any{"number": 1}}, {"create_iteration", map[string]any{"title": "First"}},
+				{"create_project", map[string]any{"label": "website"}}, {"sync_records", nil},
+			} {
+				refusal := callToolError(t, session, call.tool, call.args)
+				if !strings.Contains(refusal, "are of before the model by organization") || !strings.Contains(refusal, "scripts/passage.nu") {
+					t.Errorf("%s: the refusal is %q, want what the records are and the script", call.tool, refusal)
+				}
+				if !maps.Equal(gittest.EveryFile(t, home), before) || !maps.Equal(gittest.EveryFile(t, remote), sent) {
+					t.Fatalf("%s changed the home or the remote", call.tool)
+				}
+			}
+		})
 	}
 }

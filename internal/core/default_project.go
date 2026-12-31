@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -211,7 +212,8 @@ func (w Workspace) nameProject(given string) (naming, error) {
 	if label := w.session.project(w.organization); label != "" {
 		return naming{label, fromSession}, nil
 	}
-	if kept := w.byDefault.organization; w.isNamed && kept != "" && kept != w.organization {
+	// A default that cannot be read may not say its organization, and is then of the one of the checkout.
+	if kept := cmp.Or(w.byDefault.organization, w.repository.Organization); w.isNamed && kept != "" && kept != w.organization {
 		return naming{from: FromOnlyProject}, nil
 	}
 	if w.byDefault.err != nil {
@@ -293,9 +295,21 @@ func (w Workspace) ClearDefault() (UsedProject, bool, error) {
 	return UsedProject{Folder: w.byDefault.folder}, err == nil, err
 }
 
+// OrganizationToTell answers the organization where the machine has the records of others too.
+func (w Workspace) OrganizationToTell() string {
+	if here, err := w.config.Organizations(); err != nil || len(here) < 2 {
+		return ""
+	}
+	return w.organization
+}
+
+// WroteIn answers the project of the write, unless it is the only one that it could be.
 func (w Workspace) WroteIn() string {
 	if w.exchanges == nil || w.exchanges.wroteIn == "" {
 		return ""
+	}
+	if w.OrganizationToTell() != "" {
+		return w.exchanges.wroteIn
 	}
 	isOther := func(project records.Project) bool {
 		return project.Label != w.exchanges.wroteIn && w.belongs(project)

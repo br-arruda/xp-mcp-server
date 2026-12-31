@@ -56,6 +56,9 @@ func (w Workspace) Again(organization string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
+	if err := read.RefuseRecordsOfBefore(); err != nil {
+		return Workspace{}, err
+	}
 	// Every command is told what there is to say about git, also one that finds all it needs without it.
 	if err := program.Find("git").Err(); err != nil {
 		return Workspace{}, gitstore.Explain(err)

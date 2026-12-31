@@ -65,7 +65,11 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, project, printf(stdout, "Project %q created; it is now the default of %s.\n", project.Label, project.DefaultOf))
+	of := ""
+	if organization := workspace.OrganizationToTell(); organization != "" {
+		of = fmt.Sprintf(" of the organization %q", organization)
+	}
+	return writeRecord(stdout, *output, project, printf(stdout, "Project %q%s created; it is now the default of %s.\n", project.Label, of, project.DefaultOf))
 }
 
 func createIteration(args []string, stdout io.Writer) error {

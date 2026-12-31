@@ -16,6 +16,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -37,6 +38,20 @@ type Config struct {
 func (c Config) Of(organization string) Place {
 	return Place{Folder: filepath.Join(c.folder, filepath.FromSlash(organization)), Remote: c.remotes[organization]}
 }
+
+// RefuseRecordsOfBefore is for before anything is read or created. Before each organization had a repository of its own, the
+// folder of all of them was one, and a repository made inside it would take and send its files as if they were new.
+func (c Config) RefuseRecordsOfBefore() error {
+	for _, name := range []string{".git", records.ModelFile} {
+		if _, err := os.Lstat(filepath.Join(c.folder, name)); err == nil {
+			return fmt.Errorf("the records in %s are of before the model by organization, because that folder itself has %s, so xp reads and changes nothing; "+
+				"move that folder away first, and %s", c.folder, name, howToPass)
+		}
+	}
+	return nil
+}
+
+const howToPass = "pass its records to the new model by scripts/passage.nu of the repository of xp, as https://github.com/br-arruda/xp-mcp-server#records-of-before explains"
 
 func (c Config) Organizations() ([]string, error) {
 	entries, err := os.ReadDir(c.folder)
@@ -271,7 +286,11 @@ func withPlace(file string, err error, whatToWrite string) error {
 	text := strings.TrimPrefix(err.Error(), "toml: ")
 	if unknown, isUnknown := errors.AsType[*toml.StrictMissingError](err); isUnknown {
 		err = &unknown.Errors[0]
-		text = fmt.Sprintf("the key %q is unknown", strings.Join(unknown.Errors[0].Key(), "."))
+		key := unknown.Errors[0].Key()
+		text = fmt.Sprintf("the key %q is unknown", strings.Join(key, "."))
+		if key[0] == "remote" || key[0] == "projects" {
+			text += ", because it is of before the model by organization; if this machine has records of then, " + howToPass
+		}
 	}
 	if placed, hasPlace := errors.AsType[*toml.DecodeError](err); hasPlace {
 		line, _ := placed.Position()

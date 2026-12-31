@@ -40,6 +40,9 @@ func RefuseNewProject(workingDir, organization, label string) error {
 	if err := refuseLabel(label); err != nil {
 		return err
 	}
+	if err := RefuseRecordsOfBefore(); err != nil {
+		return err
+	}
 	git, err := FindProgram("git")
 	if err != nil || git.Err() != nil {
 		return err

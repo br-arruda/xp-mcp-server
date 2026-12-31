@@ -118,6 +118,9 @@ func checkParts(flags *flag.FlagSet, only string, answer hooksAnswer) error {
 
 // setUpProgramsAndRecords has the programs confirmed first, because the records need git.
 func setUpProgramsAndRecords(answer hooksAnswer, required bool) (core.Setup, bool, error) {
+	if err := core.RefuseRecordsOfBefore(); err != nil {
+		return core.Setup{}, false, err
+	}
 	left, says, err := confirmOrLeave()
 	if err != nil {
 		return core.Setup{}, false, err

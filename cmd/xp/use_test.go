@@ -420,3 +420,52 @@ func TestAProjectCreatedInACheckoutIsSaidToBeTheDefaultOfItsFolder(t *testing.T)
 		t.Errorf("xp use printed %q, want the project that was created", said)
 	}
 }
+
+func TestADefaultThatCannotBeReadIsPassedOverByACommandThatNamesAnotherOrganization(t *testing.T) {
+	checkout := checkoutOfTwoOrganizations(t)
+	projectWithAStory(t, gittest.NewCheckout(t, "https://example.com/beta/desk.git"), "desk")
+	for _, kept := range []string{`{"folder":"any","project":"feature-a","mark":"clone of acme/sample"}`, "{"} {
+		mustRun(t, checkout, "use", "feature-a")
+		mustWrite(t, fileOfItsDefault(t, checkout), kept)
+
+		if _, stderr, status := runXP(t, checkout, "backlog", "-o", "beta"); status != 1 || !strings.Contains(stderr, `with one of "desk", "support"`) {
+			t.Errorf("xp backlog -o beta with the default %s: error output %q, exit status %d; want the projects of beta", kept, stderr, status)
+		}
+		for _, args := range [][]string{{"backlog"}, {"backlog", "-o", "acme"}} {
+			if _, stderr, status := runXP(t, checkout, args...); status != 1 || !strings.Contains(stderr, "xp use <project>") {
+				t.Errorf("xp %v with the default %s: error output %q, exit status %d; want what to run", args, kept, stderr, status)
+			}
+		}
+	}
+}
+
+// fileOfItsDefault is for where other folders have defaults too.
+func fileOfItsDefault(t *testing.T, checkout string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(gittest.Home(), ".local", "state", "xp", "defaults", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		var kept struct{ Folder string }
+		if json.Unmarshal([]byte(mustRead(t, file)), &kept) == nil && kept.Folder == topOf(t, checkout) {
+			return file
+		}
+	}
+	t.Fatalf("no default of %s in %q", checkout, files)
+	return ""
+}
+
+func TestTheTextAnswerOfAWriteNamesTheOrganizationWhereTheMachineHasOthers(t *testing.T) {
+	checkout := checkoutOfTwoOrganizations(t)
+
+	for want, args := range map[string][]string{
+		"In project feature-a of the organization acme:\n":      {"create", "iteration", "Second"},
+		"In project support of the organization beta:\n":        {"create", "iteration", "-o", "beta", "-p", "support", "Second"},
+		"Project \"web\" of the organization \"acme\" created;": {"create", "project", "web"},
+	} {
+		if said := mustRun(t, checkout, args...); !strings.HasPrefix(said, want) {
+			t.Errorf("xp %v printed %q, want it to start with %q", args, said, want)
+		}
+	}
+}

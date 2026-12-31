@@ -3,6 +3,7 @@ package gittest
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -300,4 +301,22 @@ func GitOfItsOwn(t *testing.T, folder string) string {
 	// Once the stand-in is in the folder where the test runs, Windows finds it there before the git of the machine.
 	real := RealGit(t)
 	return standin.Put(t, filepath.Join(folder, "git")).Before(real).Path()
+}
+
+// EveryFile answers all that is in the folder by its path, also what git keeps.
+func EveryFile(t testing.TB, folder string) map[string]string {
+	t.Helper()
+	all := map[string]string{}
+	if err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			all[path] = "a folder"
+			return err
+		}
+		content, err := os.ReadFile(path)
+		all[path] = string(content)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return all
 }

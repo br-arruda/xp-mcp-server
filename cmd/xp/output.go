@@ -68,6 +68,9 @@ func writeRecord(w io.Writer, format outputFormat, record any, asText func() err
 		// The settings have the project in their title.
 		_, isNamed := record.(core.Settings)
 		if label := opened.WroteIn(); label != "" && !isNamed && asText != nil {
+			if organization := opened.OrganizationToTell(); organization != "" {
+				label += " of the organization " + organization
+			}
 			if err := printf(w, "In project %s:\n", inline(label))(); err != nil {
 				return err
 			}
