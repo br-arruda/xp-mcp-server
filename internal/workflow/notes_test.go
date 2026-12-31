@@ -125,7 +125,7 @@ func same(t *testing.T, got, want string) {
 
 func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 	folder, answers := aClone(t,
-		aPullRequest{"feat(cli): the first", section("<!-- What they see. -->\r\n\r\nOne.\r\n\r\n**Before updating:** nothing to do.")},
+		aPullRequest{"feat(cli): the first", section("<!-- What they see. -->\r\n\r\n**What do I have to do?** Nothing.\r\n\r\n**What works in another way?** Nothing.\r\n\r\n**Why update?** One.")},
 		aPullRequest{"ci: with no section", "Bumps a library."},
 		aPullRequest{"ci: with no text", section("<!-- What they see. -->")},
 		aPullRequest{"fix!: the second", section("Two.")},
@@ -135,9 +135,11 @@ func TestTheNotesStartWithWhatEachPullRequestChangesForWhoUsesXP(t *testing.T) {
 
 ### the first ([#7](https://example.com/pull))
 
-One.
+**What do I have to do?** Nothing.
 
-**Before updating:** nothing to do.
+**What works in another way?** Nothing.
+
+**Why update?** One.
 
 ### the second ([#10](https://example.com/pull))
 
@@ -232,7 +234,7 @@ func TestTheTemplateOfThePullRequestsAddsNothingToTheNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder, answers := aClone(t, aPullRequest{"fix: the first", string(template)},
-		aPullRequest{"fix: the second", strings.Replace(string(template), "## How it was checked", "Two.\n\n## How it was checked", 1)})
+		aPullRequest{"fix: the second", strings.NewReplacer("## The details of", "Two.\n\n## The details of", "## How it was checked", "Three.\n\n## How it was checked").Replace(string(template))})
 	notes, said := theNotes(t, folder, answers)
 	same(t, notes, withMarkAndLists(ofChanges+"### the second ([#8](https://example.com/pull))\n\nTwo."))
 	if strings.Contains(said, "::warning::") {
