@@ -435,7 +435,7 @@ Before model 6, all the records were in one repository, at `~/.local/share/xp` i
    nu scripts/check-passage.nu ~/.local/share/xp ~/records-of-model-6
    ```
 
-3. Move the old folder away, which is the way back, and put the new one in its place. The history comes from a clone of the remote with no files, and all that passed is one commit over it:
+3. Move the old folder away, which is the way back, and put the new one in its place. The history comes from a clone of the remote with no files, and all that passed is one commit over it. Commit only when the script ends with no difference:
 
    ```sh
    mv ~/.local/share/xp ~/records-of-before
@@ -444,8 +444,11 @@ Before model 6, all the records were in one repository, at `~/.local/share/xp` i
    git clone --no-checkout git@example.com:acme/records.git ~/history
    mv ~/history/.git ~/.local/share/xp/acme/.git
    git -C ~/.local/share/xp/acme add --all
+   nu scripts/check-passage.nu staged ~/records-of-before ~/.local/share/xp/acme
    git -C ~/.local/share/xp/acme commit --message "The records pass to model 6"
    ```
+
+   The script names each file that git ignored before and would now send, which may be a secret. The `.gitignore` at the root goes along, but a rule with the path of before, one in the folder of an iteration, and one in `.git/info/exclude` are over the files of a spike no more. Put the rule in the `.gitignore` of the spike, run `git -C ~/.local/share/xp/acme rm -r --cached --quiet .`, and go on again from `add --all`. It also names what git had and a rule now leaves out, which `git add --force` takes.
 
 4. Correct `~/.config/xp/config.toml`: the `remote` at its top becomes the one of the organization.
 
@@ -464,14 +467,21 @@ Before model 6, all the records were in one repository, at `~/.local/share/xp` i
 
 The old remote has the history of every organization that was in it, so only one of them may keep it. Each of the others takes an empty remote and a repository of its own: `git init` in its folder in the place of the clone, with the rest as above.
 
-Records of a model before 5, or with no `xp-model`, are refused by `xp` in the same way, and by `passage.nu` until the file says 5. Each model up to 5 only added to the one before, so after step 1 `echo 5 > ~/.local/share/xp/xp-model` is enough, and the same in any other folder of records that has no such file, as `~/other-records` below.
+Records of a model before 5, or with no `xp-model`, are refused by `xp` in the same way, and by `passage.nu` until the file says 5. Each model up to 5 only added to the one before, so after step 1 write 5 in the file of every folder of records that has no `xp-model` or has a lower number in it: `echo 5 > ~/.local/share/xp/xp-model`, and the same in `~/other-records` below.
 
-A `config.toml` of before may also have tables such as `[projects."acme/site/website"]`, each with a `folder` and a `remote` of its own. Run step 1 in the checkout of each such project too. In step 2, pass each of these folders by the same two scripts, to a new folder of its own. In step 3, before the commit, move its projects to the ones of their organization, where no other project may have the same label:
+A `config.toml` of before may also have tables such as `[projects."acme/site/website"]`, each with a `folder` and a `remote` of its own. Run step 1 in the checkout of each such project too. In step 2, pass each of these folders by the same two scripts, to a new folder of its own.
+
+This model has one remote for each organization, so such a project goes to the remote of its organization, and whoever reads that remote reads it, also later in the history. See first who they are, and do not move the project if they should not see it.
+
+In step 3, before `add --all`, move its projects to the ones of their organization, where no other project may have the same label, each with the rules of the root of its old folder. Before the commit, run the last check for that folder too:
 
 ```sh
 nu scripts/passage.nu ~/other-records ~/others-of-model-6
 nu scripts/check-passage.nu ~/other-records ~/others-of-model-6
 mv ~/others-of-model-6/acme/projects/website ~/.local/share/xp/acme/projects/
+cat ~/others-of-model-6/acme/.gitignore >> ~/.local/share/xp/acme/projects/website/.gitignore
+git -C ~/.local/share/xp/acme add --all
+nu scripts/check-passage.nu staged ~/other-records ~/.local/share/xp/acme
 ```
 
 In step 4, take these tables out of `config.toml`, on every machine: `xp` refuses to read the file while one is there. The history of such a project stays in its old remote.

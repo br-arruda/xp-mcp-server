@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
 const fence = "```"
@@ -268,4 +270,76 @@ func TestTheCheckOfThePassageNamesEachFileThatDiffers(t *testing.T) {
 			}
 		})
 	}
+}
+
+// inGit makes a repository of the folder, with all that git does not ignore in its index.
+func inGit(t *testing.T, folder string) {
+	t.Helper()
+	gittest.Git(t, "", "init", "--quiet", folder)
+	gittest.Git(t, folder, "add", "--all")
+}
+
+func TestTheCheckOfWhatIsStagedNamesWhatGitIgnoredBeforeAndWhatItHadAndLost(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	const spike = "acme/shop/shop/it02/K003/"
+	for name, test := range map[string]struct {
+		changes map[string]string
+		exclude string
+		// What is in the new repository, where the records of the old folder went into those of another.
+		rules  string
+		staged string
+	}{
+		"the rules of the root go along":       {changes: map[string]string{spike + ".secret": "s", ".gitignore": ".secret\n"}, rules: ".secret\n"},
+		"the rules of the root stay behind":    {changes: map[string]string{spike + ".secret": "s", ".gitignore": ".secret\n"}, rules: "", staged: ".secret"},
+		"a rule names the folder of before":    {changes: map[string]string{spike + ".secret": "s", ".gitignore": "/" + spike + ".secret\n"}, rules: "/" + spike + ".secret\n", staged: ".secret"},
+		"a rule is in the folder of iteration": {changes: map[string]string{spike + ".secret": "s", "acme/shop/shop/it02/.gitignore": ".secret\n"}, staged: ".secret"},
+		"a rule is only of the old repository": {changes: map[string]string{spike + ".secret": "s"}, exclude: ".secret\n", staged: ".secret"},
+		"a rule goes along in the spike":       {changes: map[string]string{spike + ".secret": "s", spike + ".gitignore": ".secret\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := recordsWith(t, recordsOfModel5, map[string]string{".git/HEAD": missing})
+			for file, text := range test.changes {
+				write(t, filepath.Join(before, filepath.FromSlash(file)), text)
+			}
+			gittest.Git(t, "", "init", "--quiet", before)
+			write(t, filepath.Join(before, ".git", "info", "exclude"), test.exclude)
+			gittest.Git(t, before, "add", "--all")
+			after := filepath.Join(t.TempDir(), "after")
+			if said, err := nu(t, "passage.nu", before, after); err != nil {
+				t.Fatalf("%v:\n%s", err, said)
+			}
+			acme := filepath.Join(after, "acme")
+			write(t, filepath.Join(acme, ".gitignore"), test.rules)
+			inGit(t, acme)
+
+			said, err := nu(t, "check-passage.nu", "staged", before, acme)
+
+			if (err != nil) != (test.staged != "") {
+				t.Errorf("the check says %v:\n%s", err, said)
+			}
+			if test.staged != "" {
+				contains(t, said, "projects/shop/spikes/K003/"+test.staged+": git ignored it")
+			}
+		})
+	}
+}
+
+func TestTheCheckOfWhatIsStagedNamesWhatGitHadAndARuleOfTheNewPlaceHides(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	before := recordsWith(t, recordsOfModel5, map[string]string{".git/HEAD": missing})
+	inGit(t, before)
+	after := filepath.Join(t.TempDir(), "after")
+	if said, err := nu(t, "passage.nu", before, after); err != nil {
+		t.Fatalf("%v:\n%s", err, said)
+	}
+	acme := filepath.Join(after, "acme")
+	write(t, filepath.Join(acme, ".gitignore"), "main.go\n")
+	inGit(t, acme)
+
+	said, err := nu(t, "check-passage.nu", "staged", before, acme)
+
+	if err == nil {
+		t.Error("the check passed")
+	}
+	contains(t, said, "projects/shop/spikes/K003/probe/main.go: git had it")
 }

@@ -44,6 +44,44 @@ def main [
   print $"($expected | length) files are as they were"
 }
 
+# Compares what git ignored and had in the old repository with what `git add` staged in the new one, before the commit: a
+# rule of the root, of the folder of an iteration or of one repository may not be over the same files any more.
+def "main staged" [
+  old: path # the repository of the records of model 5
+  new: path # the folder of the organization, which is a repository now, and has its name
+] {
+  let organization = $new | path expand --no-symlink | path basename
+  let staged = git-files $new [--cached] | wrap file
+  let ignored = git-files $old [--others --ignored --exclude-standard] | placed-in $organization
+  let had = git-files $old [--cached] | where { '/' in $in and ($old | path join $in | path exists --no-symlink) } | placed-in $organization
+
+  let shown = $ignored | join $staged file | each {|it| $"($it.file): git ignored it as ($it.from), and it is staged" }
+  let lost = $had | join --left ($staged | insert is_staged true) file | where is_staged? == null
+    | each {|it| $"($it.file): git had it as ($it.from), and it is not staged" }
+  let wrong = [...$shown ...$lost]
+  for line in $wrong { print $line }
+  if ($wrong | is-not-empty) {
+    print $"($wrong | length) differences: do not commit"
+    exit 1
+  }
+  print $"nothing that git ignored is staged, and the ($had | length) files that it had are"
+}
+
+def git-files [repository: path, which: list<string>]: nothing -> list<string> {
+  let said = ^git -C $repository ls-files -z ...$which | complete
+  if $said.exit_code != 0 { error make --unspanned {msg: $"git cannot list the files of ($repository): ($said.stderr)"} }
+  # Another repository inside ends in a slash.
+  $said.stdout | split row (char --integer 0) | where { is-not-empty } | str trim --right --char '/'
+}
+
+# Where each file is from the folder of the organization, without the files of the others.
+def placed-in [organization: string]: list<string> -> table {
+  $in | each {|from|
+    let to = if $from =~ '^\.' or '/' not-in $from { $"($organization)/($from)" } else { $from | destination }
+    if $to != null and $to starts-with $"($organization)/" { {from: $from, file: ($to | str substring (($organization | str length) + 1)..)} }
+  } | compact
+}
+
 # Windows has no such mark, and there it is always false.
 def is-executable []: path -> bool { (ls --long --directory $in | get --optional 0.mode | default '') =~ '^..x' }
 
