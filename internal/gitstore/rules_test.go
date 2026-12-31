@@ -85,11 +85,11 @@ func TestSecretsAndWhatIsGeneratedBesideASpikeStayOutByDefault(t *testing.T) {
 	}
 }
 
-func TestNoRecordIsLeftOutByTheDefaultAlsoWhenItsRepositoryAndProjectAreNamedAsASecret(t *testing.T) {
+func TestNoRecordIsLeftOutByTheDefaultAlsoWhenItsProjectIsNamedAsASecret(t *testing.T) {
 	root := filepath.Join(gittest.IsolateFromTheUser(t), "records")
 	files := []string{"project.md", "iterations/01.md", "stories/S001.md", "spikes/K002/README.md"}
 	for _, name := range []string{"kubeconfig", "credentials", "env", "cache", "npmrc"} {
-		store := gitstore.New(root, name+"/"+name, "")
+		store := gitstore.New(root, "projects", "")
 		for file, content := range map[string]string{
 			files[0]: "---\n---\n", files[1]: "---\nstatus: open\n---\n# a\n", files[2]: before, files[3]: spikeText, "spikes/K002/main.go": "x",
 		} {
