@@ -1,6 +1,7 @@
 package workflow_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,6 +96,10 @@ func TestTheInputsThatGoMakesAreTriedInTheWholeCIOfAPullRequestAndHoldNoRelease(
 	jobs := read(t, "ci.yml").Jobs
 	if got, want := jobs["fuzz"].If, "github.event_name == 'pull_request' && "+wholeCI; got != want {
 		t.Errorf("fuzz runs when %q, want %q", got, want)
+	}
+	// Without it the condition has nothing to read, and is never true.
+	if got := fmt.Sprint(jobs["fuzz"].Needs); got != "[full]" {
+		t.Errorf("fuzz waits for %s, want [full]", got)
 	}
 	// GitHub skips a job when one that it waits for, also through another, was skipped.
 	waits := []string{"release"}
