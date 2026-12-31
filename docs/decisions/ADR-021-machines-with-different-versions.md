@@ -24,7 +24,7 @@ The question is: **how do machines with different versions of xp work on the sam
 
 The records have a model, a number at their root that says what they may hold. It is apart from the versions of xp, and grows only when the records can hold something that they could not before. Each xp knows the last model that it can write. Each organization is a repository of records of its own (ADR-002), so it has its own model, and what raises the one of an organization does not raise the one of another.
 
-**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ. The exception is a model that changes how every record is written, such as one that moves their files. Any write would use it, so the first one would stop the other machines on the day of the update. That one is raised by a commit of its own, after a yes of the user.
+**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ. The exception is a model that changes how every record is written, such as one that moves their files. xp reads and writes only its new form, so no write raises it: the records of before pass to it by a script of the project, outside xp, `scripts/passage.nu`, and `scripts/check-passage.nu` checks the result.
 
 **An older xp only reads.** When the records are of a later model than it knows, it refuses every write, and says which release to install. It still receives what the others wrote, and shows what it can find in it: when the new model changes where the records are, it finds little or nothing, and its warning is what tells why. Refusing all is more than needed at times, and is the only answer that does not depend on what it does not know.
 
@@ -32,11 +32,10 @@ The records have a model, a number at their root that says what they may hold. I
 
 - One use of something new, on one machine, stops the writes of every machine that is behind, until they are updated.
 - What an older machine wrote before it saw the new model is kept there, and goes to the remote that the machines share only after the update.
-- With a model that changes how every record is written, a machine that was updated writes nothing until its user says yes, and after it the other machines write nothing until they are updated.
 - Each change of what a record holds needs its own number, and a way to tell whether a record uses it.
 
 ## Revisions
 
 - **2026-12-23:** a decision of its own, taken out of ADR-011.
-- **2026-12-29:** a model that changes how every record is written waits for a yes of the user; what an older xp shows after it.
-- **2026-12-30:** each organization has its own records, and so its own model.
+- **2026-12-29:** what an older xp shows of the records of a later model.
+- **2026-12-30:** each organization has its own records, and so its own model. The records of before pass to a model that changes how every record is written by a script of the project, and xp knows only the new form.

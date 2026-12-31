@@ -68,4 +68,4 @@ Each record is one markdown file, in an ordinary repository of git that belongs 
 - **2026-12-23:** the text is led by the question that it answers; the rules of the method went to ADR-015, and the order of the work to ADR-016.
 - **2026-12-27:** an item may be in the backlog, in no iteration; a move needs no version.
 - **2026-12-29:** an item is in the folder of its type, and its iteration is a field; the title of an item and of an iteration is the first heading of its text; a project is in `projects/<project>/`.
-- **2026-12-30:** each organization has a repository of records of its own; a line break in a title is written as `<br>`; the iterations are in `iterations/`, one file for each. The text tells only the model, and no longer how the records come to it nor what is built.
+- **2026-12-30:** each organization has a repository of records of its own; a line break in a title is written as `<br>`; the iterations are in `iterations/`, one file for each.
