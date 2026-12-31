@@ -1,7 +1,6 @@
 package records_test
 
 import (
-	"bytes"
 	"regexp"
 	"slices"
 	"strings"
@@ -77,8 +76,9 @@ func FuzzTheFieldsOfARecord(f *testing.F) {
 				t.Errorf("the new %s changed the field %q:\n%s", name, change.Name, changed)
 			}
 		}
-		hasMark := mayHoldAMark(content, name)
-		for line := range strings.Lines(strings.TrimSuffix(string(content), body)) {
+		header := strings.TrimSuffix(string(content), body)
+		hasMark := mayHoldAMark(header, name)
+		for line := range strings.Lines(header) {
 			if comment := strings.TrimSpace(line); strings.HasPrefix(comment, "#") && !hasMark && !strings.Contains(string(changed), comment) {
 				t.Errorf("the new %s took the comment %q away:\n%s", name, comment, changed)
 			}
@@ -87,9 +87,10 @@ func FuzzTheFieldsOfARecord(f *testing.F) {
 }
 
 // mayHoldAMark tells whether a line that starts with # may be of the value of the field, as a line of a text or inside a group.
-func mayHoldAMark(content []byte, name string) bool {
+// It is given the header alone, because the library reads ahead and refuses it for a character that only the text below has.
+func mayHoldAMark(header, name string) bool {
 	var file yaml.Node
-	if err := yaml.NewDecoder(bytes.NewReader(content)).Decode(&file); err != nil || len(file.Content) == 0 {
+	if err := yaml.NewDecoder(strings.NewReader(header)).Decode(&file); err != nil || len(file.Content) == 0 {
 		return false
 	}
 	fields := file.Content[0].Content

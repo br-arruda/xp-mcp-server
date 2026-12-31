@@ -180,6 +180,24 @@ func TestLineEndsOfTwoKindsInOneFileStayEachAsItIs(t *testing.T) {
 	}
 }
 
+func TestTheLastLineEndThatASideTookOutOfAFileOfTwoKindsGoesWholeAndAReturnOfTheTextStays(t *testing.T) {
+	const result = "\r\n## Result\r\n\r\ngood"
+	mixed := strings.Replace(whole, "old\n", "old\r\n", 1)
+	noEnd, onlyReturn := strings.TrimSuffix(mixed, "\r\n"), strings.TrimSuffix(mixed, "\n")
+	noNotes, _, _ := strings.Cut(whole, "\n\n## Notes")
+	for name, test := range map[string]struct{ base, ours, theirs, want string }{
+		"a side took out the line end":                      {mixed, mixed + result + "\r\n", noEnd, noEnd + "\n" + result},
+		"a side took out only its \\n":                      {mixed, onlyReturn, mixed + result + "\r\n", mixed + result},
+		"the side with the last line ends it in a lone \\r": {onlyReturn, mixed + result + "\r", noNotes, noNotes + "\n" + result + "\r"},
+	} {
+		got, clean, err := records.Join([]byte(test.base), []byte(test.ours), []byte(test.theirs), marked)
+
+		if err != nil || !clean || string(got) != test.want {
+			t.Errorf("%s: Join() = %v, %v, %q, want %q", name, clean, err, got, test.want)
+		}
+	}
+}
+
 // pieces are the fields and the sections of a record, by their names, in the order that they come.
 type pieces struct {
 	names []string

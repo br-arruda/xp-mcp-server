@@ -18,7 +18,7 @@ type JoinLines func(base, ours, theirs string) (text string, clean bool, err err
 func Join(base, ours, theirs []byte, lines JoinLines) ([]byte, bool, error) {
 	texts, chosen := inOneStyle(string(base), string(ours), string(theirs))
 	text, clean, err := joinTexts(withTheFirstBlock(withTheLastUpdate(texts)), lines)
-	return []byte(chosen.put(text, clean)), clean, err
+	return []byte(chosen.put(text, clean, string(ours), string(theirs))), clean, err
 }
 
 func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
@@ -33,6 +33,7 @@ func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
 type style struct {
 	end      string
 	lastEnds bool
+	isMixed  bool
 }
 
 func inOneStyle(base, ours, theirs string) ([3]string, style) {
@@ -55,7 +56,7 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 		chosen.lastEnds = styles[2].lastEnds
 	}
 	if mixed {
-		chosen.end = "\n"
+		chosen.end, chosen.isMixed = "\n", true
 	}
 	for n, text := range texts {
 		if !mixed {
@@ -68,12 +69,18 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 	return texts, chosen
 }
 
-func (s style) put(text string, clean bool) string {
+func (s style) put(text string, clean bool, ours, theirs string) string {
 	if clean && !s.lastEnds {
 		text = strings.TrimSuffix(text, "\n")
+		// A \r that ends the file of a side with no \n is of its text, and no half of a line end.
+		if last := lastLine(text); s.isMixed && last != lastLine(ours) && last != lastLine(theirs) {
+			text = strings.TrimSuffix(text, "\r")
+		}
 	}
 	return withLineEnds(text, s.end)
 }
+
+func lastLine(text string) string { return text[strings.LastIndex(text, "\n")+1:] }
 
 // part is a field, a section, or what is between them, by a name that is the same in each version. A
 // group of fields has the parts of its own.
