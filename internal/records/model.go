@@ -16,6 +16,9 @@ const ModelFile = "xp-model"
 // that have no ModelFile yet take it with their first write.
 const LastModel = 6
 
+// FirstModel is of the records of before that have no ModelFile, written by the versions of xp that knew none.
+var FirstModel = ModelMark{Version: 1}
+
 // UpToModel says to the person and to an assistant what this xp writes.
 func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
 

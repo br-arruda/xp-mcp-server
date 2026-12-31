@@ -16,11 +16,26 @@ var lastModel = records.LastModel
 func (s Store) Model() (records.ModelMark, error) { return s.unlocked().model() }
 
 func (w writer) model() (records.ModelMark, error) {
-	there, err := w.whole().look(records.ModelFile)
-	if err != nil || there.mode == "" {
+	w = w.whole()
+	there, err := w.look(records.ModelFile)
+	if err != nil {
 		return records.ModelMark{}, err
 	}
-	return w.readModel(there)
+	if there.mode != "" {
+		return w.readModel(there)
+	}
+	if !w.Exists() {
+		return records.ModelMark{}, nil
+	}
+	files, err := w.run(nil, "ls-files", "--cached", "--others", "-z")
+	return modelWithNoMark(files), err
+}
+
+func modelWithNoMark(files string) records.ModelMark {
+	if slices.ContainsFunc(split(files), records.IsProjectOfBefore) {
+		return records.FirstModel
+	}
+	return records.ModelMark{}
 }
 
 func (w writer) readModel(there content) (records.ModelMark, error) {
@@ -40,8 +55,12 @@ func (w writer) modelPath() string { return filepath.Join(w.root, records.ModelF
 func (w writer) modelAt(commit string) (records.ModelMark, error) {
 	w = w.whole()
 	listed, err := w.run(nil, "ls-tree", "-z", commit, "--", records.ModelFile)
-	if err != nil || listed == "" {
+	if err != nil {
 		return records.ModelMark{}, err
+	}
+	if listed == "" {
+		files, err := w.run(nil, "ls-tree", "-r", "-z", "--name-only", commit)
+		return modelWithNoMark(files), err
 	}
 	mode, _, _ := strings.Cut(listed, " ")
 	text, err := w.run(nil, "cat-file", "blob", commit+":"+records.ModelFile)

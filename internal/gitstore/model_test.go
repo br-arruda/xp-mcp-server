@@ -494,3 +494,83 @@ func TestTwoProjectsThatRaiseTheModelAtTheSameTimeRaiseItOnce(t *testing.T) {
 		t.Errorf("RefuseOtherHooks() = %v, want the hooks still accepted", err)
 	}
 }
+
+const withNoMark = "are of model 1, which this xp does not read, so it changes nothing; before this version is used, " +
+	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
+
+// recordsWithNoMark commits records in the form of before, as the releases that wrote no file of the model left them.
+func recordsWithNoMark(t *testing.T, root string) {
+	t.Helper()
+	gittest.WriteFile(t, filepath.Join(root, "acme/shop/web/project.md"), "---\nrepository: git@example.com:acme/shop.git\n---\n")
+	gittest.WriteFile(t, filepath.Join(root, "acme/shop/web/it01/S001.md"), before)
+	gittest.Git(t, root, "add", "--all")
+	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "of before")
+}
+
+func TestRecordsWithNoMarkInTheFormOfBeforeAreNeitherReadNorWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	root := filepath.Join(t.TempDir(), "records")
+	gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+	recordsWithNoMark(t, root)
+	store := gitstore.New(root, "projects", "")
+
+	written := write(store, "create", story, before)
+	_, prepared := store.Prepare()
+	read := store.Read(func(fs.FS) error { return nil })
+
+	for _, err := range []error{written, prepared, read} {
+		if err == nil || err.Error() != "the records in "+root+" "+withNoMark {
+			t.Errorf("error = %v, want the script that takes them to model 6", err)
+		}
+	}
+	if now := commits(t, root); len(now) != 1 {
+		t.Errorf("commits = %v, want none more", now)
+	}
+	checkStatus(t, root, "")
+}
+
+func TestRecordsWithNoMarkInTheFormOfBeforeOnTheRemoteAreNotWrittenOver(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for _, isFetched := range []bool{true, false} {
+		folder := t.TempDir()
+		remote, old, root := filepath.Join(folder, "remote"), filepath.Join(folder, "old"), filepath.Join(folder, "records")
+		gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
+		gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", old)
+		recordsWithNoMark(t, old)
+		gittest.Git(t, old, "push", "--quiet", remote, "main")
+		was := gittest.Git(t, remote, "rev-parse", "main")
+		gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+		gittest.Git(t, root, "remote", "add", "origin", remote)
+		if isFetched {
+			gittest.Git(t, root, "fetch", "--quiet", "origin")
+		}
+		store := gitstore.New(root, "projects", remote)
+
+		err := write(store, "create", story, before)
+		out := store.Sync()
+
+		if isFetched && (err == nil || !strings.Contains(err.Error(), withNoMark)) {
+			t.Errorf("Write() error = %v, want the records of the remote refused", err)
+		}
+		if !isFetched && !strings.Contains(out.Reason, withNoMark) {
+			t.Errorf("Sync() = %+v, want the records of the remote refused", out)
+		}
+		if err := write(store, "more", "sample/stories/S002.md", before); err == nil || !strings.Contains(err.Error(), withNoMark) {
+			t.Errorf("Write() error = %v after the sync, want the records of before refused", err)
+		}
+		if gittest.Git(t, remote, "rev-parse", "main") != was {
+			t.Error("something was sent")
+		}
+	}
+}
+
+func TestNewRecordsWithNoMarkYetAreWritten(t *testing.T) {
+	store, root := sampleOf(t, 0)
+	// The code of a spike may have a file of any name.
+	byHand(t, root, "sample/spikes/K001/README.md", spikeText)
+	byHand(t, root, "sample/spikes/K001/docs/project.md", "of the code\n")
+
+	mustWriteUsing(t, store, records.ModelMark{Version: 6}, "tags", story, before+"tags\n")
+
+	checkModel(t, root, "6\n")
+}
