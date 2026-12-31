@@ -574,3 +574,16 @@ func TestNewRecordsWithNoMarkYetAreWritten(t *testing.T) {
 
 	checkModel(t, root, "6\n")
 }
+
+func TestAProjectOfBeforeInARepositoryNamedAsAFolderOfThisModelIsNotTakenForCode(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	root := filepath.Join(t.TempDir(), "records")
+	gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+	gittest.WriteFile(t, filepath.Join(root, "acme/spikes/K001/project.md"), "---\nrepository: git.example.com/acme/spikes\n---\n")
+
+	err := write(gitstore.New(root, "projects", ""), "create", story, before)
+
+	if err == nil || !strings.Contains(err.Error(), withNoMark) {
+		t.Errorf("Write() error = %v, want the records of before refused", err)
+	}
+}
