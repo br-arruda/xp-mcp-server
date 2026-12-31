@@ -53,7 +53,10 @@ func (d *document) setTitle(title string) error {
 		d.replace(line, line+1, heading+lineEnd(d.lines[line]))
 		return nil
 	}
-	d.endLastLine(newLine)
+	// The last line of a text stays as it is, also with no end.
+	if d.closing == len(d.lines)-1 {
+		d.endLastLine(newLine)
+	}
 	d.replace(d.closing+1, d.closing+1, heading+newLine)
 	return nil
 }
