@@ -27,7 +27,7 @@ const (
 func newStore(t *testing.T) (gitstore.Store, string) {
 	t.Helper()
 	root := filepath.Join(gittest.IsolateFromTheUser(t), "records")
-	return gitstore.New(root, "acme/repo", ""), root
+	return gitstore.New(root, "projects", ""), root
 }
 
 func noAnswer(fs.FS) error { return nil }
@@ -63,7 +63,7 @@ func sampleOf(t *testing.T, model int) (gitstore.Store, string) {
 
 func byHand(t *testing.T, root, path, content string) {
 	t.Helper()
-	file := filepath.Join(root, "acme/repo", path)
+	file := filepath.Join(root, "projects", path)
 	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(content), 0o600)); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func byHand(t *testing.T, root, path, content string) {
 
 func checkContent(t *testing.T, root, path, want string) {
 	t.Helper()
-	if got, err := os.ReadFile(filepath.Join(root, "acme/repo", path)); err != nil || string(got) != want {
+	if got, err := os.ReadFile(filepath.Join(root, "projects", path)); err != nil || string(got) != want {
 		t.Errorf("%s = %q (%v), want %q", path, got, err, want)
 	}
 }
@@ -82,7 +82,7 @@ func commits(t *testing.T, root string) []string {
 	log := gittest.Git(t, root, "log", "--no-renames", "--name-status", "--format=%x00%s")
 	var all []string
 	for commit := range strings.SplitSeq(strings.TrimPrefix(log, "\x00"), "\x00") {
-		all = append(all, strings.Join(strings.Fields(strings.ReplaceAll(commit, "acme/repo/", "")), " "))
+		all = append(all, strings.Join(strings.Fields(strings.ReplaceAll(commit, "projects/", "")), " "))
 	}
 	return all
 }
@@ -118,7 +118,7 @@ func TestAWriteCommitsOnlyItsPathsAndLeavesWhatElseIsInTheFolderAlone(t *testing
 	byHand(t, root, "sample/stories/notes.md", "mine")
 	byHand(t, root, "sample/stories/staged.md", "staged")
 	byHand(t, root, "other/project.md", "---\n---\n")
-	gittest.Git(t, root, "add", "acme/repo/sample/stories/staged.md")
+	gittest.Git(t, root, "add", "projects/sample/stories/staged.md")
 	was := gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all")
 
 	mustWrite(t, store, "change story", story, strings.Replace(before, "# a", "# b", 1))
@@ -172,19 +172,19 @@ func TestABrokenRecordChangedByHandWaitsAndStopsNoOther(t *testing.T) {
 
 	checkCommits(t, root, "change project M sample/project.md",
 		"sample it02: 02.md changed by hand A sample/iterations/02.md", "sample it01: S004 changed by hand A sample/stories/S004.md", "create spike A sample/spikes/K002/README.md")
-	checkStatus(t, root, " M acme/repo/sample/spikes/K002/README.md\n M acme/repo/sample/stories/S001.md\n?? acme/repo/sample/spikes/K002/main.go\n"+
-		"?? acme/repo/sample/stories/S003.md\n")
+	checkStatus(t, root, " M projects/sample/spikes/K002/README.md\n M projects/sample/stories/S001.md\n?? projects/sample/spikes/K002/main.go\n"+
+		"?? projects/sample/stories/S003.md\n")
 }
 
 func TestWhatAPersonTookOutWithGitIsCommittedAsWhatIsDoneWithoutIt(t *testing.T) {
-	const second, code = "acme/repo/sample/stories/S002.md", "acme/repo/sample/spikes/K003/main.go"
+	const second, code = "projects/sample/stories/S002.md", "projects/sample/spikes/K003/main.go"
 	for name, test := range map[string]struct {
 		command []string
 		want    string
 	}{
 		"rm": {[]string{"rm", "--quiet", second}, "sample: S002 changed by hand D sample/stories/S002.md"},
 		"rm of a spike": {
-			[]string{"rm", "-r", "--quiet", "acme/repo/sample/spikes/K003"},
+			[]string{"rm", "-r", "--quiet", "projects/sample/spikes/K003"},
 			"sample: K003 changed by hand D sample/spikes/K003/README.md D sample/spikes/K003/main.go",
 		},
 		"rm of code": {[]string{"rm", "--quiet", code}, "sample it01: K003 changed by hand D sample/spikes/K003/main.go"},
@@ -219,7 +219,7 @@ func TestTheCodeOfASpikeGoesWithItExceptWhatThePersonIgnores(t *testing.T) {
 
 	checkCommits(t, root, "change story M "+story,
 		"sample it01: K002 changed by hand A sample/spikes/K002/README.md A sample/spikes/K002/lib/main.go")
-	checkStatus(t, root, "?? acme/repo/.gitignore\n?? acme/repo/sample/spikes/K002/another/\n")
+	checkStatus(t, root, "?? projects/.gitignore\n?? projects/sample/spikes/K002/another/\n")
 }
 
 func TestEachSpikeAndTheFileOfTheProjectChangedByHandHaveACommitOfTheirOwn(t *testing.T) {
@@ -249,7 +249,7 @@ func TestWhatThePersonCommittedIsNotCommittedAgainAndAReadCommitsNothing(t *test
 	if err := store.Read(func(tree fs.FS) error { _, err := fs.ReadFile(tree, story); return err }); err != nil {
 		t.Fatal(err)
 	}
-	checkStatus(t, root, " M acme/repo/"+story+"\n")
+	checkStatus(t, root, " M projects/"+story+"\n")
 	gittest.Git(t, root, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--quiet", "--all", "--message", "mine")
 
 	mustWrite(t, store, "change story", story, before+"more\n")
@@ -271,10 +271,10 @@ func TestARecordThatThePersonIgnoresIsStillWritten(t *testing.T) {
 
 func TestARecordTakenOutOfTheIndexByHandIsStillWritten(t *testing.T) {
 	store, root := sample(t)
-	gittest.Git(t, root, "rm", "--cached", "--quiet", "acme/repo/"+story)
+	gittest.Git(t, root, "rm", "--cached", "--quiet", "projects/"+story)
 	byHand(t, root, "sample/stories/S002.md", before)
-	gittest.Git(t, root, "add", "acme/repo/sample/stories/S002.md")
-	if err := os.Remove(filepath.Join(root, "acme/repo/sample/stories/S002.md")); err != nil {
+	gittest.Git(t, root, "add", "projects/sample/stories/S002.md")
+	if err := os.Remove(filepath.Join(root, "projects/sample/stories/S002.md")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -287,7 +287,7 @@ func TestARecordTakenOutOfTheIndexByHandIsStillWritten(t *testing.T) {
 func TestARecordSavedByHandWhileItIsWrittenIsNotLost(t *testing.T) {
 	store, root := sample(t)
 	byHand(t, root, "sample/stories/notes.md", "staged")
-	gittest.Git(t, root, "add", "acme/repo/sample/stories/notes.md")
+	gittest.Git(t, root, "add", "projects/sample/stories/notes.md")
 	asked := 0
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
@@ -302,7 +302,7 @@ func TestARecordSavedByHandWhileItIsWrittenIsNotLost(t *testing.T) {
 		t.Fatalf("Write() = %v after asking %d times, want it to ask again", err, asked)
 	}
 	checkContent(t, root, story, before+"by hand\nby xp\n")
-	checkStatus(t, root, "A  acme/repo/sample/stories/notes.md\n")
+	checkStatus(t, root, "A  projects/sample/stories/notes.md\n")
 	checkCommits(t, root, "finish M "+story, "sample it01: S001 changed by hand M "+story)
 }
 
@@ -592,7 +592,7 @@ func TestTheConfigurationOfThePersonDoesNotDisturb(t *testing.T) {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	checkCommits(t, root, "create story A "+story, "create project A sample/project.md")
-	if stored := gittest.Git(t, root, "cat-file", "blob", "HEAD:acme/repo/"+story); stored != windows {
+	if stored := gittest.Git(t, root, "cat-file", "blob", "HEAD:projects/"+story); stored != windows {
 		t.Errorf("stored = %q, want the bytes of the file", stored)
 	}
 	if hooks, err := os.ReadDir(filepath.Join(root, ".git", "hooks")); err == nil {
@@ -612,7 +612,7 @@ func TestWithoutGitTheMessageSaysSoAndNothingIsWritten(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "git is not installed") {
 		t.Errorf("Write() error = %v, want one that says that git is missing", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "acme/repo/sample")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(root, "projects/sample")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the project: %v, want none", err)
 	}
 }
@@ -660,7 +660,7 @@ func TestWhileThereAreConflictsNothingIsWrittenAndTheFilesAreNamed(t *testing.T)
 
 			refused := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
 			byHand(t, root, story, before+"two\n")
-			gittest.Git(t, root, "add", "acme/repo/"+story)
+			gittest.Git(t, root, "add", "projects/"+story)
 			after := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
 
 			if refused == nil || !strings.Contains(refused.Error(), store.Path(story)) {
@@ -677,7 +677,7 @@ func TestWhileThereAreConflictsNothingIsWrittenAndTheFilesAreNamed(t *testing.T)
 func TestAConflictInTheRecordsOfAnotherProjectAlsoHoldsTheWrite(t *testing.T) {
 	store, root := sample(t)
 	const other = "other/repo/sample/project.md"
-	blob := strings.TrimSpace(gittest.Git(t, root, "hash-object", "-w", "--", filepath.Join(root, "acme/repo", story)))
+	blob := strings.TrimSpace(gittest.Git(t, root, "hash-object", "-w", "--", filepath.Join(root, "projects", story)))
 	var stages strings.Builder
 	for stage := 1; stage <= 3; stage++ {
 		fmt.Fprintf(&stages, "100644 %s %d\t%s\n", blob, stage, other)
@@ -698,15 +698,15 @@ func TestAConflictInTheRecordsOfAnotherProjectAlsoHoldsTheWrite(t *testing.T) {
 
 func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {
 	for name, test := range map[string]struct{ from, to, status string }{
-		"a story":                   {story, "sample/stories/S1.md", " D acme/repo/" + story + "\n?? acme/repo/sample/stories/S1.md\n"},
-		"a story in another folder": {story, "sample/bugs/S001.md", " D acme/repo/" + story + "\n?? acme/repo/sample/bugs/S001.md\n"},
-		"a story out of its folder": {story, "sample/S001.md", " D acme/repo/" + story + "\n?? acme/repo/sample/S001.md\n"},
+		"a story":                   {story, "sample/stories/S1.md", " D projects/" + story + "\n?? projects/sample/stories/S1.md\n"},
+		"a story in another folder": {story, "sample/bugs/S001.md", " D projects/" + story + "\n?? projects/sample/bugs/S001.md\n"},
+		"a story out of its folder": {story, "sample/S001.md", " D projects/" + story + "\n?? projects/sample/S001.md\n"},
 		"a spike": {
 			"sample/spikes/K002", "sample/spikes/K2",
-			" D acme/repo/sample/spikes/K002/README.md\n?? acme/repo/sample/spikes/K2/README.md\n",
+			" D projects/sample/spikes/K002/README.md\n?? projects/sample/spikes/K2/README.md\n",
 		},
 		"an iteration": {
-			"sample/iterations/01.md", "sample/iterations/1.md", " D acme/repo/sample/iterations/01.md\n?? acme/repo/sample/iterations/1.md\n",
+			"sample/iterations/01.md", "sample/iterations/1.md", " D projects/sample/iterations/01.md\n?? projects/sample/iterations/1.md\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -728,9 +728,9 @@ func TestARecordAlmostNamedWaitsWithTheDeletionOfItsRightName(t *testing.T) {
 
 func TestARecordWithACopyOfAlmostItsNameBesideItGoesOnAsUsual(t *testing.T) {
 	for name, copied := range map[string]struct{ file, untracked string }{
-		"a story":                   {"sample/stories/S001 copy.md", "?? \"acme/repo/sample/stories/S001 copy.md\"\n"},
-		"a story out of any folder": {"sample/S001.md", "?? acme/repo/sample/S001.md\n"},
-		"a story in another folder": {"sample/bugs/S001.md", "?? acme/repo/sample/bugs/S001.md\n"},
+		"a story":                   {"sample/stories/S001 copy.md", "?? \"projects/sample/stories/S001 copy.md\"\n"},
+		"a story out of any folder": {"sample/S001.md", "?? projects/sample/S001.md\n"},
+		"a story in another folder": {"sample/bugs/S001.md", "?? projects/sample/bugs/S001.md\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
@@ -872,7 +872,7 @@ func TestACherryPickInCourseIsNamedInTheRefusal(t *testing.T) {
 	}
 	unsolved := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
 	byHand(t, root, story, before+"three\n")
-	gittest.Git(t, root, "add", "acme/repo/"+story)
+	gittest.Git(t, root, "add", "projects/"+story)
 
 	solved := write(store, "change project", "sample/project.md", "---\nlanguage:\n---\n")
 
@@ -911,14 +911,14 @@ func TestTheRemoteThatIsGivenIsTheOriginAndWithoutOneTheRemotesAreLeftAlone(t *t
 	gittest.Git(t, root, "remote", "add", "backup", "/backup")
 	const backup = "remote.backup.url /backup\nremote.backup.fetch +refs/heads/*:refs/remotes/backup/*\n"
 
-	mustWrite(t, gitstore.New(root, "acme/repo", first), "write", story, before+"1\n")
+	mustWrite(t, gitstore.New(root, "projects", first), "write", story, before+"1\n")
 	if got, want := remotes(), backup+"remote.origin.url "+first+"\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\n"; got != want {
 		t.Errorf("remotes = %q, want %q", got, want)
 	}
 
 	gittest.Git(t, root, "config", "--add", "remote.origin.url", "/another")
 	gittest.Git(t, root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
-	mustWrite(t, gitstore.New(root, "acme/repo", second), "write", story, before+"2\n")
+	mustWrite(t, gitstore.New(root, "projects", second), "write", story, before+"2\n")
 	want := backup + "remote.origin.fetch +refs/heads/main:refs/remotes/origin/main\nremote.origin.url " + second + "\n"
 	if got := remotes(); got != want {
 		t.Errorf("remotes = %q, want only the address changed, %q", got, want)

@@ -17,24 +17,21 @@ var modelWarnings sync.Map
 
 // ModelNotices say once that the records are of a model that this xp does not write, or that the file of the model cannot be read.
 func (w Workspace) ModelNotices() []string {
-	if w.exchanges == nil {
+	if w.exchanges == nil || !w.exchanges.isLookedAt {
 		return nil
 	}
-	var notices []string
-	for _, place := range w.exchanges.places {
-		err := w.storeIn(place).OtherModel()
-		if err == nil {
-			continue
-		}
-		text := err.Error()
-		if other, isOther := errors.AsType[records.OtherModel](err); isOther {
-			text = other.Warning()
-		}
-		if _, said := modelWarnings.LoadOrStore(place.Folder+"\x00"+text, true); !said {
-			notices = append(notices, text)
-		}
+	err := w.store().OtherModel()
+	if err == nil {
+		return nil
 	}
-	return notices
+	text := err.Error()
+	if other, isOther := errors.AsType[records.OtherModel](err); isOther {
+		text = other.Warning()
+	}
+	if _, said := modelWarnings.LoadOrStore(w.place().Folder+"\x00"+text, true); said {
+		return nil
+	}
+	return []string{text}
 }
 
 // refusedForModel keeps a refusal as the warning, which would say the same again.

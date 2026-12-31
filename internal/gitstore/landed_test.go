@@ -448,7 +448,7 @@ func TestAConflictWithNoMarksIsToldBeforeItIsConcludedWhoeverFinishesTheJoin(t *
 		for _, reads := range []bool{true, false} {
 			t.Run(fmt.Sprintf("renumbers %v, read first %v", renumbers, reads), func(t *testing.T) {
 				here, there, _ := twoHosts(t)
-				there.git(t, "rm", "--quiet", "acme/repo/"+second)
+				there.git(t, "rm", "--quiet", "projects/"+second)
 				there.git(t, "commit", "--quiet", "--message", "taken out")
 				mustWrite(t, here.Store, "change", second, titled("two from laptop"))
 				if renumbers {

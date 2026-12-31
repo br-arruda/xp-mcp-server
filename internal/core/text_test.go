@@ -38,11 +38,11 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	item := readItem(t, workspace, "1")
-	fields := strings.TrimSuffix(files(t)["acme/repo/sample/stories/S001.md"], storyText)
+	fields := strings.TrimSuffix(files(t)["projects/sample/stories/S001.md"], storyText)
 	replaced := "Why.\r\n" + storyText + "\n## Notes\n\tç \U0001F680"
 
 	text, err := workspace.ChangeText(core.TextChange{Number: "1", Version: readText(t, workspace, core.ItemName{Number: "1"}).Version, Text: replaced})
-	if err != nil || text.Text != replaced || files(t)["acme/repo/sample/stories/S001.md"] != fields+replaced {
+	if err != nil || text.Text != replaced || files(t)["projects/sample/stories/S001.md"] != fields+replaced {
 		t.Errorf("ChangeText() = %+v, %v, want %q below the same fields", text, err, replaced)
 	}
 	added, err := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n\n## More\n"})
@@ -158,7 +158,7 @@ func TestATextWithACopyOfItsFileBesideItKeepsInACommitWhatAPersonAdded(t *testin
 	workspace := newProject(t)
 	createIteration(t, workspace, "First")
 	createStory(t, workspace, "1", "a")
-	content := files(t)["acme/repo/sample/stories/S001.md"]
+	content := files(t)["projects/sample/stories/S001.md"]
 	writeByHand(t, "sample/stories/S001 copy.md", content)
 	writeByHand(t, "sample/stories/S001.md", content+"\nadded by hand\n")
 	read := readText(t, workspace, core.ItemName{Number: "1"})

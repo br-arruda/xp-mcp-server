@@ -29,8 +29,8 @@ func TestWhatRewritesFilesLeavesTheCodeOfASpikeAlone(t *testing.T) {
 	}
 	isCode := regexp.MustCompile(folder)
 	for file, want := range map[string]bool{
-		"acme/sample/website/spikes/K002/notes.md": true, "acme/projects/website/spikes/K002/docs/notes.md": true,
-		"acme/sample/website/stories/S001.md": false, "acme/sample/website/bugs/B001.md": false, "acme/sample/website/iterations/01.md": false,
+		"projects/website/spikes/K002/notes.md": true, "projects/website/spikes/K002/docs/notes.md": true,
+		"projects/website/stories/S001.md": false, "projects/website/bugs/B001.md": false, "projects/website/iterations/01.md": false,
 	} {
 		if isCode.MatchString(file) != want {
 			t.Errorf("%s is taken for code of a spike: %t, want %t", file, !want, want)

@@ -163,10 +163,10 @@ To plan is to move many at once, as in `xp move --iteration 2 3 4`, in one commi
 
 ## Where the records are
 
-In `~/.local/share/xp/`, an ordinary git repository that `xp` creates at the first write, apart from the repository of your code. It may be private while your code is public.
+In `~/.local/share/xp/<organization>/`, one ordinary git repository for each organization, that `xp setup` or the first write creates, apart from the repository of your code. The organization is the one that `origin` names, as `acme` of `https://example.com/acme/sample.git`, and nothing of one goes to the records of another. They may be private while your code is public.
 
 ```text
-acme/sample/website/
+projects/website/
   project.md            the settings of the project
   stories/S001.md
   spikes/K002/README.md the report of a spike, whose code may stay beside it
@@ -230,7 +230,7 @@ Code beside the report with a `.git` of its own, as `git init` and `cargo new` l
 
 #### Secrets and generated files
 
-`xp` writes a `.gitignore` at the root of the records, `~/.local/share/xp/.gitignore`, in a commit of its own. It leaves out `.env` and its variants (not `.env.example`, `.env.sample` and `.env.template`), private keys and certificates, files of credentials, the state and the variables of Terraform, kubeconfigs, and the dependencies and caches that the common languages keep in folders such as `node_modules/`. Binaries and outputs depend on the language, so they go in a `.gitignore` in the folder of the spike.
+`xp` writes a `.gitignore` at the root of the records of each organization, `~/.local/share/xp/acme/.gitignore`, in a commit of its own. It leaves out `.env` and its variants (not `.env.example`, `.env.sample` and `.env.template`), private keys and certificates, files of credentials, the state and the variables of Terraform, kubeconfigs, and the dependencies and caches that the common languages keep in folders such as `node_modules/`. Binaries and outputs depend on the language, so they go in a `.gitignore` in the folder of the spike.
 
 The file is yours to change: `xp` never writes over it, and commits it as you left it before anything else, at its next write or `xp sync`. An empty one turns it off; a deleted one comes back as `xp` wrote it. To keep one file that it leaves out, write `!server.key` in the `.gitignore` of the spike; that does not work for a file inside a folder that is left out whole, such as `.cache/`.
 
@@ -247,7 +247,7 @@ Your yes is for the files at the root of the records as you saw them, the two ab
 With them, what `xp` writes is checked before it is written. A write that they refuse changes nothing, and says the file, the line and the rule, never the secret:
 
 ```text
-/home/ana/.local/share/xp/acme/sample/website/spikes/K004/probe.py:3: this line has a secret (gitleaks, rule github-pat); take it out; ...
+/home/ana/.local/share/xp/acme/projects/website/spikes/K004/probe.py:3: this line has a secret (gitleaks, rule github-pat); take it out; ...
 ```
 
 When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:allow -->` in a text. A secret in what you changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only code.
@@ -261,12 +261,12 @@ Edit and create these files with any editor. An item changes iteration with its 
 ```text
 To correct by hand:
 
-• /home/ana/.local/share/xp/acme/sample/website/stories/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
+• /home/ana/.local/share/xp/acme/projects/website/stories/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only records and the files of `xp setup` at the root, and any other file you put there is yours to commit. It never writes over an `xp-model` that you changed and did not commit.
 
-`xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is kept in `~/.local/share/xp/.drafts/`. The editor is the one of the table `[editor]` of the configuration (see [Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
+`xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is kept in `.drafts/`, at the root of the records of the organization. The editor is the one of the table `[editor]` of the configuration (see [Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
 `xp edit project` opens the folder of the project, and `xp edit iteration 1` a folder with the same places and only the files of that iteration, for an editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and written in one commit, under the rules of `xp edit 1`:
 
@@ -280,22 +280,24 @@ You do not need to commit. Before its next write, `xp` commits apart what you ch
 
 ### What to back up
 
-`~/.local/share/xp/` and `~/.config/xp/`. Without a remote, that is the only copy of the records. With one, the drafts and the files that you did not commit are still only here.
+`~/.local/share/xp/` and `~/.config/xp/`. Of an organization without a remote, that is the only copy of the records. With one, the drafts and the files that you did not commit are still only here.
 
 ## Configuration
 
 `~/.config/xp/config.toml` is yours. `xp` writes only the tables `[programs]` and `[hooks]` there, with what you confirm, and only when you confirm it:
 
 ```toml
-# Where the records are. Without it, ~/.local/share/xp.
+# Where the records are, each organization in the folder of its name. Without it, ~/.local/share/xp.
 folder = "~/records"
-# Where they are sent. Without it, they stay on this machine.
+# The organization of a command that nothing else tells, as one outside a repository of code.
+default-organization = "acme"
+
+# Where the records of each organization are sent. Without it, they stay on this machine.
+[organizations.acme]
 remote = "git@example.com:acme/records.git"
 
-# One project, named <organization>/<repository>/<project>, that is kept apart.
-[projects."acme/sample/website"]
-folder = "~/other-records"
-remote = "git@example.com:acme/other-records.git"
+[organizations.beta]
+remote = "git@example.com:beta/records.git"
 
 # The programs that xp calls, as you confirmed them.
 [programs]
@@ -310,9 +312,9 @@ declined = ["/opt/other/bin/git"]
 command = "code"
 args = ["--wait"]
 
-# Whether you accepted the hooks of each repository of records on this machine.
+# Whether you accepted the hooks of the records of each organization on this machine.
 [hooks]
-"~/records" = true
+"~/records/acme" = true
 ```
 
 Changing `folder` moves nothing: move the old folder yourself.
@@ -336,14 +338,15 @@ Every machine that shares the records runs the same version of `xp`: an older on
 2. On each machine, write its address in `~/.config/xp/config.toml`:
 
    ```toml
+   [organizations.acme]
    remote = "git@example.com:acme/records.git"
    ```
 
-   It gets every project of that machine, those to come included. A project to be kept apart takes an entry with a folder and a `remote` of its own, as [Configuration](#configuration) shows, before it is created: `xp` moves no records from one folder to another.
+   It gets every project of that organization, those to come included, and nothing of another: each organization has a remote of its own.
 
-3. On the machine that has the records, run `xp sync`. They go to the remote.
+3. On the machine that has the records, run `xp sync` in a repository of that organization, or `xp sync -o acme` anywhere. They go to the remote.
 
-4. On the other, clone the repository of your code and run `xp backlog` in it. The records arrive, and the project is there: do not create it again.
+4. On the other, clone the repository of your code and run `xp backlog` in it, or `xp setup -o acme` anywhere, which clones the records into `~/.local/share/xp/acme/`. They arrive, and the project is there: do not create it again.
 
 All machines keep the records on the branch that the remote names as its default, or on its only branch when its `HEAD` names none that has commits. A remote with no branch takes the branch of the machine that sends first, which is `main` where `xp` created the records. A machine that meets the remote for the first time, and has its records on a branch of another name, renames its branch to the one of the remote, with what it has, and joins it with what is there: `xp` creates no second branch on the remote. When that machine already has another branch of that name, with other commits, `xp` changes nothing and says to rename it. When the remote has several branches, its `HEAD` names none of them and none has the name of the branch of the machine, `xp` changes nothing either, and names them: give the name of the one that holds the records to the branch of the machine, with `git branch --move`, and run `xp sync`. A machine stays on a branch that it already shares with the remote; to keep the records of a machine on a branch apart, send it once yourself with `git push`.
 
@@ -377,7 +380,7 @@ xp: 1 commit waits here to go to the remote: ...
 
 **Keep one version of `xp` on all machines.** Version 0.2.0 takes the field `code` of a spike for a mistake and says to remove it; removing it there removes it on every machine. Version 0.5.0 does not see the bugs, says nothing of them, and gives their numbers again to new items; it also takes `blocked` for a mistake, as the field `code` above. So update `xp` on every machine before the first bug or the first block is written on any of them. When an old one gave a number again, `xp check` names the two files; give the newer one a number that no item has by renaming its file, as `S004.md` to `S007.md`, and change the `depends_on` that meant it.
 
-**The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at their root, `~/.local/share/xp/xp-model`, with the release that raised them to it:
+**The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at the root of those of each organization, `~/.local/share/xp/acme/xp-model`, with the release that raised them to it:
 
 ```text
 6
@@ -393,20 +396,20 @@ xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records 
 An `xp` older than the records only reads them, and says so once; every write, by the command line and by the server, is refused, and so is the join of what waits on that machine with them, which waits for the newer `xp`:
 
 ```text
-xp status: the records in /home/ana/.local/share/xp are of model 7, and this xp writes only up to model 6, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
+xp status: the records in /home/ana/.local/share/xp/acme are of model 7, and this xp writes only up to model 6, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup` and accept it again.
 
 **The name of the machine goes to the remote** with each item that is started. `XP_HOST` gives another name.
 
-**Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server in Codex would read different files, and so write in different places. `XP_HOST`, `XP_PROJECT`, and `SSH_AUTH_SOCK` for a key held by an agent, do not arrive either. Name them in `~/.codex/config.toml`:
+**Codex forwards almost no variable to a server.** With `XDG_CONFIG_HOME` set, the command line and the server in Codex would read different files, and so write in different places. `XP_HOST`, `XP_ORGANIZATION`, `XP_PROJECT`, and `SSH_AUTH_SOCK` for a key held by an agent, do not arrive either. Name them in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.xp]
 command = "xp"
 args = ["mcp"]
-env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "XP_PROJECT", "SSH_AUTH_SOCK"]
+env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "XP_ORGANIZATION", "XP_PROJECT", "SSH_AUTH_SOCK"]
 ```
 
 ## Commands
@@ -499,13 +502,15 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 `xp search` lists the items that have all the words given, in the title, the tags, the origin, the code, the reason of a block or of a discard or the text, also as a part of another word and whatever the case and the accents, with the first line where one was found. It looks in what is open, unless `--status` gives another status or `all`, and is narrowed by `--type` and `--tag`; the flags come before the words. With `--status all`, `done` or `discarded` the newest iteration comes first, and otherwise the order is the one of the lists.
 
-`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings. In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, where closed is done or discarded. `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is an item of a list; any other flag is given only once, except `--tag` and `--program`. In `xp edit`, `""` takes away what `--points`, `--priority`, `--depends-on`, `--tags`, `--origin` or `--blocked` gave, as in `xp edit --points "" 1`. `-p <label>`, or `--project <label>`, names the project in a repository with more than one. `--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and `xp <verb> [type] --help` the flags of one.
+`xp show` prints all the text of the file, and `--only` the sections that you name, by their headings. In a list, `--only` prints those sections of each item in place of the table, the first that was done first: the decisions and the results of an iteration, to review its pull request, or the findings of the spikes. The lists are narrowed by `--iteration`, `--status` and the days, both included, of `--created-since`, `--created-until`, `--closed-since` and `--closed-until`, where closed is done or discarded. `--from -` reads the standard input. What `--append` adds to an item starts with a heading of its own, such as `## Notes`. One empty line goes before what is added, except when a list or a table goes on. `--acceptance-criteria` and `--uncertainties` may be given more than once, and each is an item of a list; any other flag is given only once, except `--tag` and `--program`. In `xp edit`, `""` takes away what `--points`, `--priority`, `--depends-on`, `--tags`, `--origin` or `--blocked` gave, as in `xp edit --points "" 1`. `-p <label>`, or `--project <label>`, names the project, of any repository of the organization, and `-o <name>`, or `--organization <name>`, the organization. `--output json` or `yaml` prints the record for a script. `xp --help` lists the commands, and `xp <verb> [type] --help` the flags of one.
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
 
-A repository may have several projects. The one of a command is, in this order: the one of `-p`, or `--project`; the one of the variable `XP_PROJECT`; the default of the folder; the only one there is. With none of these the command is refused, and lists them. `xp use website` sets the default of the folder where you are, which is the whole checkout, or the git worktree, `xp use` alone says which project it is and why, and `xp use --clear` takes the default away. The default of a clone is of its folder and of its repository, by the organization and the name in `origin`: another clone of the same repository in the same place has it too, and one of another repository does not. The default of a worktree is of that worktree alone, told by the second in which git made it: another created later in the same place does not have it. Nor does a worktree where a clone was, or a clone where a worktree was. In each of these `xp` refuses, and says what to run, until you choose again or take the default away. The defaults stay on this machine, in `~/.local/state/xp/defaults/`, one file for each folder, so two worktrees do not change each other's, and nothing is written in your code. Two assistants in the same folder are told apart by the variable. When the variable or the default names a project that is not there, `xp` says what to run, and takes no other. In a repository with more than one project, the text answer of a write starts with the one where it wrote, as in `In project website:`. The server follows the same order, with the project of the call first, and names the project in each answer of a write, in `project`, or in `label` when `create_project` made it; only the one of `sync_records` names none. Once the server finds the project of a call that names none, the session keeps that project, also when the call is then refused for another reason, or when you set another default or create another project. Until then, each refusal for lack of a project makes it look at the default again.
+The records of an organization are apart from the ones of any other. The organization of a command is, in this order: the one of `-o`, or `--organization`; the one of the variable `XP_ORGANIZATION`; the one that `origin` names; the `default-organization` of `config.toml`; the only one whose records this machine has. With none of these the command is refused, and says them. So a command works also outside a repository of code, as in `xp backlog -o acme -p website`; there `xp use` sets no default, and `xp create project` creates none. The server follows the same order, with `organization` in the call first; a call that gives another organization changes nothing for the ones that give none, which stay in the one of the session.
 
-`-A` shows every project of the repository, whatever the default: `xp backlog` in one table, and `xp search` and the lists of iterations, items, stories, spikes, bugs, criteria and documents as they are, with the project in the first column, or beside each item in the criteria. `xp list projects` needs no flag, for it has them all. JSON and YAML have in `projects` what each project answers alone. It goes neither with the number of an iteration nor with `--only`, and a command that writes refuses it.
+A repository may have several projects. The one of a command is, in this order: the one of `-p`, or `--project`; the one of the variable `XP_PROJECT`; the default of the folder; the only one of the repository. With none of these the command is refused, and lists them. `xp use website` sets the default of the folder where you are, which is the whole checkout, or the git worktree, `xp use` alone says which project it is and why, and `xp use --clear` takes the default away. The default of a clone is of its folder and of its repository, by the organization and the name in `origin`: another clone of the same repository in the same place has it too, and one of another repository does not. The default of a worktree is of that worktree alone, told by the second in which git made it: another created later in the same place does not have it. Nor does a worktree where a clone was, or a clone where a worktree was. In each of these `xp` refuses, and says what to run, until you choose again or take the default away. The defaults stay on this machine, in `~/.local/state/xp/defaults/`, one file for each folder, so two worktrees do not change each other's, and nothing is written in your code. Two assistants in the same folder are told apart by the variable. When the variable or the default names a project that is not there, `xp` says what to run, and takes no other. In a repository with more than one project, or when the project is of another repository, the text answer of a write starts with the one where it wrote, as in `In project website:`. The server follows the same order, with the project of the call first, and names the project in each answer of a write, in `project`, or in `label` when `create_project` made it; only the one of `sync_records` names none. Once the server finds the project of a call that names none, the session keeps that project, also when the call is then refused for another reason, or when you set another default or create another project. Until then, each refusal for lack of a project makes it look at the default again.
+
+`-A` shows every project of the organization, whatever their repositories, whatever the default: `xp backlog` in one table, and `xp search` and the lists of iterations, items, stories, spikes, bugs, criteria and documents as they are, with the project in the first column, or beside each item in the criteria. `xp list projects` needs no flag, for it has them all. JSON and YAML have in `projects` what each project answers alone. It goes neither with the number of an iteration nor with `--only`, and a command that writes refuses it.
 
 `--output csv` or `tsv` prints a table for a program: `xp backlog`, one table with the iteration of each item in a column, empty for one in the backlog, the lists of projects, iterations and items, without `--only`, and `xp search`, which adds `line`. The first line has the names of the columns, the ones of the JSON, which are the same also when they are empty; in the backlog `state` is `in_progress`, `ready`, `blocked`, `waiting`, `pending` for one in the backlog that waits for nothing, or `unknown_status` when the status cannot be read. The table of the backlog leaves out `next`, the validations that wait for you and the iterations with no open item, which `--output json` has. The text is UTF-8, each line ends in a line feed, and a cell with the separator, a quote or an end of line is between double quotes, also in TSV. `needs` has its numbers with a space between them, and `needs_refinement` is `true` or empty. What is to correct in the records goes to the error output. **A text goes as it is, also one that starts with `=`, `+`, `-` or `@`, which a spreadsheet may run as a formula:** take care before you open there the records that other people write.
 

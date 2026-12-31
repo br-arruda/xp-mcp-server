@@ -32,7 +32,7 @@ func prepare(t *testing.T, store gitstore.Store, want ...string) {
 
 func TestPrepareCreatesTheRepositoryWithTheThreeFilesAndDoesNothingTheSecondTime(t *testing.T) {
 	root := filepath.Join(gittest.IsolateFromTheUser(t), "records")
-	store := gitstore.New(root, "acme/repo", "")
+	store := gitstore.New(root, "projects", "")
 
 	prepare(t, store, ".gitignore", hooksFile, markdownFile)
 	before := gittest.Git(t, root, "log", "--format=%s", "--name-status")
@@ -50,11 +50,11 @@ func TestPrepareCompletesARepositoryAndNeverTouchesWhatThePersonWrote(t *testing
 
 	prepare(t, store, markdownFile)
 
-	checkContent(t, root, "../../"+hooksFile, "repos: []\n")
+	checkContent(t, root, "../"+hooksFile, "repos: []\n")
 	checkStatus(t, root, "")
 	gittest.WriteFile(t, filepath.Join(root, markdownFile), "MD013: true\n")
 	prepare(t, store)
-	checkContent(t, root, "../../"+markdownFile, "MD013: true\n")
+	checkContent(t, root, "../"+markdownFile, "MD013: true\n")
 	checkStatus(t, root, "")
 }
 
@@ -103,7 +103,7 @@ func TestTheFilesOfTheHooksThatAPersonChangedHoldWhenTheDefaultArrives(t *testin
 			other.mustSync(t)
 
 			checkSame(t, person, other)
-			checkContent(t, other.root, "../../"+hooksFile, "repos: []\n")
+			checkContent(t, other.root, "../"+hooksFile, "repos: []\n")
 			prepare(t, person.Store)
 		})
 	}
@@ -123,7 +123,7 @@ func TestTheHooksThatAnEarlierReleaseWroteGiveWayToTheDefaultOfAnotherHost(t *te
 				current.mustSync(t)
 
 				checkSame(t, here, there)
-				checkContent(t, here.root, "../../"+hooksFile, currentHooks)
+				checkContent(t, here.root, "../"+hooksFile, currentHooks)
 			})
 		}
 	}
@@ -143,7 +143,7 @@ func TestARepositoryThatWasCreatedIsToldOnceAndNotAfterPrepare(t *testing.T) {
 		t.Error("it is told again")
 	}
 
-	other := gitstore.New(filepath.Join(t.TempDir(), "records"), "acme/repo", "")
+	other := gitstore.New(filepath.Join(t.TempDir(), "records"), "projects", "")
 	prepare(t, other, ".gitignore", hooksFile, markdownFile)
 	if notices, _ := other.Untold(); notices.Created {
 		t.Error("it is told after who prepared it")
@@ -247,7 +247,7 @@ func TestTheFilesOfTheHooksThatThePersonIgnoresStayOnlyHere(t *testing.T) {
 			if strings.Contains(gittest.Git(t, remote, "cat-file", "--batch-all-objects", "--batch"), "PRIVATE") {
 				t.Error("the remote has what the person ignores")
 			}
-			checkContent(t, here.root, "../../"+hooksFile, "mine: PRIVATE\n")
+			checkContent(t, here.root, "../"+hooksFile, "mine: PRIVATE\n")
 		})
 	}
 }
@@ -293,5 +293,5 @@ func TestAFileThatThePersonIgnoresIsNotLostWhenAnotherHostSendsOne(t *testing.T)
 	out := here.Sync()
 
 	checkSays(t, out, 0, hooksFile)
-	checkContent(t, here.root, "../../"+hooksFile, "mine\n")
+	checkContent(t, here.root, "../"+hooksFile, "mine\n")
 }

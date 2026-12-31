@@ -11,7 +11,7 @@ import (
 
 func deleteAtTheCommandLine(t *testing.T, checkout, number string) {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

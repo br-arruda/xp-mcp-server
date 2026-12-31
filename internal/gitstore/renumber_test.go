@@ -23,8 +23,8 @@ func TestOfTwoItemsWithOneNumberTheOneNotSentYetTakesTheNextFreeOne(t *testing.T
 	out := here.mustExchange(t)
 
 	want := []gitstore.Renumbered{
-		{Project: "acme/repo/sample", Type: "spike", From: 3, To: 10, Created: gitstore.Commit{SHA: created}},
-		{Project: "acme/repo/sample", Type: "story", From: 4, To: 11, Created: gitstore.Commit{SHA: there.git(t, "rev-parse", "--short", "HEAD")}},
+		{Project: "projects/sample", Type: "spike", From: 3, To: 10, Created: gitstore.Commit{SHA: created}},
+		{Project: "projects/sample", Type: "story", From: 4, To: 11, Created: gitstore.Commit{SHA: there.git(t, "rev-parse", "--short", "HEAD")}},
 	}
 	changed := here.git(t, "rev-parse", "--short", "HEAD^1")
 	for n := range want {
@@ -120,7 +120,7 @@ func TestTheLinkToACommitOfThisHostIsGivenOnlyWhenItWasSent(t *testing.T) {
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url."+remote+".insteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", address)
-	here = host{gitstore.New(here.root, "acme/repo", address), here.root}
+	here = host{gitstore.New(here.root, "projects", address), here.root}
 	for _, sent := range []bool{false, true} {
 		mustWrite(t, there.Store, "create", map[bool]string{false: "sample/stories/S003.md", true: "sample/stories/S005.md"}[sent], titled("there"))
 		there.mustExchange(t)

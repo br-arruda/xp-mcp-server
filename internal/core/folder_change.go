@@ -212,7 +212,7 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 			looked = append(looked, file)
 		}
 	}
-	can, err := f.workspace.storeOf(f.project.Label).Executables(append(codeIn(looked), codeIn(receive)...))
+	can, err := f.workspace.store().Executables(append(codeIn(looked), codeIn(receive)...))
 	if err != nil {
 		return err
 	}

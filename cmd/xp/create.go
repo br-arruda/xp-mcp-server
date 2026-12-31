@@ -42,6 +42,7 @@ func byType(types map[string]subcommand, names string) subcommand {
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	separate := flags.Bool("separate", false, "create it also beside the records of a repository of the same name under another host, which is not this one")
+	ofOrganization(flags)
 	output := outputFlag(flags)
 	err := parse(flags, args, "<label>")
 	var asked help

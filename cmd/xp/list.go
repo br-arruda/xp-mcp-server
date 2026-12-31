@@ -28,6 +28,7 @@ var list = byType(listings, "projects, iterations, items, stories, spikes, bugs,
 
 func listProjects(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("list projects", flag.ContinueOnError)
+	ofOrganization(flags)
 	output := outputFlagOfAList(flags)
 	if err := parse(flags, args); err != nil {
 		return err
@@ -47,7 +48,7 @@ func writeProjects(w io.Writer, projects core.Projects) error {
 	out := printer{w: w}
 	out.printf("# Projects\n")
 	if len(projects.Projects) == 0 {
-		out.printf("\nThere is no project in this repository.\n")
+		out.printf("\nThere is no project in the organization.\n")
 	}
 	var rows [][]string
 	for _, project := range projects.Projects {

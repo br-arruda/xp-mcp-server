@@ -3,7 +3,6 @@ package core
 import (
 	"errors"
 	"io/fs"
-	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
@@ -12,7 +11,9 @@ import (
 )
 
 type Workspace struct {
-	repository Repository
+	organization string
+	repository   Repository
+	outside      error
 	// Where git is asked about the repository of the code.
 	workingDir string
 	byDefault  folderDefault
@@ -28,22 +29,27 @@ type Workspace struct {
 
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
 
-func OpenWorkspace(workingDir string) (Workspace, error) {
+func OpenWorkspace(workingDir, organization string) (Workspace, error) {
 	// What the person confirmed comes first, because the git that finds the repository is one of those programs.
 	if _, err := readConfig(); err != nil {
 		return Workspace{}, err
 	}
+	w := Workspace{workingDir: workingDir}
 	found, err := findCheckout(workingDir)
-	if err != nil {
+	if _, isOutside := errors.AsType[NoRepository](err); isOutside {
+		w.outside = err
+	} else if err != nil {
 		return Workspace{}, err
+	} else {
+		w.repository, w.byDefault = found.repository, readDefault(found)
 	}
-	return Workspace{repository: found.repository, workingDir: workingDir, byDefault: readDefault(found)}.Again()
+	return w.Again(organization)
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
 // before each use, and never writes where the records are no more. Who changes the default of the folder meanwhile must
 // not take another to another project in silence, so it is not read again.
-func (w Workspace) Again() (Workspace, error) {
+func (w Workspace) Again(organization string) (Workspace, error) {
 	read, err := readConfig()
 	if err != nil {
 		return Workspace{}, err
@@ -52,37 +58,36 @@ func (w Workspace) Again() (Workspace, error) {
 	if err := program.Find("git").Err(); err != nil {
 		return Workspace{}, gitstore.Explain(err)
 	}
-	return Workspace{
-		repository: w.repository, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
-		exchanges: &exchanges{last: map[config.Place]gitstore.Outcome{}, given: map[config.Place]gitstore.Notices{}},
-	}, nil
+	again := Workspace{
+		repository: w.repository, outside: w.outside, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
+		exchanges: &exchanges{},
+	}
+	again.organization, err = again.findOrganization(organization)
+	return again, err
 }
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
-func (w Workspace) storeIn(place config.Place) gitstore.Store {
+func (w Workspace) isInRepository() bool { return w.repository != Repository{} }
+
+func (w Workspace) place() config.Place { return w.config.Of(w.organization) }
+
+func (w Workspace) store() gitstore.Store {
+	place := w.place()
 	accepted, _ := w.config.AnswerAbout(place.Folder)
-	return gitstore.New(place.Folder, w.name(), place.Remote).WithHooks(accepted && !w.withoutHooks).Doing(w.command).OfRelease(release)
+	return gitstore.New(place.Folder, records.ProjectsFolder, place.Remote).WithHooks(accepted && !w.withoutHooks).Doing(w.command).OfRelease(release)
 }
 
-// toRead answers the store of a place for a command that only reads, which another that writes does not keep waiting.
+// toRead answers the store for a command that only reads, which another that writes does not keep waiting.
 // Who reads to write waits as a write does, so that it does not write from what the other is changing.
-func (w Workspace) toRead(place config.Place) gitstore.Store {
+func (w Workspace) toRead() gitstore.Store {
 	if w.asItIsHere {
-		return w.storeIn(place)
+		return w.store()
 	}
-	return w.storeIn(place).Briefly(&w.exchanges.met)
+	return w.store().Briefly(&w.exchanges.met)
 }
 
-func (w Workspace) storeOf(label string) gitstore.Store {
-	return w.storeIn(w.config.Of(w.name(), label))
-}
-
-// The path of a record starts with the label of its project.
-func (w Workspace) pathOf(record string) string {
-	label, _, _ := strings.Cut(record, "/")
-	return w.storeOf(label).Path(record)
-}
+func (w Workspace) pathOf(record string) string { return w.store().Path(record) }
 
 func (w Workspace) identity() string {
 	return w.repository.Host + "/" + w.name()
@@ -109,7 +114,7 @@ func (w Workspace) WithoutHooks() Workspace {
 }
 
 func (w Workspace) read(label string, read func(records.Project, fs.FS) error) error {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return errNotOpened
 	}
 	choose := w.chooseRefreshed
@@ -120,9 +125,8 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 	if err != nil {
 		return err
 	}
-	place := w.config.Of(w.name(), chosen)
-	w.tellOf(place)
-	return w.toRead(place).Read(func(tree fs.FS) error {
+	w.exchanges.isLookedAt = true
+	return w.toRead().Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)
 		if err != nil {
 			return err
@@ -132,7 +136,7 @@ func (w Workspace) read(label string, read func(records.Project, fs.FS) error) e
 }
 
 func (w Workspace) write(label string, names named, plan func(*draft) error, answer func(records.Project, newNumbers) error) error {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return errNotOpened
 	}
 	chosen, err := w.AsItIsHere().chooseHere(label)
@@ -142,7 +146,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 	if err := w.refuseIfRenumbered(); err != nil {
 		return err
 	}
-	if err := w.storeOf(chosen).Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
+	if err := w.store().Write(chosen, func(tree fs.FS) (gitstore.Change, error) {
 		// A join that was interrupted is finished by now, with what it has to tell.
 		if err := w.refuseOldNumbers(chosen, names); err != nil {
 			return gitstore.Change{}, err
@@ -183,8 +187,7 @@ func (w Workspace) problems(found []records.Problem) []string {
 
 // The path is whole, because who corrects the record opens its file.
 func (w Workspace) withWholePath(problem records.Problem) records.Problem {
-	label, _, _ := strings.Cut(problem.Path, "/")
-	if problem.IsMissing && w.storeOf(label).IsMerging() {
+	if problem.IsMissing && w.store().IsMerging() {
 		problem.Text = "a merge of the records is open, so conclude it with xp sync first; if this is still so then, " + problem.Text
 	}
 	problem.Path = w.pathOf(problem.Path)

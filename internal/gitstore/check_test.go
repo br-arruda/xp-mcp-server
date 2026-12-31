@@ -20,7 +20,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-const ofRepository = "acme/repo/"
+const ofRepository = "projects/"
 
 // withHooks is sample with the hooks accepted.
 func withHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {

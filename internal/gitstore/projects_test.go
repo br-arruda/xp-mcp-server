@@ -128,7 +128,7 @@ func TestInTheSameProjectAWriteWaitsForTheWholeOfTheOneBeforeItAndIsToldOfIt(t *
 
 	err := store.Doing("xp edit").Write("sample", appendTo(story, "first", &atomic.Int32{}), noAnswer)
 
-	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the project acme/repo/sample in %s since ", os.Getpid(), root))
+	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in projects/sample) has held the lock of the project projects/sample in %s since ", os.Getpid(), root))
 	if asked.Load() != 0 {
 		t.Error("the write that waited looked at the records before the one before it ended")
 	}
@@ -176,7 +176,7 @@ func byAnEarlierXP(t *testing.T, root, file, content string) {
 			return
 		}
 	}
-	path := filepath.Join(root, "acme/repo", file)
+	path := filepath.Join(root, "projects", file)
 	if err := errors.Join(os.RemoveAll(filepath.Join(root, ".git", "xp-check")), os.WriteFile(path, []byte(content), 0o600)); err != nil {
 		t.Error(err)
 		return
@@ -444,7 +444,7 @@ func TestAProcessThatDiesAtAnyStepLeavesTheRecordsWholeAndNobodyWaiting(t *testi
 					restore := gitstore.GiveUpOnTheLockAfter(50 * time.Millisecond)
 					err := write(store, "behind the hook", secondStory, titled("b"))
 					restore()
-					checkRefusal(t, err, "which took the lock of the project acme/repo/sample in "+root, "ended, and what holds it now is something that it started")
+					checkRefusal(t, err, "which took the lock of the project projects/sample in "+root, "ended, and what holds it now is something that it started")
 				}
 				if err := writeIn(store.WithHooks(false), "other", "another project", storyOfOther, before+"other\n"); err != nil {
 					t.Errorf("the write of another project: %v", err)
@@ -500,7 +500,7 @@ func TestWhileTheHooksOfANewProjectRunNobodyElseWrites(t *testing.T) {
 	if err != nil {
 		t.Errorf("Create() error = %v", err)
 	}
-	checkRefusal(t, meanwhile, "in acme/repo/third) has held the lock of the records")
+	checkRefusal(t, meanwhile, "in projects/third) has held the lock of the records")
 	if got := commits(t, root); !slices.Contains(got, "third: created A third/project.md") {
 		t.Errorf("the commits are %q, want the one of the new project", got)
 	}

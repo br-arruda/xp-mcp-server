@@ -18,7 +18,7 @@ func TestNoChangeOfAnItemWritesOverTheLinkThatItsFileIs(t *testing.T) {
 	createStory(t, workspace, "1", "One")
 	createStory(t, workspace, "1", "Two")
 	const story = "sample/stories/S002.md"
-	text := files(t)["acme/repo/"+story]
+	text := files(t)["projects/"+story]
 	mine := filepath.Join(t.TempDir(), "mine.md")
 	if err := errors.Join(os.WriteFile(mine, []byte(text), 0o600), os.Remove(pathOf(story)), os.Symlink(mine, pathOf(story))); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestNoChangeOfAnItemWritesOverTheLinkThatItsFileIs(t *testing.T) {
 			if content, err := os.ReadFile(mine); string(content) != text {
 				t.Errorf("where the link leads has %q (%v), want it as it was", content, err)
 			}
-			if entry := gittest.Git(t, repository(), "ls-files", "--stage", "acme/repo/"+story); !strings.HasPrefix(entry, "120000 ") {
+			if entry := gittest.Git(t, repository(), "ls-files", "--stage", "projects/"+story); !strings.HasPrefix(entry, "120000 ") {
 				t.Errorf("git has %q, want the link", entry)
 			}
 			if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {

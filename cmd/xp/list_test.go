@@ -293,7 +293,7 @@ func setTitle(t *testing.T, path, title string) {
 	writeFile(t, path, fields+"\n---\n# "+title+"\n"+body)
 }
 
-func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
+func TestListProjectsPrintsTheProjectsOfTheOrganization(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	none, _, _ := runXP(t, checkout, "list", "projects")
@@ -302,7 +302,7 @@ func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
 
 	listed, stderr, status := runXP(t, checkout, "list", "projects")
 
-	if want := "# Projects\n\nThere is no project in this repository.\n"; none != want {
+	if want := "# Projects\n\nThere is no project in the organization.\n"; none != want {
 		t.Errorf("xp list projects without projects printed %q, want %q", none, want)
 	}
 	if want := "# Projects\n\n| LABEL     |\n| --------- |\n| feature-a |\n| feature-b |\n"; listed != want || stderr != "" || status != 0 {
@@ -381,7 +381,7 @@ func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 
 func mustOpen(t *testing.T, checkout string) core.Workspace {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

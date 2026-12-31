@@ -15,7 +15,7 @@ import (
 func withHooks(t *testing.T, workspace core.Workspace) core.Workspace {
 	t.Helper()
 	gittest.AcceptHooks(t)
-	with, err := workspace.Again()
+	with, err := workspace.Again("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAReadingGoesOnWithASecretInAFileChangedByHand(t *testing.T) {
 
 func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgainAfterIt(t *testing.T) {
 	workspace := newProject(t)
-	if _, err := workspace.SetUp(""); err != nil {
+	if _, err := workspace.SetUp(); err != nil {
 		t.Fatal(err)
 	}
 	workspace = withHooks(t, workspace)
@@ -130,7 +130,7 @@ func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgain
 	}
 	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "xp setup --only hooks")
 
-	if _, err := workspace.SetUp(""); err != nil {
+	if _, err := workspace.SetUp(); err != nil {
 		t.Fatal(err)
 	}
 

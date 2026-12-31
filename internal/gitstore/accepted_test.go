@@ -87,7 +87,7 @@ func TestASyncBringsTheHooksOfAnotherHostAndWhatIsNewAndSendsNothingThatWasNotCh
 
 	here.mustSync(t)
 
-	checkContent(t, here.root, "../../"+hooksFile, otherHooks+"\n")
+	checkContent(t, here.root, "../"+hooksFile, otherHooks+"\n")
 	checkHooksRefuse(t, here.root, write(here.Store, "more", story, titled("more")), asksForSetup(here.root)...)
 
 	byHand(t, here.root, story, titled("by hand"))
@@ -343,7 +343,7 @@ func TestSetupBringsTheHooksThatAnEarlierReleaseWroteUpToDateAndCommitsThemOnlyA
 			if _, waits := errors.AsType[gitstore.OtherHooks](err); !waits || !slices.Equal(prepared.UpToDate, []string{hooksFile}) || store.HasEarlierDefault() {
 				t.Errorf("Prepare() = %+v, %v, want %s brought up to date, and that the hooks are not the ones that the person accepted", prepared, err, hooksFile)
 			}
-			checkContent(t, root, "../../"+hooksFile, currentHooks)
+			checkContent(t, root, "../"+hooksFile, currentHooks)
 			checkCommits(t, root, "the hooks of the person M .pre-commit-config.yaml")
 			checkShowsWhatWasAdded(t, store, earlier.adds)
 			checkHookCalls(t, preCommit)
@@ -380,7 +380,7 @@ func TestHooksThatAPersonChangedFromWhatAnEarlierReleaseWroteStayAsTheyAre(t *te
 			if err != nil || len(prepared.UpToDate) > 0 || store.HasEarlierDefault() {
 				t.Errorf("Prepare() = %+v, %v, want nothing brought up to date", prepared, err)
 			}
-			checkContent(t, root, "../../"+hooksFile, earlier.text+"# mine\n")
+			checkContent(t, root, "../"+hooksFile, earlier.text+"# mine\n")
 		})
 	}
 }

@@ -79,7 +79,7 @@ var waits = map[string]func(t *testing.T, file string){
 		replaceByHand(t, file, "---\n", "---\nstatus: [\n")
 	},
 	"with its number given twice": func(t *testing.T, file string) {
-		writeByHand(t, strings.NewReplacer("stories/S", "bugs/B", "iterations/0", "iterations/it0").Replace(file), files(t)["acme/repo/"+file])
+		writeByHand(t, strings.NewReplacer("stories/S", "bugs/B", "iterations/0", "iterations/it0").Replace(file), files(t)["projects/"+file])
 	},
 	ignored: func(t *testing.T, _ string) {
 		writeByHand(t, "sample/.gitignore", "*.md\n")
@@ -104,7 +104,7 @@ func TestNoWriteOfAnyKindLosesWhatWasAddedByHandToATargetThatWaits(t *testing.T)
 		for name, write := range writes {
 			t.Run(name+" "+place, func(t *testing.T) {
 				startAgainFrom(t, start)
-				writeByHand(t, write.target, files(t)["acme/repo/"+write.target]+"\n"+added+"\n")
+				writeByHand(t, write.target, files(t)["projects/"+write.target]+"\n"+added+"\n")
 				wait(t, write.target)
 
 				err := write.change(t, workspace)

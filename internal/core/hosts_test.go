@@ -193,7 +193,9 @@ func (m *manyHosts) as(name string) core.Workspace {
 	return m.on(m.T, name)
 }
 
-func (m *manyHosts) root(name string) string { return filepath.Join(m.homes[name], ".local/share/xp") }
+func (m *manyHosts) root(name string) string {
+	return filepath.Join(m.homes[name], ".local/share/xp/acme")
+}
 
 var markOfItem = regexp.MustCompile(`item-\d+-`)
 
@@ -478,7 +480,7 @@ func (m *manyHosts) checkNeeds(name string) {
 
 func (m *manyHosts) checkWords(name string) {
 	m.Helper()
-	places, err := filepath.Glob(filepath.Join(m.root(name), "*/*", projectAtRandom, "s*s/[SK]*"))
+	places, err := filepath.Glob(filepath.Join(m.root(name), "projects", projectAtRandom, "s*s/[SK]*"))
 	if err != nil {
 		m.Fatal(err)
 	}

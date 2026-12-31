@@ -18,7 +18,7 @@ func started(content, host string) string {
 }
 
 func onDesk(itemType string, number int) gitstore.AlreadyStarted {
-	return gitstore.AlreadyStarted{Project: "acme/repo/sample", Type: itemType, Number: number, On: "desk", By: "ana", At: "2026-12-16T10:00:00.000Z"}
+	return gitstore.AlreadyStarted{Project: "projects/sample", Type: itemType, Number: number, On: "desk", By: "ana", At: "2026-12-16T10:00:00.000Z"}
 }
 
 func TestOfTwoHostsThatStartedTheSameItemsTheOneThatArrivesLastIsToldAndKeepsItsOtherChanges(t *testing.T) {

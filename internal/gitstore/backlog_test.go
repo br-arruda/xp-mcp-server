@@ -15,7 +15,7 @@ func TestAnItemPutInTheBacklogByHandIsCommittedAsAnyOther(t *testing.T) {
 	mustWrite(t, store, "another", "sample/stories/S004.md", before)
 
 	checkCommits(t, root, "another A sample/stories/S004.md", "sample backlog: S002 changed by hand A sample/stories/S002.md")
-	checkStatus(t, root, "?? acme/repo/sample/stories/S003.md\n")
+	checkStatus(t, root, "?? projects/sample/stories/S003.md\n")
 }
 
 func TestAnItemThatOneHostTakesToTheBacklogOrOutOfItHasWhatTheOtherWroteInIt(t *testing.T) {

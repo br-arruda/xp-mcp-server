@@ -63,7 +63,7 @@ func TestShowAnswersWithTheLastCommitAndSaysSoWhileAnotherXPIsInTheMiddleOfAWrit
 	if stdout != whole || status != 0 {
 		t.Errorf("xp show 1: printed\n%s\nand exit status %d, want what was last committed\n%s", stdout, status, whole)
 	}
-	who := fmt.Sprintf("process %d (xp edit in acme/sample/feature-a) has held the lock", process)
+	who := fmt.Sprintf("process %d (xp edit in projects/feature-a) has held the lock", process)
 	if !strings.HasPrefix(stderr, "xp: a write is in course in the records") || !strings.Contains(stderr, who) || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("xp show 1: error output %q, want one line that says that a write is in course, and %q", stderr, who)
 	}

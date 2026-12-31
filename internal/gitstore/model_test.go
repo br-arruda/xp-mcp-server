@@ -46,7 +46,7 @@ func chmod(t *testing.T, file string, mode os.FileMode) {
 
 func checkModel(t *testing.T, root, want string) {
 	t.Helper()
-	checkContent(t, root, "../../"+records.ModelFile, want)
+	checkContent(t, root, "../"+records.ModelFile, want)
 }
 
 func checkNewer(t *testing.T, err error, says ...string) {
@@ -417,10 +417,10 @@ func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
 			map[string]string{story: insane}, other, "6\nxp 0.17.0\n", "sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
 		},
 		"written by hand, for what xp writes": {
-			map[string]string{"../../" + records.ModelFile: byHandWithRelease}, insaneByXP, byHandWithRelease, "insane M " + story + " A " + records.ModelFile,
+			map[string]string{"../" + records.ModelFile: byHandWithRelease}, insaneByXP, byHandWithRelease, "insane M " + story + " A " + records.ModelFile,
 		},
 		"written by hand, for what was changed by hand": {
-			map[string]string{story: insane, "../../" + records.ModelFile: byHandWithRelease}, other, byHandWithRelease,
+			map[string]string{story: insane, "../" + records.ModelFile: byHandWithRelease}, other, byHandWithRelease,
 			"sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
 		},
 		"by a new project": {nil, func(t *testing.T, store gitstore.Store) {

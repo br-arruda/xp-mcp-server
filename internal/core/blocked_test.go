@@ -78,7 +78,7 @@ func TestABlockedItemInProgressGoesBackToWhereItWasAndItsEndTakesTheBlockAway(t 
 		if ended := changeStatus(t, workspace, end); ended.Blocked != "" || ended.BlockedAt != "" {
 			t.Errorf("%s = %+v, want no block", end.Status, ended)
 		}
-		if file := files(t)[fmt.Sprintf("acme/repo/sample/stories/S00%s.md", end.Number)]; strings.Contains(file, "blocked") {
+		if file := files(t)[fmt.Sprintf("projects/sample/stories/S00%s.md", end.Number)]; strings.Contains(file, "blocked") {
 			t.Errorf("the file is\n%s\nwant nothing of the block", file)
 		}
 	}

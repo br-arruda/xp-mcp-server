@@ -152,7 +152,7 @@ func TestAPendingItemGoesToAnotherIterationAndItsFileStaysWhereItIs(t *testing.T
 	if story.UpdatedAt == story.CreatedAt || story.Iteration != 2 || story.Path != pathOf("sample/stories/S001.md") || spike.Iteration != 2 || spike.Path != pathOf("sample/spikes/K002/README.md") {
 		t.Errorf("moved = %+v and %+v, want both in iteration 2", story, spike)
 	}
-	if now := files(t); !strings.Contains(now[storyFile], "\niteration: 2\n") || now["acme/repo/sample/spikes/K002/main.go"] != "package main" {
+	if now := files(t); !strings.Contains(now[storyFile], "\niteration: 2\n") || now["projects/sample/spikes/K002/main.go"] != "package main" {
 		t.Errorf("the files are %v, want the iteration in the story and the code as it was", now)
 	}
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
@@ -214,7 +214,7 @@ func makeExecutable(t *testing.T, path string) {
 		}
 		return
 	}
-	gittest.Git(t, repository(), "add", "--chmod=+x", "acme/repo/"+path)
+	gittest.Git(t, repository(), "add", "--chmod=+x", "projects/"+path)
 	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "executable by hand")
 }
 
@@ -225,7 +225,7 @@ func checkExecutable(t *testing.T, path string, want bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+path)
+	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "projects/"+path)
 	if !system.Windows() && (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
 		t.Errorf("%s is %v, and %s in git, want it executable: %v", path, info.Mode(), inGit, want)
 	}

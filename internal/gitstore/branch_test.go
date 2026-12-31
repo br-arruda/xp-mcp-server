@@ -47,10 +47,10 @@ func emptyRemoteThatNames(t *testing.T, branch string) string {
 func preparedBeforeTheRemote(t *testing.T, remote string) host {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "records")
-	if _, err := gitstore.New(root, "acme/repo", "").Prepare(); err != nil {
+	if _, err := gitstore.New(root, "projects", "").Prepare(); err != nil {
 		t.Fatalf("Prepare() error = %v", err)
 	}
-	return host{gitstore.New(root, "acme/repo", remote), root}
+	return host{gitstore.New(root, "projects", remote), root}
 }
 
 func branchesOf(t *testing.T, repository string) []string {
@@ -93,7 +93,7 @@ func TestRecordsCreatedOnABranchOfAnotherNameJoinTheDefaultBranchOfTheRemoteAndC
 	checkContent(t, here.root, story, before)
 	checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
 	for _, file := range []string{".gitignore", hooksFile, markdownFile} {
-		if !here.has("../../" + file) {
+		if !here.has("../" + file) {
 			t.Errorf("%s is gone, want what this host had kept", file)
 		}
 	}
@@ -119,7 +119,7 @@ func TestItemsCreatedOnABranchOfAnotherNameJoinThoseOfTheRemoteAndNoneIsLost(t *
 	mustWrite(t, here.Store, "create iteration", "sample/iterations/01.md", "---\nstatus: open\n---\n# a\n")
 	mustWrite(t, here.Store, "create story", story, titled("of this host"))
 	mustWrite(t, here.Store, "create project", "other/project.md", "---\n---\n")
-	here = host{gitstore.New(here.root, "acme/repo", remote), here.root}
+	here = host{gitstore.New(here.root, "projects", remote), here.root}
 
 	out := here.mustExchange(t)
 
@@ -330,7 +330,7 @@ func TestTheOnlyBranchOfARemoteIsTakenWhenItsHeadNamesNoneWithCommits(t *testing
 			}
 
 			checkContent(t, here.root, story, before)
-			if !here.has("../../" + hooksFile) {
+			if !here.has("../" + hooksFile) {
 				t.Errorf("%s is gone, want what this host had kept", hooksFile)
 			}
 			checkBranches(t, here, remote, "master")

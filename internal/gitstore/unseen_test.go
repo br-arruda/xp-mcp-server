@@ -36,7 +36,7 @@ func TestWhatIsSavedInTheMomentOfTheCommitIsNotRecordedUnseen(t *testing.T) {
 			map[string]string{story: before + "by hand  \n"}, other, story, before + "by hand\n", false,
 		},
 		"of code changed by hand, which is no text": {map[string]string{script: "a\r\n\x00\xff"}, other, script, "a\r\n\x00\xff", true},
-		"of the rules at the root":                  {map[string]string{"../../.gitignore": "*.tmp\n"}, other, "../../.gitignore", "*.tmp\n", true},
+		"of the rules at the root":                  {map[string]string{"../.gitignore": "*.tmp\n"}, other, "../.gitignore", "*.tmp\n", true},
 		"of a record that xp writes": {nil, func(tree fs.FS) (gitstore.Change, error) {
 			_, err := fs.ReadFile(tree, story)
 			return gitstore.Change{Message: "by xp", Files: []records.File{{Path: story, Content: []byte(before + "by xp\n")}}}, err
@@ -104,9 +104,9 @@ func TestTheLineEndingsAreRecordedAsTheAttributesOfThePersonSayAlsoWithTheHooks(
 	for name, isCommitted := range map[string]bool{"committed": true, "in the folder alone": false} {
 		t.Run(name, func(t *testing.T) {
 			store, root, _ := withHooks(t)
-			gittest.WriteFile(t, filepath.Join(root, "acme", ".gitattributes"), "*.md text\n")
+			gittest.WriteFile(t, filepath.Join(root, "projects", ".gitattributes"), "*.md text\n")
 			if isCommitted {
-				commitByPerson(t, root, "acme/.gitattributes")
+				commitByPerson(t, root, "projects/.gitattributes")
 			}
 			byHand(t, root, story, strings.ReplaceAll(before, "\n", "\r\n"))
 			byHand(t, root, secondStory, strings.ReplaceAll(before, "\n", "\r\n"))

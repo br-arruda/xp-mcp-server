@@ -57,7 +57,7 @@ func filesIn(folder string) (files string, err error) {
 
 func countCommits(t *testing.T) int {
 	t.Helper()
-	return strings.Count(gittest.Git(t, filepath.Join(gittest.Home(), ".local/share/xp"), "log", "--format=%H"), "\n")
+	return strings.Count(gittest.Git(t, filepath.Join(gittest.Home(), ".local/share/xp/acme"), "log", "--format=%H"), "\n")
 }
 
 // keptCopy answers the folder that the last line says the text of the person is in.
@@ -185,7 +185,7 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 		"stories/S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
 		"stories/S003.md has another name, stories/S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from stories/S033.md? [d to delete, Enter to bring back] ",
 		"Story 1 changed: title.\nStory 2 is now deleted.\n")
-	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(gittest.Home(), ".local/share/xp/.drafts/feature-a-iteration-1-"))
+	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(gittest.Home(), ".local/share/xp/acme/.drafts/feature-a-iteration-1-"))
 	if where < 0 || where > strings.Index(printed, "Gone from the code") || strings.Count(printed, "what you saved is in") != 1 {
 		t.Errorf("what was seen is\n%s\nwant it to say where the copy is, once, before the first question", printed)
 	}
@@ -333,10 +333,10 @@ func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		checkout := projectToEdit(t)
-		records := filepath.Join(gittest.Home(), ".local/share/xp")
+		records := filepath.Join(gittest.Home(), ".local/share/xp/acme")
 		script := recordPath("feature-a/spikes/K004/run.sh")
 		mustWrite(t, script, "echo run\n")
-		makeExecutable(t, records, "acme/sample/feature-a/spikes/K004/run.sh")
+		makeExecutable(t, records, "projects/feature-a/spikes/K004/run.sh")
 		standInEditor(t, func(call *standin.Call) int {
 			run := openedBy(call, "spikes/K004/run.sh")
 			info, err := os.Stat(run)
@@ -354,13 +354,13 @@ func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 
 		// Windows keeps no mode in the copy, so a new file there is as any other.
 		for name, want := range map[string]bool{"run.sh": true, "new.sh": !system.Windows()} {
-			checkExecutable(t, records, "acme/sample/feature-a/spikes/K004/"+name, want)
+			checkExecutable(t, records, "projects/feature-a/spikes/K004/"+name, want)
 		}
 		standInEditor(t, rewrites(t, "spikes/K004/README.md", func(text string) string { return strings.Replace(text, "iteration: 1\n", "", 1) }))
 		if stdout := mustRun(t, checkout, "edit", "project"); stdout != "Spike 4 is now in the backlog.\n" {
 			t.Errorf("xp edit project printed %q", stdout)
 		}
-		checkExecutable(t, records, "acme/sample/feature-a/spikes/K004/run.sh", true)
+		checkExecutable(t, records, "projects/feature-a/spikes/K004/run.sh", true)
 		if status := gittest.Git(t, records, "status", "--porcelain"); status != "" {
 			t.Errorf("git status = %q, want nothing changed by hand", status)
 		}

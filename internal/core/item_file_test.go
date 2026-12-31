@@ -8,7 +8,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const storyFile = "acme/repo/sample/stories/S001.md"
+const storyFile = "projects/sample/stories/S001.md"
 
 func readFile(t *testing.T, workspace core.Workspace, number string) core.ItemFile {
 	t.Helper()

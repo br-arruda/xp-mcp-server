@@ -107,7 +107,7 @@ func TestTheFirstProjectThatIsRefusedLeavesTheRecordsThatAreReachedByALink(t *te
 	if target, err := os.Readlink(root); err != nil || target != elsewhere {
 		t.Errorf("the link to the records leads to %q (%v), want %q", target, err, elsewhere)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "acme")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(root, "projects")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the folder of the repository: %v, want none", err)
 	}
 }
@@ -156,7 +156,7 @@ func TestAWriteThatWaitsForTheGitOfAKilledXPIsToldThatTheProcessEnded(t *testing
 
 	err := write(store, "another", story, titled("b"))
 
-	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", writer.Process.Pid), "ended, and what holds it now is something that it started")
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in projects/sample), which took the lock", writer.Process.Pid), "ended, and what holds it now is something that it started")
 }
 
 func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFree(t *testing.T) {
@@ -165,7 +165,7 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 	links := map[string]string{
 		"sample/stories/S002.md": "notes/two.md",
 		"sample/stories/S003.md": "S002.md",
-		"sample/stories/S004.md": "../../../../acme/repo/sample/stories/S001.md",
+		"sample/stories/S004.md": "../../../projects/sample/stories/S001.md",
 		"sample/stories/S005.md": outside,
 		"sample/stories/S006.md": "nowhere.md",
 		"other":                  "sample",
@@ -230,7 +230,7 @@ func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t
 
 func TestALinkThatLeadsOutOfTheRecordsIsReadFromEachFolderAlsoWhenTwoHaveTheSameCommit(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	if err := os.Symlink("../../../../../outside.md", here.Path("sample/stories/S003.md")); err != nil {
+	if err := os.Symlink("../../../../outside.md", here.Path("sample/stories/S003.md")); err != nil {
 		t.Fatal(err)
 	}
 	here.git(t, "add", ".")

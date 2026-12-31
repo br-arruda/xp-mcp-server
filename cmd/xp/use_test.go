@@ -211,7 +211,7 @@ func TestADefaultIsNotTheOneOfAnotherWorktreeCreatedLaterInTheSamePlace(t *testi
 }
 
 func TestTheDefaultOfACloneIsOfItsPlaceAndItsRepositoryAlsoWithATemplateThatHasNoFile(t *testing.T) {
-	checkout := checkoutWithProjects(t, "alpha", "beta")
+	checkout := checkoutWithProjects(t, "alpha", "gamma")
 	clone := filepath.Join(t.TempDir(), "clone")
 	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
 	again := func(address string) {
@@ -235,8 +235,8 @@ func TestTheDefaultOfACloneIsOfItsPlaceAndItsRepositoryAlsoWithATemplateThatHasN
 	checkProjectOf(t, clone, "beta")
 	again(origin)
 	checkDefaultRefused(t, clone)
-	mustRun(t, clone, "use", "beta")
-	checkProjectOf(t, clone, "beta")
+	mustRun(t, clone, "use", "gamma")
+	checkProjectOf(t, clone, "gamma")
 }
 
 func TestADefaultIsRefusedWhereACloneAndAWorktreeTookThePlaceOfEachOther(t *testing.T) {

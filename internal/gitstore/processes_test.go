@@ -36,7 +36,7 @@ func TestWriterProcess(t *testing.T) {
 	if root == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	store := gitstore.New(root, "acme/repo", "").Doing("xp edit").WithHooks(os.Getenv(writerHooks) != "")
+	store := gitstore.New(root, "projects", "").Doing("xp edit").WithHooks(os.Getenv(writerHooks) != "")
 	name, _, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	_, count, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	writes, err := strconv.Atoi(count)
@@ -86,7 +86,7 @@ func accepted(output string) []string {
 func checkHolds(t *testing.T, root string, lines []string) {
 	t.Helper()
 	for _, path := range []string{story, "sample/stories/S002.md"} {
-		content, err := os.ReadFile(filepath.Join(root, "acme/repo", path))
+		content, err := os.ReadFile(filepath.Join(root, "projects", path))
 		if err != nil {
 			t.Fatal(err)
 		}

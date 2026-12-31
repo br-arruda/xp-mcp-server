@@ -235,7 +235,7 @@ func TestAWriteThatIsRefusedSaysWhichProcessHoldsTheLockSinceWhenAndWhatItDoes(t
 
 	err := write(store, "another", story, titled("b"))
 
-	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the project acme/repo/sample in %s since ", writer.Process.Pid, root))
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in projects/sample) has held the lock of the project projects/sample in %s since ", writer.Process.Pid, root))
 	if err != nil && !strings.Contains(err.Error(), since[0]) && !strings.Contains(err.Error(), since[1]) {
 		t.Errorf("Write() error = %v, want it to say since when, %s", err, since[0])
 	}
@@ -258,14 +258,14 @@ func TestAWriteThatIsRefusedDoesNotSayThatAProcessThatEndedStartedWhatHoldsTheLo
 		t.Fatal(err)
 	}
 	defer hold(t, host{store, root}, "xp-lock")()
-	signature := fmt.Sprintf(`{"Process":%d,"Since":"2026-12-01T10:00:00Z","Command":"xp edit","Project":"acme/repo/sample"}`, ended.Process.Pid)
+	signature := fmt.Sprintf(`{"Process":%d,"Since":"2026-12-01T10:00:00Z","Command":"xp edit","Project":"projects/sample"}`, ended.Process.Pid)
 	if err := os.WriteFile(filepath.Join(root, ".git", "xp-lock"), []byte(signature), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	err := write(store, "another", story, titled("b"))
 
-	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", ended.Process.Pid),
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in projects/sample), which took the lock", ended.Process.Pid),
 		"ended, and what holds it now is something that it started, such as a git or a hook, or an xp of an earlier release")
 }
 

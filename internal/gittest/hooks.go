@@ -282,8 +282,8 @@ func AcceptHooks(t *testing.T) (preCommit string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	WriteFile(t, config, strings.Replace(string(content), "\"~/.local/share/xp\" = false", "\"~/.local/share/xp\" = true", 1))
-	root := filepath.Join(home, ".local", "share", "xp")
+	WriteFile(t, config, strings.Replace(string(content), "\"~/.local/share/xp/acme\" = false", "\"~/.local/share/xp/acme\" = true", 1))
+	root := filepath.Join(home, ".local", "share", "xp", "acme")
 	if hooks := filepath.Join(root, ".pre-commit-config.yaml"); !exists(hooks) {
 		WriteFile(t, hooks, "repos: []\n")
 	}

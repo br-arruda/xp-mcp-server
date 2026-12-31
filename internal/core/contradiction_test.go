@@ -98,7 +98,7 @@ func TestTheListsMarkTheItemThatHasSomethingToCorrect(t *testing.T) {
 	createStory(t, workspace, "2", "Broken")
 	replaceByHand(t, "sample/stories/S004.md", "status: pending", "status: waiting")
 	createStory(t, workspace, "2", "Twice")
-	writeByHand(t, "sample/spikes/K005/README.md", files(t)["acme/repo/sample/stories/S005.md"])
+	writeByHand(t, "sample/spikes/K005/README.md", files(t)["projects/sample/stories/S005.md"])
 
 	items, err := workspace.ReadItems(core.ItemFilter{})
 	if err != nil {

@@ -51,7 +51,7 @@ func TestAToolIsRefusedWithHooksThatThePersonDidNotAcceptAndTheAssistantIsToldTo
 	session := connect(t, gittest.NewCheckout(t, origin))
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &struct{}{})
 	preCommit := gittest.AcceptHooks(t)
-	gittest.WriteFile(t, filepath.Join(home, ".local/share/xp/.pre-commit-config.yaml"), "repos: [other]\n")
+	gittest.WriteFile(t, filepath.Join(home, ".local/share/xp/acme/.pre-commit-config.yaml"), "repos: [other]\n")
 
 	refusal := callToolError(t, session, "create_iteration", map[string]any{"title": "First"})
 	callTool(t, session, "read_backlog", map[string]any{}, &struct{}{})
@@ -84,7 +84,7 @@ func TestTheAssistantIsToldOfSetupAndToAskAboutTheHooksOnEverySystem(t *testing.
 		}
 		callTool(t, session, "create_project", map[string]any{"label": "feature-a", "programs": map[string]any{"git": git}}, &created)
 
-		want := `"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. `
+		want := `"setup_notices" says that the repository of the records of an organization was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. `
 		if told := session.InitializeResult().Instructions; !strings.Contains(told, want) {
 			t.Errorf("the instructions are %q, want %q in them", told, want)
 		}

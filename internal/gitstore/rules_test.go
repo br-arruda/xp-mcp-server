@@ -110,19 +110,19 @@ func TestARepositoryWithNoRulesGetsThemInACommitOfTheirOwnBeforeWhatWasChangedBy
 	store, root := twoIterationsWithASpike(t)
 	byHand(t, root, spikeFolder+"/held.key", "held")
 	withoutRules(t, root)
-	gittest.Git(t, root, "add", "--force", "acme/repo/"+spikeFolder+"/held.key")
-	commitByPerson(t, root, "acme/repo/"+spikeFolder+"/held.key")
+	gittest.Git(t, root, "add", "--force", "projects/"+spikeFolder+"/held.key")
+	commitByPerson(t, root, "projects/"+spikeFolder+"/held.key")
 	byHand(t, root, spikeFolder+"/.env", "SECRET")
 	byHand(t, root, spikeFolder+"/probe.py", "x")
 	byHand(t, root, "mine.txt", "mine")
-	gittest.Git(t, root, "add", "acme/repo/mine.txt")
+	gittest.Git(t, root, "add", "projects/mine.txt")
 
 	mustWrite(t, store, "more", story, before+"more\n")
 	mustWrite(t, store, "more", story, before)
 
 	checkCommits(t, root, "more M "+story, "more M "+story, "sample it01: K002 changed by hand A "+spikeFolder+"/probe.py", rulesCommit, "by a person A "+spikeFolder+"/held.key")
 	checkNotCommitted(t, root, "SECRET")
-	checkStatus(t, root, "A  acme/repo/mine.txt\n")
+	checkStatus(t, root, "A  projects/mine.txt\n")
 	if held := heldIn(t, root, spikeFolder); !slices.Contains(held, "held.key") {
 		t.Errorf("git has %v, want also what it had", held)
 	}

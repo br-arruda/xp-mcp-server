@@ -54,7 +54,7 @@ func TestALabelThatIsAWordOfTheCommandLineIsRefusedAtCreationAndTheHelpSaysSo(t 
 	if stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
 		t.Errorf("xp create project list: printed %q, error output %q, exit status %d; want nothing, %q... and 1", stdout, stderr, status, want)
 	}
-	if listed := mustRun(t, checkout, "list", "projects"); listed != "# Projects\n\nThere is no project in this repository.\n" {
+	if listed := mustRun(t, checkout, "list", "projects"); listed != "# Projects\n\nThere is no project in the organization.\n" {
 		t.Errorf("xp list projects printed %q, want none", listed)
 	}
 	if help := mustRun(t, checkout, "create", "project", "--help"); !strings.Contains(help, "A label cannot be a word of the command line") {

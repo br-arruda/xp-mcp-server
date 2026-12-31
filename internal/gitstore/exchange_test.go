@@ -40,7 +40,7 @@ func newRemote(t *testing.T) string {
 func newHost(t *testing.T, remote string) host {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "records")
-	return host{gitstore.New(root, "acme/repo", remote), root}
+	return host{gitstore.New(root, "projects", remote), root}
 }
 
 // They have the same records: a project with an iteration and the stories 1 and 2.
@@ -90,7 +90,7 @@ func (h host) git(t *testing.T, args ...string) string {
 }
 
 func (h host) has(path string) bool {
-	_, err := os.Stat(filepath.Join(h.root, "acme/repo", path))
+	_, err := os.Stat(filepath.Join(h.root, "projects", path))
 	return err == nil
 }
 
@@ -264,7 +264,7 @@ func TestInAPauseThatBeganWithNothingToCorrectAReadingLeavesWhatThePersonIsChang
 
 	checkSays(t, here.Exchange(), 0, "the remote did not answer in 2s")
 
-	checkStatus(t, here.root, " M acme/repo/"+story+"\n")
+	checkStatus(t, here.root, " M projects/"+story+"\n")
 }
 
 func TestOfCallsAtOnceOnARemoteThatHangsOnlyOneGoesToItAndTheOthersAnswerWithIt(t *testing.T) {
@@ -453,7 +453,7 @@ func TestNothingArrivesOverAChangeByHandThatCannotBeCommitted(t *testing.T) {
 		byHand(t, here.root, path, content)
 		was := here.git(t, "rev-parse", "HEAD")
 
-		checkSays(t, here.Exchange(), 0, filepath.Join(here.root, "acme/repo", path), "a change by hand")
+		checkSays(t, here.Exchange(), 0, filepath.Join(here.root, "projects", path), "a change by hand")
 
 		checkContent(t, here.root, path, content)
 		checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
@@ -462,7 +462,7 @@ func TestNothingArrivesOverAChangeByHandThatCannotBeCommitted(t *testing.T) {
 		}
 		if path == story {
 			byHand(t, here.root, story, before)
-		} else if err := os.Remove(filepath.Join(here.root, "acme/repo", path)); err != nil {
+		} else if err := os.Remove(filepath.Join(here.root, "projects", path)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -487,7 +487,7 @@ func TestWhatThePersonIgnoresIsNotLostToWhatArrives(t *testing.T) {
 
 func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	mine, linked := t.TempDir(), filepath.Join(here.root, "acme/repo/sample/spikes/K003")
+	mine, linked := t.TempDir(), filepath.Join(here.root, "projects/sample/spikes/K003")
 	if err := errors.Join(os.MkdirAll(filepath.Join(here.root, ".git/info"), 0o700), os.MkdirAll(filepath.Dir(linked), 0o700),
 		os.WriteFile(filepath.Join(here.root, ".git/info/exclude"), []byte("K003\n"), 0o600), os.Symlink(mine, linked)); err != nil {
 		t.Fatal(err)
@@ -747,7 +747,7 @@ func TestARemoteThatWasEmptiedIsNotFilledAgainByItself(t *testing.T) {
 
 func TestAnotherAddressOfTheRemoteStartsAgain(t *testing.T) {
 	here, _, _ := twoHosts(t)
-	elsewhere := host{gitstore.New(here.root, "acme/repo", newRemote(t)), here.root}
+	elsewhere := host{gitstore.New(here.root, "projects", newRemote(t)), here.root}
 
 	if out := elsewhere.mustSync(t); out.Sent != 5 {
 		t.Errorf("Sync() with a new and empty remote = %+v, want all sent", out)
@@ -1061,7 +1061,7 @@ func TestSyncProcess(t *testing.T) {
 	if remote == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	gitstore.New(root, "acme/repo", remote).Sync()
+	gitstore.New(root, "projects", remote).Sync()
 }
 
 func syncProcess(h host, remote string) *exec.Cmd {
@@ -1109,7 +1109,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			checkStatus(t, here.root, "?? acme/repo/sample/stories/notes.md\n")
+			checkStatus(t, here.root, "?? projects/sample/stories/notes.md\n")
 			checkContent(t, here.root, story, titled("from there"))
 			checkContent(t, here.root, "sample/stories/S003.md", titled("three from there"))
 			checkContent(t, here.root, "sample/stories/S004.md", titled("three from here"))
@@ -1123,7 +1123,7 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 
 func (h host) remove(t *testing.T, path string) {
 	t.Helper()
-	if err := os.Remove(filepath.Join(h.root, "acme/repo", path)); err != nil {
+	if err := os.Remove(filepath.Join(h.root, "projects", path)); err != nil {
 		t.Fatal(err)
 	}
 }

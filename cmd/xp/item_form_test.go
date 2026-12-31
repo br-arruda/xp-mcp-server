@@ -158,7 +158,7 @@ func projectToAskIn(t *testing.T) (checkout string) {
 
 func readItem(t *testing.T, checkout, number string) core.Item {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func TestTheAgentTheWorktreeAndTheBranchThatHaveAnItemAreShownAndGoAwayWhenItIsN
 		workspace := newProject(t)
 		createStory(t, workspace, "1", "Story")
 		started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "ana", Holder: first})
-		startedAtNight(t, storyFile[len("acme/repo/"):], started.StartedAt)
+		startedAtNight(t, storyFile[len("projects/"):], started.StartedAt)
 
 		held := readItem(t, workspace, "1")
 		items, err := workspace.ReadItems(core.ItemFilter{})

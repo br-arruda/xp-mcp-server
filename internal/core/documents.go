@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -47,19 +48,29 @@ type Document struct {
 func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	found := Documents{Documents: []Document{}}
 	var places []Destination
+	var elsewhere string
 	err := w.read(label, func(project records.Project, _ fs.FS) error {
 		found.Project, places = project.Label, destinationsOf(project)
+		if !w.belongs(project) {
+			elsewhere = "is in the repository " + cmp.Or(project.Settings.Repository, "of the project") + ", and is read only in a checkout of it"
+		}
 		found.Problems = w.problemsOfSettings(project)
 		return nil
 	})
 	if err != nil {
 		return Documents{}, err
 	}
-	if found.Folder, found.Branch, err = checkoutAt(w.workingDir); err != nil {
+	if elsewhere != "" {
+		found.Folder, found.Branch = w.pathOf(found.Project), "none, among the records"
+	} else if found.Folder, found.Branch, err = checkoutAt(w.workingDir); err != nil {
 		return Documents{}, err
 	}
 	for _, place := range places {
 		if place.Artifact == spikesArtifact {
+			continue
+		}
+		if place.Storage == storageRepository && elsewhere != "" {
+			found.Missing = append(found.Missing, fmt.Sprintf("%s: %s %s", place.Artifact, place.Path, elsewhere))
 			continue
 		}
 		root := found.Folder

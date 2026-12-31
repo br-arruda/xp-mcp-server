@@ -165,8 +165,8 @@ func TestWhatTheSystemRefusesInTheFolderOfTheCommitIsNamed(t *testing.T) {
 			folder := filepath.Join(root, ".git", "xp-commit")
 			writable := func() {}
 			if when == 0 {
-				gittest.WriteFile(t, filepath.Join(folder, "acme", "a.md"), "a")
-				writable = readOnly(t, filepath.Join(folder, "acme"))
+				gittest.WriteFile(t, filepath.Join(folder, "projects", "a.md"), "a")
+				writable = readOnly(t, filepath.Join(folder, "projects"))
 			}
 			var asked atomic.Int32
 			// It is asked what the commit has right before the texts are laid, in the turn before the hooks and in the one after.

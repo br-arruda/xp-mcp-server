@@ -164,7 +164,7 @@ func copyFile(t *testing.T, from, to string) {
 
 func TestAProjectThatMayBeASecondBacklogIsKeptWhileTheOtherNoticesAreToldAndForgotten(t *testing.T) {
 	here, _ := withSomethingToTell(t)
-	const project = "acme/repo/feature-b"
+	const project = "projects/feature-b"
 	for _, isNew := range []bool{true, false} {
 		if kept, err := here.KeepMayBeSecond(project); err != nil || kept != isNew {
 			t.Fatalf("KeepMayBeSecond() = %v, %v, want %v", kept, err, isNew)

@@ -26,7 +26,7 @@ func (d *draft) refuseNoPermalink(held, written records.Item, content string) er
 		return nil
 	}
 	text := written.Decisions + "\n" + written.Result
-	refused := append(d.workspace.linksThatMove(d.project.Label, text, content), d.workspace.commitsWithNoLink(text, content)...)
+	refused := append(d.workspace.linksThatMove(text, content), d.workspace.commitsWithNoLink(text, content)...)
 	if len(refused) == 0 {
 		return nil
 	}
@@ -35,9 +35,12 @@ func (d *draft) refuseNoPermalink(held, written records.Item, content string) er
 
 // linksThatMove answers the links to a file, a folder or a commit, in the repository of the code and in the one of the
 // records, that do not say the full commit.
-func (w Workspace) linksThatMove(label, text, content string) (refused NotAccepted) {
-	repositories := []Repository{w.repository}
-	if ofRecords, err := parseOrigin(w.config.Of(w.name(), label).Remote); err == nil {
+func (w Workspace) linksThatMove(text, content string) (refused NotAccepted) {
+	var repositories []Repository
+	if w.isInRepository() {
+		repositories = append(repositories, w.repository)
+	}
+	if ofRecords, err := parseOrigin(w.place().Remote); err == nil {
 		repositories = append(repositories, ofRecords)
 	}
 	for _, repository := range repositories {

@@ -12,7 +12,7 @@ import (
 )
 
 func TestTheAnswerAboutTheHooksIsKeptByRepositoryAndTheRestStaysAsItWasWritten(t *testing.T) {
-	const mine = "# mine\nremote = \"/b\" # there\n\n[programs]\ngit = \"/a/git\"\n"
+	const mine = "# mine\nfolder = \"~/b\" # there\n\n[programs]\ngit = \"/a/git\"\n"
 	// What xp writes is the folder as the system names it.
 	written := strconv.Quote(gittest.Whole("/records")) + " = true\n"
 	for name, test := range map[string]struct{ before, after string }{

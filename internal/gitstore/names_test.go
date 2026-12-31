@@ -88,7 +88,7 @@ func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotesAndSaysWhoHasTheN
 
 		out := here.mustSync(t)
 
-		if len(out.Renumbered) != 1 || out.Renumbered[0].Project != "acme/repo/"+name || out.Renumbered[0].From != 2 || out.Renumbered[0].To != 4 {
+		if len(out.Renumbered) != 1 || out.Renumbered[0].Project != "projects/"+name || out.Renumbered[0].From != 2 || out.Renumbered[0].To != 4 {
 			t.Fatalf("renumbered = %+v, want the spike 2 as 4", out.Renumbered)
 		}
 		if created := there.git(t, "rev-parse", "--short", "HEAD"); out.Renumbered[0].Created.SHA != created {
@@ -115,7 +115,7 @@ func TestAStartThatAnotherHostConcludedIsToldAlsoInAProjectWithANameThatGitQuote
 
 		out := here.mustSync(t)
 
-		if len(out.Started) != 1 || out.Started[0].Project != "acme/repo/"+name || out.Started[0].Number != 1 || out.Started[0].Became != "done" {
+		if len(out.Started) != 1 || out.Started[0].Project != "projects/"+name || out.Started[0].Number != 1 || out.Started[0].Became != "done" {
 			t.Errorf("Sync() = %+v, want it to tell that the story 1 was concluded there", out.Started)
 		}
 	})

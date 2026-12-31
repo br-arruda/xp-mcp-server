@@ -36,8 +36,8 @@ func run(started string, args []string, stdin io.Reader, stdout, stderr io.Write
 		"XDG_CACHE_HOME="+filepath.Join(home, ".cache"),
 		"CODEX_HOME="+filepath.Join(home, ".codex"),
 		"GIT_CONFIG_GLOBAL="+filepath.Join(home, ".gitconfig"),
-		// The project of the session is among the records of the person, and not among those of trial.
-		"XP_PROJECT=")
+		// The project and the organization of the session are among the records of the person, and not among those of trial.
+		"XP_PROJECT=", "XP_ORGANIZATION=")
 	xp.Stdin, xp.Stdout, xp.Stderr = stdin, stdout, stderr
 	// The terminal interrupts both, and xp decides how it ends.
 	signal.Notify(make(chan os.Signal, 1), os.Interrupt)

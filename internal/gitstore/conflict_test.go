@@ -210,7 +210,7 @@ func TestAConflictPausesNothingWhenTheRemoteAnsweredOrMadeNobodyWait(t *testing.
 
 func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 	here, there := inConflict(t)
-	file := filepath.Join(here.root, "acme/repo", story)
+	file := filepath.Join(here.root, "projects", story)
 
 	out := here.Sync()
 
@@ -222,7 +222,7 @@ func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 	marked := strings.Replace(dated("", "pending", "2026-01-02", "a"), "# \n", "<<<<<<< this host\n# here\n=======\n# there\n>>>>>>> another host\n", 1)
 	checkContent(t, here.root, story, marked)
 	checkContent(t, here.root, "sample/stories/S002.md", titled("two from there"))
-	checkStatus(t, here.root, "UU acme/repo/"+story+"\nM  acme/repo/sample/stories/S002.md\n")
+	checkStatus(t, here.root, "UU projects/"+story+"\nM  projects/sample/stories/S002.md\n")
 
 	if err := write(here.Store, "refused", story, before); err == nil || !strings.Contains(err.Error(), "run xp sync") || !strings.Contains(err.Error(), file) {
 		t.Errorf("Write() while the merge is open = %v, want it to say how to go on", err)
@@ -302,7 +302,7 @@ func TestARecordThatTellsOfMarksIsNotTakenForAConflict(t *testing.T) {
 func TestNoMarkOfAnyLengthIsLeftInTheFilesOfTheMerge(t *testing.T) {
 	here, there := inConflict(t)
 	here.Sync()
-	file := filepath.Join(here.root, "acme/repo", story)
+	file := filepath.Join(here.root, "projects", story)
 	text := dated("both", "pending", "2026-01-02", "a")
 	for _, mark := range []string{"<<<<<<<< this host:S001.md", ">>>>>>>>> another host", "||||||||", "========", "<<<<<<<", ">>>>>>>\r", "======="} {
 		byHand(t, here.root, story, text+mark+"\n")
@@ -369,7 +369,7 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 
 		checkSays(t, here.Exchange(), 1, "a merge of the records is open")
 
-		checkStatus(t, here.root, "UU acme/repo/"+story+"\nM  acme/repo/sample/stories/S002.md\n")
+		checkStatus(t, here.root, "UU projects/"+story+"\nM  projects/sample/stories/S002.md\n")
 		if out := here.Sync(); len(out.Conflicts) != 1 {
 			t.Errorf("Sync() = %+v, want the conflict that the killed command did not tell", out)
 		}

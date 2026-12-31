@@ -33,7 +33,7 @@ func addSecrets(t *testing.T, root, spikeFolder string) {
 	byHand(t, root, "sample/.gitignore", "above.token\n")
 	byHand(t, root, spikeFolder+"/.gitignore", ".secret\ngenerated/\n*.kept\n")
 	byHand(t, root, spikeFolder+"/a.kept", "kept")
-	gittest.Git(t, root, "add", "--force", "acme/repo/"+spikeFolder+"/a.kept")
+	gittest.Git(t, root, "add", "--force", "projects/"+spikeFolder+"/a.kept")
 	for _, secret := range secrets {
 		byHand(t, root, spikeFolder+secret, "SECRET")
 	}
@@ -56,7 +56,7 @@ func checkNotCommitted(t *testing.T, root, secret string) {
 
 func heldIn(t *testing.T, root, folder string) []string {
 	t.Helper()
-	held := gittest.Git(t, filepath.Join(root, "acme/repo", folder), "ls-tree", "-r", "--name-only", "HEAD", ".")
+	held := gittest.Git(t, filepath.Join(root, "projects", folder), "ls-tree", "-r", "--name-only", "HEAD", ".")
 	return strings.Fields(held)
 }
 
@@ -103,7 +103,7 @@ func TestCodeThatGitHasAgainstARuleIsStillWritten(t *testing.T) {
 func TestCodeThatThePersonTookOutOfGitAndIgnoresStaysOut(t *testing.T) {
 	store, root := twoIterationsWithASpike(t)
 	byHand(t, root, spikeFolder+"/.gitignore", "main.go\n")
-	gittest.Git(t, root, "rm", "--cached", "--quiet", "acme/repo/"+spikeFolder+"/old/main.go")
+	gittest.Git(t, root, "rm", "--cached", "--quiet", "projects/"+spikeFolder+"/old/main.go")
 	byHand(t, root, spikeFolder+"/old/main.go", "SECRET")
 
 	mustWrite(t, store, "after", story, before+"after\n")
@@ -125,7 +125,7 @@ func TestWhatGitIgnoresStaysOutOfAMergeAndOfTheRemote(t *testing.T) {
 	here.Sync()
 	byHand(t, here.root, story, dated("both", "pending", "2026-01-02", "a"))
 	// In the open merge, the person takes out of git a file that has a secret now.
-	here.git(t, "rm", "--cached", "--quiet", "acme/repo/"+spike+"/config")
+	here.git(t, "rm", "--cached", "--quiet", "projects/"+spike+"/config")
 	gittest.WriteFile(t, filepath.Join(here.root, ".git/info/exclude"), "config\n")
 	byHand(t, here.root, spike+"/config", "SECRET")
 
