@@ -48,7 +48,6 @@ type Session struct {
 	organization, label string
 }
 
-// Organization answers the one of the project that the session is of, or nothing until it has one.
 func (s *Session) Organization() string {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
@@ -308,7 +307,6 @@ func (w Workspace) ReadUsedProject() (UsedProject, error) {
 	return UsedProject{Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
 }
 
-// Labels answers those of every project of the organization.
 func (w Workspace) Labels() ([]string, error) {
 	if w.organization == "" {
 		return nil, errNotOpened

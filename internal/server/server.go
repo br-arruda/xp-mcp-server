@@ -201,8 +201,8 @@ type foundRepository struct {
 	workspace *core.Workspace
 }
 
-// open answers the records of the organization given or, with none, of the one that the session is of. A call that gives
-// another one is of that one alone, and neither follows nor settles the project of the session.
+// A call that gives another organization neither follows nor settles the project of the session, or the next ones would
+// change backlog without being told.
 func (f *foundRepository) open(organization string) (workspace core.Workspace, err error) {
 	f.finding.Lock()
 	defer f.finding.Unlock()
@@ -382,7 +382,6 @@ func createProject(workspace core.Workspace, in createProjectArguments) (core.Pr
 	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
 }
 
-// ofOrganization is what the arguments of every tool are.
 type ofOrganization interface{ organization() string }
 
 type organizationArgument struct {

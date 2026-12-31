@@ -127,7 +127,6 @@ func (w Workspace) ReadProjects() (Projects, error) {
 	return projects, err
 }
 
-// projects answers all the ones of the organization, by label.
 func (w Workspace) projects() (projects []records.Project, err error) {
 	err = w.toRead().Read(func(tree fs.FS) error {
 		projects, err = listProjects(tree)
@@ -186,7 +185,8 @@ func (w Workspace) refuseRepository(project records.Project) error {
 	return nil
 }
 
-// refuseHost is for who names a project: it may be of any repository, but for one that may be this one under another host.
+// refuseHost lets the other repositories pass, but for one that may be this one under another host: two backlogs of one repository
+// would grow apart.
 func (w Workspace) refuseHost(project records.Project) error {
 	if !w.isUnderAnotherHost(project) {
 		return nil
@@ -194,8 +194,7 @@ func (w Workspace) refuseHost(project records.Project) error {
 	return w.refuseRepository(project)
 }
 
-// belongs is of the projects that the checkout tells. One whose file does not say its repository, as when it was written
-// by hand, is of any.
+// A project whose file does not say its repository, as one written by hand, belongs to any.
 func (w Workspace) belongs(project records.Project) bool {
 	return w.isInRepository() && w.refuseRepository(project) == nil
 }
@@ -232,6 +231,8 @@ func (w Workspace) chooseProject(label string) (string, error) {
 }
 
 type noProject struct{ error }
+
+func (n noProject) Unwrap() error { return n.error }
 
 func (w Workspace) refuseWithoutProject(others []records.Project) error {
 	none, create := "there is no project of this repository", "create one"
@@ -303,7 +304,6 @@ func (w Workspace) describeUnderAnotherHost(projects []records.Project) string {
 	return strings.Join(found, "; ") + ", and the origin of this repository is " + w.identity()
 }
 
-// keptAsSecond answers the projects of this repository that are kept as what may be a second backlog.
 func (w Workspace) keptAsSecond() []string {
 	untold, _ := w.store().Untold()
 	return slices.DeleteFunc(untold.MayBeSecond, func(project string) bool { return path.Dir(project) != w.name() })

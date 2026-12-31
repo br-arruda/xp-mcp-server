@@ -553,10 +553,8 @@ const (
 
 var longOf = map[string]string{shortOfProject: projectType, shortOfOrganization: organizationFlag}
 
-// givenOrganization is what the flags of the command said.
 var givenOrganization string
 
-// ofOrganization defines the flags that say whose records the command is of, for openWorkspace.
 func ofOrganization(flags *flag.FlagSet) {
 	keep := func(name string) error {
 		givenOrganization = name

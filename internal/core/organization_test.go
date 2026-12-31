@@ -12,8 +12,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-// ofTwoOrganizations answers a checkout of acme/repo, with the project shop of it and the project infra of acme/infra
-// among the records of acme, and support among the ones of beta.
 func ofTwoOrganizations(t *testing.T) (checkout string) {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)

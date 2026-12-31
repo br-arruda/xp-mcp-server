@@ -11,11 +11,9 @@ import (
 )
 
 type Workspace struct {
-	// The one whose records these are.
 	organization string
-	// Nothing when the folder is in no repository of code that xp can name, and then outside says why.
-	repository Repository
-	outside    error
+	repository   Repository
+	outside      error
 	// Where git is asked about the repository of the code.
 	workingDir string
 	byDefault  folderDefault
@@ -31,7 +29,6 @@ type Workspace struct {
 
 var errNotOpened = errors.New("the workspace was not opened with OpenWorkspace")
 
-// OpenWorkspace opens the records of the organization given or, with none, of the one that the rest tells.
 func OpenWorkspace(workingDir, organization string) (Workspace, error) {
 	// What the person confirmed comes first, because the git that finds the repository is one of those programs.
 	if _, err := readConfig(); err != nil {

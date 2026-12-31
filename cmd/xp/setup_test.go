@@ -24,7 +24,6 @@ import (
 // goesWell is a pre-commit that fails at nothing.
 func goesWell(*standin.Call) standin.Then { return standin.GoOn }
 
-// homeOf answers the home that has ~/.local/share/xp/acme.
 func homeOf(root string) string {
 	return strings.TrimSuffix(root, filepath.Join("/.local/share/xp/acme"))
 }

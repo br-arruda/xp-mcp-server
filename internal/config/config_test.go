@@ -90,10 +90,8 @@ func TestTheOrganizationsOfAHostAreTheRepositoriesInTheFolderOfTheRecords(t *tes
 		t.Errorf("Organizations() with no folder = %v, %v, want none", names, err)
 	}
 	folder := filepath.Join(home, ".local/share/xp")
-	for _, made := range []string{"beta/.git", "acme/.git", "notes", ".old/.git"} {
-		if err := os.MkdirAll(filepath.Join(folder, made), 0o700); err != nil {
-			t.Fatal(err)
-		}
+	for _, made := range []string{"beta/.git/HEAD", "acme/.git/HEAD", "notes/read.me", ".old/.git/HEAD", "left/.git/xp-lock"} {
+		gittest.WriteFile(t, filepath.Join(folder, made), "")
 	}
 
 	if names, err := read(t, home).Organizations(); err != nil || !slices.Equal(names, []string{"acme", "beta"}) {

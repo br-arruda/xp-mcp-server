@@ -56,7 +56,6 @@ func (r Remote) Sentences(show func(Commit) string) []string { return inSentence
 
 // exchanges gathers what each network step of one command did.
 type exchanges struct {
-	// Whether the records were read or written, asked to be synced, and brought before a reading.
 	isLookedAt, isSynced, isBrought bool
 	last                            gitstore.Outcome
 	// The numbers that changed in this command, and the starts that were lost after its write.

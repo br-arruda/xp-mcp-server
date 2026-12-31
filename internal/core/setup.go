@@ -31,8 +31,7 @@ type Setup struct {
 
 const hooksOnThisMachine = "the hooks on this machine"
 
-// SetUp clones the repository of the records of the organization from its remote, or creates it, when it is not here, and
-// completes it with the files that are missing. The hooks wait for the answer of the person.
+// SetUp leaves the hooks out: they wait for the answer of the person.
 func (w Workspace) SetUp() (Setup, error) {
 	if w.organization == "" {
 		return Setup{}, errNotOpened
@@ -237,7 +236,6 @@ func (s *Setup) DeclineHooks() error {
 	return nil
 }
 
-// SetupNotices tell that the repository of the records was created, unless the person already answered about it.
 func (w Workspace) SetupNotices() []string {
 	if w.exchanges == nil || !w.exchanges.isLookedAt {
 		return nil

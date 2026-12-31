@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,8 +9,6 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 )
 
-// checkoutOfTwoOrganizations answers a checkout of acme/sample, with the project feature-a of it and infra of acme/infra
-// among the records of acme, each with a story, and support among the ones of beta.
 func checkoutOfTwoOrganizations(t *testing.T) (checkout string) {
 	t.Helper()
 	home := gittest.IsolateFromTheUser(t)
@@ -52,6 +51,34 @@ func TestTheRefusalForLackOfAnOrganizationNamesTheFlagAndTheOnesThatAreHere(t *t
 	if status != 1 || !strings.Contains(stderr, "give --organization, or set the variable XP_ORGANIZATION") || !strings.Contains(stderr, `"acme", "beta"`) {
 		t.Errorf("xp backlog said %q (exit status %d), want the ways and the organizations", stderr, status)
 	}
+}
+
+func TestTheRefusalForLackOfAProjectSaysWhatTheCommandTakes(t *testing.T) {
+	checkout := checkoutOfTwoOrganizations(t)
+	withoutOrigin, withoutProject := gittest.NewCheckout(t, ""), gittest.NewCheckout(t, "https://example.com/acme/empty.git")
+	check := func(folder, want string, args ...string) {
+		t.Helper()
+		_, stderr, status := runXP(t, folder, args...)
+		if status != 1 || !strings.Contains(stderr, "; "+want) || strings.Contains(stderr, `the argument "project"`) {
+			t.Errorf("xp %q said %q (exit status %d), want %q", args, stderr, status, want)
+		}
+	}
+	const ofAcme, ofBeta = `, with one of "feature-a", "infra", or create one`, `, with one of "support", or create one`
+
+	check(withoutOrigin, "give --project"+ofAcme, "backlog", "-o", "acme")
+	check(checkout, "give --project"+ofBeta, "create", "story", "-o", "beta", "Lost")
+	check(withoutProject, "give --project"+ofAcme, "backlog")
+	check(withoutProject, "run xp use <project>"+ofAcme, "use")
+	t.Setenv("XP_PROJECT", "gone")
+	check(withoutProject, "give --project to each command"+ofAcme, "use")
+	check(checkout, `give --project to each command, with one of "feature-a"`, "use")
+	t.Setenv("XP_PROJECT", "")
+
+	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local/share/xp/beta")); err != nil {
+		t.Fatal(err)
+	}
+	check(t.TempDir(), "give --project"+ofAcme, "backlog")
+	check(t.TempDir(), "give --project to each command"+ofAcme, "use")
 }
 
 func TestTheOrganizationIsGivenOnce(t *testing.T) {

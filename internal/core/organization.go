@@ -11,7 +11,6 @@ import (
 
 const organizationVariable = "XP_ORGANIZATION"
 
-// NoOrganization says that nothing tells whose records a command is of, with the ways to say it.
 type NoOrganization struct{ error }
 
 func (n NoOrganization) Unwrap() error { return n.error }

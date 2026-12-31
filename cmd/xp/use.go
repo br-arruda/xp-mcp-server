@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
@@ -50,7 +51,7 @@ func useProject(args []string, stdout io.Writer) error {
 	if flags.NArg() == 0 {
 		used, err := workspace.ReadUsedProject()
 		if err != nil {
-			return err
+			return sayHowToChoose(used, err)
 		}
 		return writeRecord(stdout, *output, used, printf(stdout, "Project %q, %s.\n", used.Project, whereFrom(used)))
 	}
@@ -66,6 +67,19 @@ func useProject(args []string, stdout io.Writer) error {
 		}
 		return out.err
 	})
+}
+
+// sayHowToChoose is for a command that takes no --project. The variable comes before a default, and only a checkout has one.
+func sayHowToChoose(used core.UsedProject, err error) error {
+	refused, is := errors.AsType[core.ArgumentError](err)
+	if !is {
+		return err
+	}
+	choice := "run xp use <project>"
+	if used.Folder == "" || used.From == core.FromVariable {
+		choice = "give --project to each command"
+	}
+	return errors.New(strings.Replace(err.Error(), "give "+core.ArgumentError{Argument: refused.Argument}.Error(), choice, 1))
 }
 
 func whereFrom(used core.UsedProject) string {

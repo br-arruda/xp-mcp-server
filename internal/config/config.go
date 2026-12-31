@@ -24,10 +24,8 @@ import (
 type Place struct{ Folder, Remote string }
 
 type Config struct {
-	// The folder that has the records of each organization in the one of its name.
-	folder  string
-	remotes map[string]string
-	// DefaultOrganization is the one of a command that nothing else tells; empty when the person named none.
+	folder              string
+	remotes             map[string]string
 	DefaultOrganization string
 	Programs            program.Choice
 	// Editor has no program when the person named none.
@@ -36,12 +34,10 @@ type Config struct {
 	Hooks map[string]bool
 }
 
-// Of answers where the records of the organization are, whether they are there or not.
 func (c Config) Of(organization string) Place {
 	return Place{Folder: filepath.Join(c.folder, filepath.FromSlash(organization)), Remote: c.remotes[organization]}
 }
 
-// Organizations answers the ones whose records this host has.
 func (c Config) Organizations() ([]string, error) {
 	entries, err := os.ReadDir(c.folder)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -49,15 +45,14 @@ func (c Config) Organizations() ([]string, error) {
 	}
 	var names []string
 	for _, entry := range entries {
-		if _, notThere := os.Stat(filepath.Join(c.folder, entry.Name(), ".git")); notThere == nil && RefuseOrganization(entry.Name()) == nil {
+		if _, notThere := os.Stat(filepath.Join(c.folder, entry.Name(), ".git", "HEAD")); notThere == nil && RefuseOrganization(entry.Name()) == nil {
 			names = append(names, entry.Name())
 		}
 	}
 	return names, err
 }
 
-// RefuseOrganization refuses a name that no organization can have, so that no records are looked for out of the folder of
-// all of them.
+// With a name such as ../acme, the records would be looked for out of the folder of all of them.
 func RefuseOrganization(name string) error {
 	impossible := func(part string) bool {
 		return part == "" || strings.HasPrefix(part, ".") || strings.TrimSpace(part) != part
