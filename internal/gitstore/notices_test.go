@@ -28,7 +28,7 @@ func withSomethingToTell(t *testing.T) (here host, remote string) {
 	here, there, remote := twoHosts(t)
 	for name, h := range map[string]host{"desk": there, "laptop": here} {
 		mustWrite(t, h.Store, "start", story, started(before, name))
-		mustWrite(t, h.Store, "create", "sample/it01/S003.md", titled("from "+name))
+		mustWrite(t, h.Store, "create", "sample/stories/S003.md", titled("from "+name))
 	}
 	there.mustExchange(t)
 	return here, remote

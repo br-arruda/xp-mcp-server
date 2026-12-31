@@ -1,7 +1,6 @@
 package gitstore
 
 import (
-	"bytes"
 	"errors"
 	"os"
 	"path"
@@ -10,84 +9,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 )
-
-// textsAsCommitted answers what is in the folder of the files, given as git ls-files --stage tells of them, and only
-// while it is what git has: a save of a moment ago would go along with a move, and no hook saw it. What is in the
-// folder may not be what git holds, as with the ends of the lines or another encoding, so git compares them.
-func (w writer) textsAsCommitted(tracked []string) (map[string]content, error) {
-	if !w.checks {
-		return nil, nil
-	}
-	texts, files := map[string]content{}, map[string]content{}
-	var names, objects, others, held []string
-	for _, entry := range tracked {
-		about, file, _ := strings.Cut(entry, "\t")
-		fields := strings.Fields(about)
-		if fields[0] == submodule {
-			texts[file] = content{mode: submodule}
-			continue
-		}
-		there, err := w.look(file)
-		if err != nil {
-			return nil, err
-		}
-		if !there.isFile() {
-			return nil, errChangedMeanwhile
-		}
-		texts[file] = there
-		if there.mode == link {
-			// Git would follow it, and converts nothing of where it leads.
-			others, held = append(others, file), append(held, fields[1])
-			continue
-		}
-		files[w.fromRoot(file)] = there
-		names, objects = append(names, file), append(objects, fields[1])
-	}
-	now, err := w.objectsOf(names, files)
-	if err != nil {
-		return nil, err
-	}
-	for n, object := range now {
-		if object != objects[n] {
-			others, held = append(others, names[n]), append(held, objects[n])
-		}
-	}
-	if len(others) == 0 {
-		return texts, nil
-	}
-	// Git leaves alone what was committed before the attributes that would convert it.
-	asHeld, err := w.contents(held)
-	if err != nil {
-		return nil, err
-	}
-	for n, file := range others {
-		if !bytes.Equal(texts[file].text, asHeld[n]) {
-			return nil, errChangedMeanwhile
-		}
-	}
-	return texts, nil
-}
-
-// objectsOf answers what git would hold of each file with these texts, where it is.
-func (w writer) objectsOf(names []string, files map[string]content) ([]string, error) {
-	if len(names) == 0 {
-		return nil, nil
-	}
-	taker, done, err := w.taking(files)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	var asked strings.Builder
-	for _, file := range names {
-		asked.WriteString(`"` + quoted.Replace(w.fromRoot(file)) + "\"\n")
-	}
-	answer, err := taker.whole().run([]byte(asked.String()), "hash-object", "--stdin-paths")
-	return strings.Fields(answer), err
-}
-
-// A name in quotes may have any letter.
-var quoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
 const commitFolder = "xp-commit"
 

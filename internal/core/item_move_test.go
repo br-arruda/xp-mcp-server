@@ -1,13 +1,9 @@
 package core_test
 
 import (
-	"errors"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +28,7 @@ func TestManyItemsMoveTogetherInOneCommit(t *testing.T) {
 	createSpike(t, workspace, "1", "b")
 	createStory(t, workspace, "2", "c")
 	done := changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
-	replaceByHand(t, "sample/it02/S003.md", "closed_at: "+done.ClosedAt+"\n", "")
+	replaceByHand(t, "sample/stories/S003.md", "closed_at: "+done.ClosedAt+"\n", "")
 	toCorrect := readItem(t, workspace, "3").Problems
 	if len(toCorrect) != 1 {
 		t.Fatalf("problems = %q, want the date that is missing", toCorrect)
@@ -85,14 +81,14 @@ func TestWhenOneOfManyCannotMoveNoneDoesAndEachIsNamed(t *testing.T) {
 	createStory(t, workspace, "1", "Broken")
 	createStory(t, workspace, "2", "There")
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
-	replaceByHand(t, "sample/it01/S004.md", "status: pending", "status: urgent")
+	replaceByHand(t, "sample/stories/S004.md", "status: pending", "status: urgent")
 	before := files(t)
 	move := func(iteration string, numbers ...string) error {
 		return errorOf(workspace.MoveItems(core.ItemMove{Numbers: numbers, Iteration: iteration}))
 	}
 
 	err := move("2", "1", "2", "3", "5", "4", "9")
-	checkRefused(t, "MoveItems()", err, "nothing was moved:\nstory 2 is in progress ", "\nstory 3 cannot go to iteration 2 without acceptance_criteria", pathOf("sample/it01/S004.md"), "\nstory, spike or bug 9 does not exist")
+	checkRefused(t, "MoveItems()", err, "nothing was moved:\nstory 2 is in progress ", "\nstory 3 cannot go to iteration 2 without acceptance_criteria", pathOf("sample/stories/S004.md"), "\nstory, spike or bug 9 does not exist")
 	for _, one := range []string{"story 1 ", "story 5 "} {
 		if err != nil && strings.Contains(err.Error(), one) {
 			t.Errorf("MoveItems() error = %q, want nothing of %s", err, one)
@@ -106,7 +102,7 @@ func TestWhenOneOfManyCannotMoveNoneDoesAndEachIsNamed(t *testing.T) {
 	checkSameFiles(t, before)
 }
 
-func TestAMoveOfManyKilledHalfWayLeavesEachItemWholeAndIsFinishedByTheSameMove(t *testing.T) {
+func TestAMoveOfManyKilledBeforeItsCommitLeavesEachItemWholeAndTheNextWriteCommitsThem(t *testing.T) {
 	checkout := newCheckout(t)
 	workspace := openWorkspace(t, checkout)
 	if _, err := workspace.CreateProject(core.NewProject{Label: "sample"}); err != nil {
@@ -119,42 +115,32 @@ func TestAMoveOfManyKilledHalfWayLeavesEachItemWholeAndIsFinishedByTheSameMove(t
 		createStory(t, workspace, "1", "a")
 	}
 	t.Run("killed", func(t *testing.T) {
-		gittest.BeforeGit(t, "ls-files --stage", func(call *standin.Call) standin.Then {
-			if call.Args[len(call.Args)-1] != "sample/it01/S002.md" {
-				return standin.GoOn
-			}
-			return standin.KillTheCaller(call)
-		})
+		gittest.BeforeGit(t, "commit", standin.KillTheCaller)
 		process := exec.Command(os.Args[0], "-test.run=^TestProcessOfARole$")
 		process.Dir, process.Env = checkout, append(os.Environ(), processRole+"=move many", processStart+"=0")
 		if err := process.Run(); err == nil {
 			t.Fatal("the command was not killed")
 		}
 	})
-	if left := files(t); left["acme/repo/sample/it02/S001.md"] == "" || left["acme/repo/sample/it01/S002.md"] == "" {
-		t.Fatalf("the files = %v, want the first item moved and the second not", slices.Sorted(maps.Keys(left)))
-	}
 	if backlog := readBacklog(t, workspace); len(backlog.Problems) > 0 {
 		t.Errorf("problems = %q, want none", backlog.Problems)
 	}
 
-	moved, err := workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"1", "2", "3"}})
+	checkRefused(t, "MoveItems()", errorOf(workspace.MoveItems(core.ItemMove{Iteration: "2", Numbers: []string{"1", "2", "3"}})), "story 1 is already in iteration 2")
+	createStory(t, workspace, "2", "b")
 
-	if err != nil || len(moved.Moved) != 2 || len(moved.AlreadyThere) != 1 {
-		t.Errorf("MoveItems() = %+v, %v, want the rest moved", moved, err)
-	}
-	checkOrder(t, workspace, "", "1, 2, 3")
+	checkOrder(t, workspace, "", "1, 2, 3, 4")
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
 		t.Errorf("git status = %q, want all committed", status)
 	}
 }
 
-func TestAPendingItemGoesToAnotherIterationWithItsFileOrItsFolder(t *testing.T) {
+func TestAPendingItemGoesToAnotherIterationAndItsFileStaysWhereItIs(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "a")
 	createSpike(t, workspace, "1", "b")
 	createStory(t, workspace, "2", "c")
-	writeByHand(t, "sample/it01/K002/main.go", "package main")
+	writeByHand(t, "sample/spikes/K002/main.go", "package main")
 
 	story := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "it02"})
 	spike := moveItem(t, workspace, core.ItemMove{Numbers: []string{"2"}, Iteration: "2"})
@@ -163,11 +149,11 @@ func TestAPendingItemGoesToAnotherIterationWithItsFileOrItsFolder(t *testing.T) 
 	if log := lastCommits(t, "3"); log != "sample it02: K002 moved from it01\nsample it02: S001 moved from it01\nsample it01: K002 changed by hand\n" {
 		t.Errorf("log = %q", log)
 	}
-	if story.UpdatedAt == story.CreatedAt || story.Iteration != 2 || story.Path != pathOf("sample/it02/S001.md") || spike.Iteration != 2 || spike.Path != pathOf("sample/it02/K002/README.md") {
+	if story.UpdatedAt == story.CreatedAt || story.Iteration != 2 || story.Path != pathOf("sample/stories/S001.md") || spike.Iteration != 2 || spike.Path != pathOf("sample/spikes/K002/README.md") {
 		t.Errorf("moved = %+v and %+v, want both in iteration 2", story, spike)
 	}
-	if entries, err := os.ReadDir(pathOf("sample/it01")); err != nil || len(entries) != 1 || files(t)["acme/repo/sample/it02/K002/main.go"] != "package main" {
-		t.Errorf("iteration 1 holds %v (%v), want its file alone and the code with the spike", entries, err)
+	if now := files(t); !strings.Contains(now[storyFile], "\niteration: 2\n") || now["acme/repo/sample/spikes/K002/main.go"] != "package main" {
+		t.Errorf("the files are %v, want the iteration in the story and the code as it was", now)
 	}
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
 		t.Errorf("git status = %q, want all committed", status)
@@ -196,32 +182,17 @@ func TestAMoveThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 	checkSameFiles(t, before)
 }
 
-func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
-	workspace := newProject(t)
-	createSpike(t, workspace, "1", "a")
-	writeByHand(t, "sample/it02/K001/notes.txt", "mine")
-
-	_, err := workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
-
-	if err == nil || files(t)["acme/repo/sample/it02/K001/notes.txt"] != "mine" {
-		t.Errorf("MoveItems() error = %v, want it refused and the file kept", err)
-	}
-	if _, err := os.Stat(pathOf("sample/it01/K001/README.md")); errors.Is(err, fs.ErrNotExist) {
-		t.Error("the spike left its iteration")
-	}
-}
-
 func TestAScriptOfASpikeIsStillExecutableAfterTheSpikeMoved(t *testing.T) {
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		workspace := newProject(t)
 		asOnTheSystem(t)
 		createSpike(t, workspace, "1", "a")
-		writeByHand(t, "sample/it01/K001/run.sh", "echo run\n")
-		makeExecutable(t, "sample/it01/K001/run.sh")
+		writeByHand(t, "sample/spikes/K001/run.sh", "echo run\n")
+		makeExecutable(t, "sample/spikes/K001/run.sh")
 
 		moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
-		checkExecutable(t, "sample/it02/K001/run.sh", true)
+		checkExecutable(t, "sample/spikes/K001/run.sh", true)
 	})
 }
 

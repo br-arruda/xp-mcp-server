@@ -28,18 +28,18 @@ func projectToEdit(t *testing.T) (checkout string) {
 	}
 	addSpike(t, workspace, "feature-a")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	mustWrite(t, recordPath("feature-a/it01/K004/probe.py"), "old")
+	mustWrite(t, recordPath("feature-a/spikes/K004/probe.py"), "old")
 	mustRun(t, checkout, "edit", "--tags", "cli", "4")
 	return checkout
 }
 
 const (
-	newStory = "---\ntitle: Story new\n---\n\n## Acceptance criteria\n\n- [x] It works.\n"
+	newStory = "---\n---\n# Story new\n\n## Acceptance criteria\n\n- [x] It works.\n"
 	keptIn   = "\nNothing was written; your text is kept in "
 )
 
 // changeOne is an edit of the first story in the folder of its iteration.
-func changeOne(t *testing.T) edit { return replaces(t, "S001.md", "Story one", "Edited") }
+func changeOne(t *testing.T) edit { return replaces(t, "stories/S001.md", "Story one", "Edited") }
 
 // filesIn answers the files of a folder and of the folders inside it, in the order of their bytes, each with a space after it.
 func filesIn(folder string) (files string, err error) {
@@ -72,33 +72,33 @@ func keptCopy(t *testing.T, printed string) string {
 
 func TestTheFolderOfAnIterationIsEditedWholeInOneCommit(t *testing.T) {
 	checkout := projectToEdit(t)
-	mustWrite(t, recordPath("feature-a/it01/notes.md"), "mine")
+	mustWrite(t, recordPath("feature-a/spikes/K004/.git/notes.md"), "mine")
 	opened := filepath.Join(t.TempDir(), "opened")
 	standInEditor(t, func(call *standin.Call) int {
 		files, err := filesIn(openedBy(call, ""))
 		return did(t, errors.Join(err, os.WriteFile(opened, []byte(openedBy(call, "")+" "+files), 0o600)))
-	}, changeOne(t), replaces(t, "S002.md", "works", "is fast"), writes(t, "K004/probe.py", "new"), writes(t, "new.md", newStory),
-		writes(t, "mine.txt", "mine\n"), writes(t, "K004/.probe.py.swp", ""))
+	}, changeOne(t), replaces(t, "stories/S002.md", "works", "is fast"), writes(t, "spikes/K004/probe.py", "new"), writes(t, "stories/new.md", newStory),
+		writes(t, "mine.txt", "mine\n"), writes(t, "spikes/K004/.probe.py.swp", ""))
 	before := countCommits(t)
 
 	stdout, stderr, status := runBuiltXP(t, checkout, "edit", "--project", "feature-a", "iteration", "1")
 
-	if want := "Spike 4 changed: code.\nStory 1 changed: title.\nStory 2 changed: text.\nStory 5 was created in iteration 1, from new.md.\n"; stdout != want || status != 0 {
+	if want := "Spike 4 changed: code.\nStory 1 changed: title.\nStory 2 changed: text.\nStory 5 was created in iteration 1, from stories/new.md.\n"; stdout != want || status != 0 {
 		t.Errorf("xp edit iteration printed %q, exit status %d, want %q and 0", stdout, status, want)
 	}
 	folder, files, _ := strings.Cut(mustRead(t, opened), " ")
-	if name := `[/\\]\.drafts[/\\]feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "K004/README.md K004/probe.py S001.md S002.md S003.md iteration.md " {
+	if name := `[/\\]\.drafts[/\\]feature-a-iteration-1-\d{8}-\d{6}-\d+$`; !regexp.MustCompile(name).MatchString(folder) || files != "iterations/01.md spikes/K004/README.md spikes/K004/probe.py stories/S001.md stories/S002.md stories/S003.md " {
 		t.Errorf("the editor opened %s with %s, want %s with the records of the iteration", folder, files, name)
 	}
-	if want := "Warning: not in the copy, because they are not records: notes.md\n" +
-		"Warning: left out, because they are not records or git ignores them, and kept in " + folder + ": K004/.probe.py.swp, mine.txt\n"; stderr != want {
+	if want := "Warning: not in the copy, because they are not records: spikes/K004/.git\n" +
+		"Warning: left out, because they are not records or git ignores them, and kept in " + folder + ": mine.txt, spikes/K004/.probe.py.swp\n"; stderr != want {
 		t.Errorf("xp edit iteration said %q, want %q", stderr, want)
 	}
 	checkDrafts(t, folder)
 	if left, err := os.ReadDir(folder); err != nil || len(left) != 2 {
 		t.Errorf("the copy has %v (%v), want only what was left out", left, err)
 	}
-	if after := countCommits(t); after != before+1 || mustRead(t, recordPath("feature-a/it01/K004/probe.py")) != "new" {
+	if after := countCommits(t); after != before+1 || mustRead(t, recordPath("feature-a/spikes/K004/probe.py")) != "new" {
 		t.Errorf("%d commits, want %d with the code", after, before+1)
 	}
 }
@@ -115,7 +115,7 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 	if want := "Iteration 1 is now titled \"Sign up\".\n"; renamed != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit iteration --title printed %q, error output %q, exit status %d; want %q, nothing and 0", renamed, stderr, status, want)
 	}
-	if after := countCommits(t); after != before+1 || !strings.Contains(mustRead(t, recordPath("feature-a/it01/iteration.md")), "title: Sign up\n") {
+	if after := countCommits(t); after != before+1 || !strings.Contains(mustRead(t, recordPath("feature-a/iterations/01.md")), "\n# Sign up\n") {
 		t.Errorf("%d commits, want %d with the new title", after, before+1)
 	}
 	if renamed := mustRun(t, checkout, "edit", "--title", "Sign in", "iteration", "1"); renamed != "Iteration 1 is now titled \"Sign in\".\n" {
@@ -143,9 +143,9 @@ func TestWithATitleTheIterationIsRenamedInOneCommitWithNoEditor(t *testing.T) {
 	}
 }
 
-func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T) {
+func TestInTheFolderOfAProjectAnotherIterationInTheFieldIsTheItemMoved(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, moves(t, "it01/S002.md", "it02"), moves(t, "it01/K004", "it02"), replaces(t, "it02/S002.md", "Story two", "Moved"))
+	standInEditor(t, replaces(t, "stories/S002.md", "iteration: 1", "iteration: 2"), replaces(t, "spikes/K004/README.md", "iteration: 1", "iteration: 2"), replaces(t, "stories/S002.md", "Story two", "Moved"))
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "project", "--output", "json")
 
@@ -159,15 +159,15 @@ func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T
 	if err := json.Unmarshal([]byte(stdout), &edited); err != nil || stderr != "" || status != 0 || len(edited.Records) != 2 {
 		t.Fatalf("xp edit project printed %q (%v), error output %q, exit status %d; want two records", stdout, err, stderr, status)
 	}
-	if story := edited.Records[1]; story.Number != 2 || story.Done != "moved" || story.Iteration != 2 || story.Changed != "title" || story.Path != recordPath("feature-a/it02/S002.md") {
+	if story := edited.Records[1]; story.Number != 2 || story.Done != "moved" || story.Iteration != 2 || story.Changed != "title" || story.Path != recordPath("feature-a/stories/S002.md") {
 		t.Errorf("the second record is %+v", story)
 	}
-	if mustRead(t, recordPath("feature-a/it02/K004/probe.py")) != "old" {
+	if mustRead(t, recordPath("feature-a/spikes/K004/probe.py")) != "old" {
 		t.Error("the code did not go with the spike")
 	}
 	checkDrafts(t)
 
-	standInEditor(t, moves(t, "it02/S002.md", "it01"))
+	standInEditor(t, replaces(t, "stories/S002.md", "iteration: 2", "iteration: 1"))
 	if stdout := mustRun(t, checkout, "edit", "project"); stdout != "Story 2 is now in iteration 1.\n" {
 		t.Errorf("xp edit project printed %q", stdout)
 	}
@@ -175,27 +175,27 @@ func TestInTheFolderOfAProjectAFileInAnotherIterationIsTheItemMoved(t *testing.T
 
 func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, changeOne(t), removes(t, "S002.md", "K004/probe.py", "iteration.md"), moves(t, "S003.md", "S033.md"))
+	standInEditor(t, changeOne(t), removes(t, "stories/S002.md", "spikes/K004/probe.py", "iterations/01.md"), moves(t, "stories/S003.md", "stories/S033.md"))
 
 	// An answer that is neither is asked again.
 	printed, status := atATerminal(t, checkout, "\nwhat\nd\n\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 0, "iteration.md was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n",
-		"Gone from the code of spike 4: K004/probe.py. Delete, or bring back? [d to delete, Enter to bring back] ",
-		"S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
-		"S003.md has another name, S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from S033.md? [d to delete, Enter to bring back] ",
+	checkSeen(t, printed, status, 0, "iterations/01.md was gone, and is back: it is not of a story, a spike or a bug, so it is not deleted here.\n",
+		"Gone from the code of spike 4: spikes/K004/probe.py. Delete, or bring back? [d to delete, Enter to bring back] ",
+		"stories/S002.md is gone. Delete story 2, as xp delete does, or bring it back? [d to delete, Enter to bring back] ",
+		"stories/S003.md has another name, stories/S033.md, and xp gives the names. Give it its name back, or delete story 3 and make a new one from stories/S033.md? [d to delete, Enter to bring back] ",
 		"Story 1 changed: title.\nStory 2 is now deleted.\n")
 	where := strings.Index(printed, "Nothing is written yet; what you saved is in "+filepath.Join(gittest.Home(), ".local/share/xp/.drafts/feature-a-iteration-1-"))
 	if where < 0 || where > strings.Index(printed, "Gone from the code") || strings.Count(printed, "what you saved is in") != 1 {
 		t.Errorf("what was seen is\n%s\nwant it to say where the copy is, once, before the first question", printed)
 	}
-	if strings.Count(printed, "S002.md is gone") != 2 || strings.Contains(printed, "created") {
+	if strings.Count(printed, "stories/S002.md is gone") != 2 || strings.Contains(printed, "created") {
 		t.Errorf("what was seen is\n%s\nwant the second question twice, and nothing created", printed)
 	}
 	if stdout := mustRun(t, checkout, "show", "--deleted", "2"); !strings.Contains(stdout, "Story two") {
 		t.Errorf("xp show --deleted 2 printed %q", stdout)
 	}
-	if mustRead(t, recordPath("feature-a/it01/K004/probe.py")) != "old" {
+	if mustRead(t, recordPath("feature-a/spikes/K004/probe.py")) != "old" {
 		t.Error("the code is not as it was")
 	}
 	checkDrafts(t)
@@ -203,28 +203,28 @@ func TestWhatIsGoneFromTheFolderIsAskedAboutBeforeAnythingIsWritten(t *testing.T
 
 func TestWhatIsGoneMayBeDeletedWithItsFileRenamedToANewItemOrWithTheCodeOfASpike(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, removes(t, "K004/probe.py"), moves(t, "S003.md", "S033.md"))
+	standInEditor(t, removes(t, "spikes/K004/probe.py"), moves(t, "stories/S003.md", "stories/S033.md"))
 
 	printed, status := atATerminal(t, checkout, "d\nd\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 0, "Spike 4 changed: code.\n", "Story 3 is now deleted.\n", "Story 33 was created in iteration 1, from S033.md.\n")
-	if _, err := os.Stat(recordPath("feature-a/it01/K004/probe.py")); !errors.Is(err, fs.ErrNotExist) {
+	checkSeen(t, printed, status, 0, "Spike 4 changed: code.\n", "Story 3 is now deleted.\n", "Story 33 was created in iteration 1, from stories/S033.md.\n")
+	if _, err := os.Stat(recordPath("feature-a/spikes/K004/probe.py")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the code of the spike: %v, want none", err)
 	}
 }
 
 func TestWithNoTerminalWhatIsGoneIsRefusedAndTheCopyIsKept(t *testing.T) {
 	checkout := projectToEdit(t)
-	for _, gone := range []edit{removes(t, "S002.md"), moves(t, "S002.md", "S022.md")} {
+	for _, gone := range []edit{removes(t, "stories/S002.md"), moves(t, "stories/S002.md", "stories/S022.md")} {
 		standInEditor(t, changeOne(t), gone)
 
 		stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
-		want := "xp edit: these files are gone or have another name, and there is no terminal to ask whether to delete or to bring back: S002.md" + keptIn
+		want := "xp edit: these files are gone or have another name, and there is no terminal to ask whether to delete or to bring back: stories/S002.md" + keptIn
 		if stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
 			t.Errorf("xp edit iteration: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
 		}
-		if text := mustRead(t, filepath.Join(keptCopy(t, stderr), "S001.md")); !strings.Contains(text, "title: Edited\n") {
+		if text := mustRead(t, filepath.Join(keptCopy(t, stderr), "stories/S001.md")); !strings.Contains(text, "\n# Edited\n") {
 			t.Errorf("the copy has\n%s\nwant what was saved", text)
 		}
 	}
@@ -237,31 +237,31 @@ func TestInAFolderEachFileOpensAgainWithItsOwnReasonUntilAllAreCorrected(t *test
 	checkout := projectToEdit(t)
 	opened := t.TempDir()
 	editorOfManyOpenings(t,
-		each(replaces(t, "S001.md", "points: 2", "points: 4"), replaces(t, "S002.md", "Story two", "Edited"), removes(t, "S003.md"), writes(t, "S010.md", "# A story\n"),
-			adds(t, "S002.md", "# xp: mine\n")),
+		each(replaces(t, "stories/S001.md", "points: 2", "points: 4"), replaces(t, "stories/S002.md", "Story two", "Edited"), removes(t, "stories/S003.md"), writes(t, "stories/S010.md", "# A story\n"),
+			adds(t, "stories/S002.md", "# xp: mine\n")),
 		// One is corrected, and the other is moved with its reason and left broken.
-		each(copiesTo(t, "", filepath.Join(opened, "second")), replaces(t, "S001.md", "points: 4", "points: 5"), moves(t, "S010.md", "new.md"),
-			rewrites(t, "new.md", func(text string) string {
-				return strings.Replace(text, "# A story\n", "", 1) + strings.Replace(newStory, "title: Story new", "title:", 1)
+		each(copiesTo(t, "", filepath.Join(opened, "second")), replaces(t, "stories/S001.md", "points: 4", "points: 5"), moves(t, "stories/S010.md", "stories/new.md"),
+			rewrites(t, "stories/new.md", func(text string) string {
+				return strings.Replace(text, "# A story\n", "", 1) + strings.Replace(newStory, "# Story new\n", "", 1)
 			})),
-		each(copiesTo(t, "", filepath.Join(opened, "third")), rewrites(t, "new.md", func(text string) string { return strings.Replace(text, "title:\n", "title: Corrected\n", 1) })))
+		each(copiesTo(t, "", filepath.Join(opened, "third")), rewrites(t, "stories/new.md", func(text string) string { return strings.Replace(text, "---\n---\n", "---\n---\n# Corrected\n", 1) })))
 
 	printed, status := atATerminal(t, checkout, "d\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 0, "Iteration 1 was not written. What to correct is at the top of: S001.md, S010.md\n", "What to correct is at the top of: new.md\n",
-		"Story 1 changed: points.\nStory 2 changed: title, text.\nStory 3 is now deleted.\nStory 5 was created in iteration 1, from new.md.\n")
+	checkSeen(t, printed, status, 0, "Iteration 1 was not written. What to correct is at the top of: stories/S001.md, stories/S010.md\n", "What to correct is at the top of: stories/new.md\n",
+		"Story 1 changed: points.\nStory 2 changed: title, text.\nStory 3 is now deleted.\nStory 5 was created in iteration 1, from stories/new.md.\n")
 	const above = "# xp: iteration 1 was not written. Correct this and save, or close it as it is to leave, with your text kept. These lines are taken out.\n# xp: "
 	for file, reason := range map[string]string{
-		"second/S001.md": "line 6: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n---\n",
-		"second/S010.md": "line 3: the file must start with a line ---, followed by its fields and by another line ---\n# A story\n",
-		"third/new.md":   "line 4: the field \"title\" is empty; write its value\n---\n",
+		"second/stories/S001.md": "line 6: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n---\n",
+		"second/stories/S010.md": "line 3: the file must start with a line ---, followed by its fields and by another line ---\n# A story\n",
+		"third/stories/new.md":   "the story has no title; write it in the first line below the fields, after a # and a space, such as # A title\n---\n",
 	} {
 		if text := mustRead(t, filepath.Join(opened, file)); !strings.HasPrefix(text, above+reason) {
 			t.Errorf("%s showed\n%s\nwant it to start with\n%s", file, text, above+reason)
 		}
 	}
 	for file, marks := range map[string]int{"S001.md": 0, "S002.md": 1, "S005.md": 0} {
-		if text := mustRead(t, recordPath("feature-a/it01/"+file)); strings.Count(text, "# xp: ") != marks {
+		if text := mustRead(t, recordPath("feature-a/stories/"+file)); strings.Count(text, "# xp: ") != marks {
 			t.Errorf("%s is\n%s\nwant no line of a reason", file, text)
 		}
 	}
@@ -270,31 +270,31 @@ func TestInAFolderEachFileOpensAgainWithItsOwnReasonUntilAllAreCorrected(t *test
 
 func TestAFolderLeftAsItIsAfterARefusalIsKeptWithoutTheReasons(t *testing.T) {
 	checkout := projectToEdit(t)
-	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
-	editorOfManyOpenings(t, replaces(t, "S001.md", "points: 2", "points: 4"), endsWith(0))
+	before := mustRead(t, recordPath("feature-a/stories/S001.md"))
+	editorOfManyOpenings(t, replaces(t, "stories/S001.md", "points: 2", "points: 4"), endsWith(0))
 
 	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
 
-	checkSeen(t, printed, status, 1, "xp edit: S001.md:4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21"+keptIn)
-	if text, want := mustRead(t, filepath.Join(keptCopy(t, printed), "S001.md")), strings.Replace(before, "points: 2", "points: 4", 1); text != want {
+	checkSeen(t, printed, status, 1, "xp edit: stories/S001.md:4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21"+keptIn)
+	if text, want := mustRead(t, filepath.Join(keptCopy(t, printed), "stories/S001.md")), strings.Replace(before, "points: 2", "points: 4", 1); text != want {
 		t.Errorf("the copy has\n%s\nwant\n%s", text, want)
 	}
 }
 
 func TestWhatAnotherProcessWroteWhileTheFolderWasOpenIsNamedAndTheCopyIsKept(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, changeOne(t), replaces(t, "S002.md", "Story two", "Mine"), runsXP("edit", "--title", "Theirs", "1"), runsXP("edit", "--title", "Not touched", "3"))
+	standInEditor(t, changeOne(t), replaces(t, "stories/S002.md", "Story two", "Mine"), runsXP("edit", "--title", "Theirs", "1"), runsXP("edit", "--title", "Not touched", "3"))
 
 	stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
-	want := "xp edit: what you changed was also changed elsewhere since the folder was opened, and nothing was written over it:\n" + recordPath("feature-a/it01/S001.md") + keptIn
+	want := "xp edit: what you changed was also changed elsewhere since the folder was opened, and nothing was written over it:\n" + recordPath("feature-a/stories/S001.md") + keptIn
 	if stdout != "" || !strings.HasPrefix(stderr, want) || status != 1 {
 		t.Errorf("xp edit iteration: printed %q, error output %q, exit status %d; want nothing, %q and 1", stdout, stderr, status, want)
 	}
-	if text := mustRead(t, filepath.Join(keptCopy(t, stderr), "S001.md")); !strings.Contains(text, "title: Edited\n") {
+	if text := mustRead(t, filepath.Join(keptCopy(t, stderr), "stories/S001.md")); !strings.Contains(text, "\n# Edited\n") {
 		t.Errorf("the copy has\n%s\nwant what was saved", text)
 	}
-	if strings.Contains(mustRead(t, recordPath("feature-a/it01/S002.md")), "Mine") {
+	if strings.Contains(mustRead(t, recordPath("feature-a/stories/S002.md")), "Mine") {
 		t.Error("another file was written")
 	}
 }
@@ -302,7 +302,7 @@ func TestWhatAnotherProcessWroteWhileTheFolderWasOpenIsNamedAndTheCopyIsKept(t *
 func TestAnEditorThatReturnsAtOnceWithAFolderMakesXPWaitForEnter(t *testing.T) {
 	checkout := projectToEdit(t)
 	saved := filepath.Join(t.TempDir(), "saved")
-	standInEditor(t, writes(t, ".S001.md.swp", ""), afterItReturned(500*time.Millisecond, removes(t, ".S001.md.swp"), changeOne(t),
+	standInEditor(t, writes(t, "stories/.S001.md.swp", ""), afterItReturned(500*time.Millisecond, removes(t, "stories/.S001.md.swp"), changeOne(t),
 		func(*standin.Call) int { return did(t, appendTo(saved, "")) }))
 
 	printed, status := atATerminalWith(t, checkout, &enterOnceThere{path: saved}, "edit iteration 1")
@@ -319,7 +319,7 @@ func TestAFolderSavedAsItWasOrTakenOutWritesNothing(t *testing.T) {
 	}{
 		"saved as it was":                 {endsWith(0), [2]string{"Nothing changed in iteration 1; nothing was written.\n", ""}},
 		"taken out":                       {removes(t, ""), [2]string{"", "xp edit: the folder was gone when the editor closed\nNothing was written\n"}},
-		"with a copy made and taken away": {each(writes(t, "S001.md~", ""), removes(t, "S001.md~")), [2]string{"Nothing changed in iteration 1; nothing was written.\n", ""}},
+		"with a copy made and taken away": {each(writes(t, "stories/S001.md~", ""), removes(t, "stories/S001.md~")), [2]string{"Nothing changed in iteration 1; nothing was written.\n", ""}},
 	} {
 		want := test.want
 		standInEditor(t, test.edit)
@@ -334,18 +334,18 @@ func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		checkout := projectToEdit(t)
 		records := filepath.Join(gittest.Home(), ".local/share/xp")
-		script := recordPath("feature-a/it01/K004/run.sh")
+		script := recordPath("feature-a/spikes/K004/run.sh")
 		mustWrite(t, script, "echo run\n")
-		makeExecutable(t, records, "acme/sample/feature-a/it01/K004/run.sh")
+		makeExecutable(t, records, "acme/sample/feature-a/spikes/K004/run.sh")
 		standInEditor(t, func(call *standin.Call) int {
-			run := openedBy(call, "K004/run.sh")
+			run := openedBy(call, "spikes/K004/run.sh")
 			info, err := os.Stat(run)
 			if err != nil || !system.Windows() && info.Mode()&0o100 == 0 {
 				return 3
 			}
 			content, err := os.ReadFile(run)
 			edited := append(content, "echo edited\n"...)
-			return did(t, errors.Join(err, os.WriteFile(run, edited, 0o600), os.WriteFile(openedBy(call, "K004/new.sh"), edited, info.Mode().Perm())))
+			return did(t, errors.Join(err, os.WriteFile(run, edited, 0o600), os.WriteFile(openedBy(call, "spikes/K004/new.sh"), edited, info.Mode().Perm())))
 		})
 
 		if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Spike 4 changed: code.\n" {
@@ -354,20 +354,13 @@ func TestAScriptIsExecutableInTheCopyAndAfterItIsWritten(t *testing.T) {
 
 		// Windows keeps no mode in the copy, so a new file there is as any other.
 		for name, want := range map[string]bool{"run.sh": true, "new.sh": !system.Windows()} {
-			checkExecutable(t, records, "acme/sample/feature-a/it01/K004/"+name, want)
+			checkExecutable(t, records, "acme/sample/feature-a/spikes/K004/"+name, want)
 		}
-		standInEditor(t, func(call *standin.Call) int {
-			return did(t, os.Rename(openedBy(call, "it01/K004"), openedBy(call, "it02/K004")))
-		})
-		mustRun(t, checkout, "edit", "project")
-		checkExecutable(t, records, "acme/sample/feature-a/it02/K004/run.sh", true)
-		standInEditor(t, func(call *standin.Call) int {
-			return did(t, errors.Join(os.Mkdir(openedBy(call, "backlog"), 0o700), os.Rename(openedBy(call, "it02/K004"), openedBy(call, "backlog/K004"))))
-		})
+		standInEditor(t, rewrites(t, "spikes/K004/README.md", func(text string) string { return strings.Replace(text, "iteration: 1\n", "", 1) }))
 		if stdout := mustRun(t, checkout, "edit", "project"); stdout != "Spike 4 is now in the backlog.\n" {
 			t.Errorf("xp edit project printed %q", stdout)
 		}
-		checkExecutable(t, records, "acme/sample/feature-a/backlog/K004/run.sh", true)
+		checkExecutable(t, records, "acme/sample/feature-a/spikes/K004/run.sh", true)
 		if status := gittest.Git(t, records, "status", "--porcelain"); status != "" {
 			t.Errorf("git status = %q, want nothing changed by hand", status)
 		}
@@ -402,12 +395,12 @@ func checkExecutable(t *testing.T, records, file string, want bool) {
 }
 
 func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *testing.T) {
-	for command, folder := range map[string]string{"iteration 1": "", "project": "it01/"} {
+	for _, command := range []string{"iteration 1", "project"} {
 		t.Run(command, func(t *testing.T) {
 			checkout := projectToEdit(t)
-			mustWrite(t, recordPath("feature-a/it01/K004/.gitignore"), ".env\n__pycache__/\n")
-			mustWrite(t, recordPath("feature-a/it01/K004/.env"), "SECRET")
-			code := folder + "K004/"
+			mustWrite(t, recordPath("feature-a/spikes/K004/.gitignore"), ".env\n__pycache__/\n")
+			mustWrite(t, recordPath("feature-a/spikes/K004/.env"), "SECRET")
+			const code = "spikes/K004/"
 			standInEditor(t, func(call *standin.Call) int {
 				entries, err := os.ReadDir(openedBy(call, code))
 				names := ""
@@ -424,15 +417,15 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 			if stdout != "Spike 4 changed: code.\n" || status != 0 {
 				t.Errorf("xp edit %s printed %q, error output %q, exit status %d", command, stdout, stderr, status)
 			}
-			left := folder + "K004/.env, " + folder + "K004/__pycache__/x.pyc\n"
+			const left = code + ".env, " + code + "__pycache__/x.pyc\n"
 			_, kept, found := strings.Cut(strings.TrimSuffix(stderr, ": "+left), "and kept in ")
-			if !found || !strings.HasSuffix(stderr, left) || mustRead(t, filepath.Join(kept, folder, "K004/.env")) != "SECRET 2" {
+			if !found || !strings.HasSuffix(stderr, left) || mustRead(t, filepath.Join(kept, code, ".env")) != "SECRET 2" {
 				t.Errorf("xp edit %s said %q, want where %q is kept", command, stderr, left)
 			}
 			if opened := mustRead(t, filepath.Join(gittest.Home(), "opened")); opened != ".gitignore\nREADME.md\nprobe.py\n" {
 				t.Errorf("the copy had\n%s\nwant nothing that git ignores", opened)
 			}
-			if mustRead(t, recordPath("feature-a/it01/K004/.env")) != "SECRET" {
+			if mustRead(t, recordPath("feature-a/spikes/K004/.env")) != "SECRET" {
 				t.Error("what git ignores is not as it was in its place")
 			}
 			mustRun(t, checkout, "edit", "--tags", "after", "4")
@@ -445,7 +438,9 @@ func TestWhatGitIgnoresIsNotInTheCopyAndWhatAppearsThereIsLeftOutAndKept(t *test
 
 func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 	checkout := projectToEdit(t)
-	standInEditor(t, func(call *standin.Call) int { return copiesTo(t, "S001.md", openedBy(call, ".S001.md"))(call) })
+	standInEditor(t, func(call *standin.Call) int {
+		return copiesTo(t, "stories/S001.md", openedBy(call, "stories/.S001.md"))(call)
+	})
 
 	if stdout, _, _ := runXP(t, checkout, "edit", "iteration", "1"); stdout != "Nothing changed in iteration 1; nothing was written.\n" {
 		t.Errorf("xp edit iteration printed %q", stdout)
@@ -454,17 +449,17 @@ func TestAHiddenCopyOfAFileIsNotTheFile(t *testing.T) {
 
 func TestAFolderOfCodeDoesNotComeBackOverTheFileThatTookItsPlace(t *testing.T) {
 	checkout := projectToEdit(t)
-	mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
-	standInEditor(t, removes(t, "K004/lib"), writes(t, "K004/lib", "mine"))
+	mustWrite(t, recordPath("feature-a/spikes/K004/lib/a.py"), "a")
+	standInEditor(t, removes(t, "spikes/K004/lib"), writes(t, "spikes/K004/lib", "mine"))
 
 	printed, status := atATerminal(t, checkout, "\n", "edit iteration 1")
 
 	checkSeen(t, printed, status, 1, filepath.FromSlash("/K004/lib")+" is not a folder, and what is brought back goes in one; give it another name"+keptIn)
-	if kept := mustRead(t, filepath.Join(keptCopy(t, printed), "K004/lib")); kept != "mine" {
+	if kept := mustRead(t, filepath.Join(keptCopy(t, printed), "spikes/K004/lib")); kept != "mine" {
 		t.Errorf("the file in the copy is %q", kept)
 	}
 
-	if printed, status = atATerminal(t, checkout, "d\n", "edit iteration 1"); status != 0 || mustRead(t, recordPath("feature-a/it01/K004/lib")) != "mine" {
+	if printed, status = atATerminal(t, checkout, "d\n", "edit iteration 1"); status != 0 || mustRead(t, recordPath("feature-a/spikes/K004/lib")) != "mine" {
 		t.Errorf("what was seen is\n%s\nexit status %d, want the file in the place of the folder", printed, status)
 	}
 }
@@ -476,8 +471,10 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 			return linksTo(t, name, filepath.Join(gittest.Home(), "mine", file))(call)
 		}
 	}
-	file := func(t *testing.T) edit { return inMine(t, "K004/probe.py", "probe.py") }
-	folder := func(t *testing.T) edit { return each(removes(t, "K004/lib"), inMine(t, "K004/lib", "lib")) }
+	file := func(t *testing.T) edit { return inMine(t, "spikes/K004/probe.py", "probe.py") }
+	folder := func(t *testing.T) edit {
+		return each(removes(t, "spikes/K004/lib"), inMine(t, "spikes/K004/lib", "lib"))
+	}
 	for name, test := range map[string]struct {
 		edit         func(t *testing.T) edit
 		answers      string
@@ -485,22 +482,24 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 		says, leaves []string
 	}{
 		"a file, brought back":   {file, "\n", 0, []string{"Nothing changed"}, nil},
-		"a file, deleted":        {file, "d\n", 0, []string{"Spike 4 changed: code", "and kept in ", ": K004/probe.py\n"}, []string{"K004/probe.py"}},
-		"a file, not answered":   {file, "", 1, []string{keptIn}, []string{"K004/probe.py"}},
+		"a file, deleted":        {file, "d\n", 0, []string{"Spike 4 changed: code", "and kept in ", ": spikes/K004/probe.py\n"}, []string{"spikes/K004/probe.py"}},
+		"a file, not answered":   {file, "", 1, []string{keptIn}, []string{"spikes/K004/probe.py"}},
 		"a folder, brought back": {folder, "\n", 0, []string{"Nothing changed"}, nil},
-		"a folder, deleted":      {folder, "d\n", 0, []string{"Spike 4 changed: code", ": K004/lib\n"}, []string{"K004/lib"}},
+		"a folder, deleted":      {folder, "d\n", 0, []string{"Spike 4 changed: code", ": spikes/K004/lib\n"}, []string{"spikes/K004/lib"}},
 		"a folder inside the copy": {func(t *testing.T) edit {
-			return each(moves(t, "K004/lib", "K004/other"), linksTo(t, "K004/lib", "other"))
+			return each(moves(t, "spikes/K004/lib", "spikes/K004/other"), linksTo(t, "spikes/K004/lib", "other"))
 		}, "\n", 0,
 			[]string{"Spike 4 changed: code"}, nil},
 		"a new link":             {func(t *testing.T) edit { return inMine(t, "mine", "") }, "\n", 0, []string{"Nothing changed", ": mine\n"}, []string{"mine"}},
 		"the folder of the copy": {func(t *testing.T) edit { return each(removes(t, ""), inMine(t, "", "")) }, "", 1, []string{"gone when the editor closed"}, nil},
-		"a file refused and then": {func(t *testing.T) edit { return each(file(t), replaces(t, "S001.md", "points: 2", "points: 4")) }, "\n", 1,
+		"a file refused and then": {func(t *testing.T) edit {
+			return each(file(t), replaces(t, "stories/S001.md", "points: 2", "points: 4"))
+		}, "\n", 1,
 			[]string{keptIn}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			checkout := projectToEdit(t)
-			mustWrite(t, recordPath("feature-a/it01/K004/lib/a.py"), "a")
+			mustWrite(t, recordPath("feature-a/spikes/K004/lib/a.py"), "a")
 			mine := filepath.Join(gittest.Home(), "mine")
 			mustWrite(t, filepath.Join(mine, "lib/a.py"), "a")
 			mustWrite(t, filepath.Join(mine, "probe.py"), "mine")
@@ -528,26 +527,26 @@ func TestNothingIsWrittenNorDeletedThroughALinkInTheCopy(t *testing.T) {
 func TestInAFolderALinkWithoutTheFullCommitWritesNothingAndOneThatWasDoneWithItStopsNoOther(t *testing.T) {
 	const result = "\n## Result\n\nhttps://example.com/acme/sample/blob/main/a.go\n"
 	checkout := projectToEdit(t)
-	done := recordPath("feature-a/it01/S003.md")
+	done := recordPath("feature-a/stories/S003.md")
 	mustWrite(t, done, strings.Replace(mustRead(t, done), "status: pending", "status: done\nclosed_at: 2026-12-01", 1)+result)
-	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	before := mustRead(t, recordPath("feature-a/stories/S001.md"))
 	for name, withTheLink := range map[string]edit{
-		"S002.md": adds(t, "S002.md", result),
-		"new.md":  writes(t, "new.md", newStory+result),
+		"stories/S002.md": adds(t, "stories/S002.md", result),
+		"stories/new.md":  writes(t, "stories/new.md", newStory+result),
 	} {
 		standInEditor(t, changeOne(t), withTheLink)
 
 		stdout, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
-		if stdout != "" || status != 1 || !strings.Contains(stderr, name+":") || !strings.Contains(stderr, `blob/main/a.go goes to "main"`) || strings.Contains(stderr, "S003.md") {
+		if stdout != "" || status != 1 || !strings.Contains(stderr, name+":") || !strings.Contains(stderr, `blob/main/a.go goes to "main"`) || strings.Contains(stderr, "stories/S003.md") {
 			t.Errorf("xp edit iteration with the link in %s printed %q, error output %q, exit status %d; want it refused", name, stdout, stderr, status)
 		}
-		if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before {
+		if now := mustRead(t, recordPath("feature-a/stories/S001.md")); now != before {
 			t.Errorf("story 1 is\n%s\nwant it as it was", now)
 		}
 	}
 
-	standInEditor(t, changeOne(t), adds(t, "S003.md", "\n## Notes\n\nSlow.\n"))
+	standInEditor(t, changeOne(t), adds(t, "stories/S003.md", "\n## Notes\n\nSlow.\n"))
 	if stdout := mustRun(t, checkout, "edit", "iteration", "1"); stdout != "Story 1 changed: title.\nStory 3 changed: text.\n" {
 		t.Errorf("xp edit iteration beside a done story with such a link printed %q", stdout)
 	}

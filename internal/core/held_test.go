@@ -20,9 +20,9 @@ func TestWhatStaysHeldOfANewSpikeAfterALostRaceIsNamedAndTheSpikeIsNotMadeAgain(
 		next   standin.Play
 		spikes int
 	}{
-		"its folder, and another attempt would fail":    {"sample/it01/K001", standin.Fail("fatal: disk full\n", 1), 0},
-		"its folder, and another attempt would succeed": {"sample/it01/K001", succeeds, 0},
-		"its file": {"sample/it01/K001/README.md", succeeds, 1},
+		"its folder, and another attempt would fail":    {"sample/spikes/K001", standin.Fail("fatal: disk full\n", 1), 0},
+		"its folder, and another attempt would succeed": {"sample/spikes/K001", succeeds, 0},
+		"its file": {"sample/spikes/K001/README.md", succeeds, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			workspace := newProject(t)
@@ -42,7 +42,7 @@ func TestWhatStaysHeldOfANewSpikeAfterALostRaceIsNamedAndTheSpikeIsNotMadeAgain(
 			_, err := workspace.CreateSpike(core.NewItem{Iteration: "it01", Title: "Is it fast?", Uncertainties: "- Does it?", TimeBox: "2h"})
 
 			checkRefused(t, "CreateSpike()", err, "cannot lock ref", held+" is in use by another program")
-			if spikes, err := filepath.Glob(pathOf("sample/it01/K*/README.md")); err != nil || len(spikes) != test.spikes {
+			if spikes, err := filepath.Glob(pathOf("sample/spikes/K*/README.md")); err != nil || len(spikes) != test.spikes {
 				t.Errorf("spikes = %v (%v), want %d", spikes, err, test.spikes)
 			}
 		})

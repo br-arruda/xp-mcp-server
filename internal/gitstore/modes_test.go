@@ -3,7 +3,6 @@ package gitstore_test
 import (
 	"io/fs"
 	"os"
-	"path"
 	"strings"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestTheModeOfTheCodeOfASpikeIsKeptInGitByEveryWrite(t *testing.T) {
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		store, root := twoIterationsWithASpike(t)
 		asOnTheSystem(t, root)
-		const script = "sample/it01/K002/old/main.go"
+		const script = "sample/spikes/K002/old/main.go"
 
 		writeMode(t, store, "executable", script, true)
 		if mode := modeInGit(t, root, script); mode != "100755" {
@@ -60,23 +59,13 @@ func TestTheModeOfTheCodeOfASpikeIsKeptInGitByEveryWrite(t *testing.T) {
 		if mode := modeInGit(t, root, script); mode != "100755" {
 			t.Errorf("changed, the script is %s in git", mode)
 		}
-		err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-			return gitstore.Change{Message: "moved", Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}}}, nil
-		}, noAnswer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		moved := "sample/it02/K002/old/main.go"
-		if mode := modeInGit(t, root, moved); mode != "100755" {
-			t.Errorf("moved, the script is %s in git", mode)
-		}
-		writeMode(t, store, "not executable", moved, false)
-		if mode := modeInGit(t, root, moved); mode != "100644" {
+		writeMode(t, store, "not executable", script, false)
+		if mode := modeInGit(t, root, script); mode != "100644" {
 			t.Errorf("made not executable, the script is %s in git", mode)
 		}
 		mustWrite(t, store, "more", story, before+"more\n")
 
-		checkCommits(t, root, "more M "+story, "not executable M "+moved, "moved D sample/it01/K002/README.md D "+script+" A sample/it02/K002/README.md A "+moved,
+		checkCommits(t, root, "more M "+story, "not executable M "+script,
 			"changed M "+script, "executable M "+script)
 		checkStatus(t, root, "")
 	})
@@ -86,7 +75,7 @@ func TestTheCodeOfASpikeIsAsExecutableAsGitSaysWhereTheFolderDoesNotTell(t *test
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		store, root := twoIterationsWithASpike(t)
 		asOnTheSystem(t, root)
-		const script = "sample/it01/K002/old/main.go"
+		const script = "sample/spikes/K002/old/main.go"
 		if system.Windows() {
 			gittest.Git(t, root, "update-index", "--chmod=+x", ofRepository+script)
 			gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "executable by hand")
@@ -95,8 +84,8 @@ func TestTheCodeOfASpikeIsAsExecutableAsGitSaysWhereTheFolderDoesNotTell(t *test
 			}
 		}
 		writeMode(t, store, "executable", script, true)
-		if executable, err := store.Executables([]string{script, "sample/it01/K002/README.md"}); err != nil ||
-			!executable[script] || executable["sample/it01/K002/README.md"] {
+		if executable, err := store.Executables([]string{script, "sample/spikes/K002/README.md"}); err != nil ||
+			!executable[script] || executable["sample/spikes/K002/README.md"] {
 			t.Errorf("Executables() = %v, %v, want the script alone", executable, err)
 		}
 	})
@@ -121,43 +110,26 @@ func linkOfTheSystem(t *testing.T, store gitstore.Store, root, file, leadsTo str
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a link by hand")
 }
 
-// writesOverLink are the ways a write reaches the record that is a link, each as the change that a plan answers.
-func writesOverLink(record string) map[string]gitstore.Change {
-	moved := "sample/it02/" + path.Base(record)
-	return map[string]gitstore.Change{
-		"where it is": {Files: []records.File{{Path: record, Content: []byte(before + "over\n")}}},
-		"where it is moved to": {
-			Moves: []records.Move{{From: record, To: moved}},
-			Files: []records.File{{Path: moved, Content: []byte(before + "over\n")}},
-		},
-	}
-}
-
 func TestARecordThatIsALinkIsNotWrittenOver(t *testing.T) {
-	const record = "sample/it01/S003.md"
-	for name, change := range writesOverLink(record) {
-		t.Run(name, func(t *testing.T) {
-			gittest.HereAndOnWindows(t, func(t *testing.T) {
-				store, root := twoIterationsWithASpike(t)
-				asOnTheSystem(t, root)
-				linkOfTheSystem(t, store, root, record, "S001.md")
-				was := commits(t, root)
+	const record = "sample/stories/S003.md"
+	gittest.HereAndOnWindows(t, func(t *testing.T) {
+		store, root := twoIterationsWithASpike(t)
+		asOnTheSystem(t, root)
+		linkOfTheSystem(t, store, root, record, "S001.md")
+		was := commits(t, root)
 
-				err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
-					_, err := fs.ReadFile(tree, record)
-					change.Message = "over the link"
-					return change, err
-				}, noAnswer)
+		err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+			_, err := fs.ReadFile(tree, record)
+			return gitstore.Change{Message: "over the link", Files: []records.File{{Path: record, Content: []byte(before + "over\n")}}}, err
+		}, noAnswer)
 
-				checkRefusedOverLink(t, err, store.Path(record))
-				if leadsTo, err := os.Readlink(store.Path(record)); leadsTo != "S001.md" {
-					t.Errorf("the link leads to %q (%v) in the folder, want it as it was", leadsTo, err)
-				}
-				checkContent(t, root, story, before)
-				checkLinkInGit(t, root, record, was)
-			})
-		})
-	}
+		checkRefusedOverLink(t, err, store.Path(record))
+		if leadsTo, err := os.Readlink(store.Path(record)); leadsTo != "S001.md" {
+			t.Errorf("the link leads to %q (%v) in the folder, want it as it was", leadsTo, err)
+		}
+		checkContent(t, root, story, before)
+		checkLinkInGit(t, root, record, was)
+	})
 }
 
 func checkRefusedOverLink(t *testing.T, err error, file string) {
@@ -181,67 +153,27 @@ func checkLinkInGit(t *testing.T, root, file string, was []string) {
 
 func TestOnWindowsARecordThatGitChecksOutAsALinkIsNotWrittenOver(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
-	const record = "sample/it01/S003.md"
-	for name, change := range writesOverLink(record) {
-		t.Run(name, func(t *testing.T) {
-			store, root := twoIterationsWithASpike(t)
-			asOnTheSystem(t, root)
-			linkByHand(t, root, record, "S001.md")
-			was := commits(t, root)
+	const record = "sample/stories/S003.md"
+	store, root := twoIterationsWithASpike(t)
+	asOnTheSystem(t, root)
+	linkByHand(t, root, record, "S001.md")
+	was := commits(t, root)
 
-			err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
-				_, err := fs.ReadFile(tree, record)
-				change.Message = "over the link"
-				return change, err
-			}, noAnswer)
+	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, err := fs.ReadFile(tree, record)
+		return gitstore.Change{Message: "over the link", Files: []records.File{{Path: record, Content: []byte(before + "over\n")}}}, err
+	}, noAnswer)
 
-			checkRefusedOverLink(t, err, store.Path(record))
-			checkContent(t, root, record, "S001.md")
-			checkLinkInGit(t, root, record, was)
-		})
-	}
-}
-
-// aLink commits a link as git checks it out on the system that xp serves.
-func aLink(t *testing.T, store gitstore.Store, root, file, leadsTo string) {
-	t.Helper()
-	if system.Windows() {
-		linkByHand(t, root, file, leadsTo)
-		return
-	}
-	linkOfTheSystem(t, store, root, file, leadsTo)
-}
-
-func TestALinkInTheCodeOfASpikeThatMovesIsStillALink(t *testing.T) {
-	gittest.HereAndOnWindows(t, func(t *testing.T) {
-		store, root := twoIterationsWithASpike(t)
-		asOnTheSystem(t, root)
-		aLink(t, store, root, "sample/it01/K002/old/link", "main.go")
-
-		err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-			return gitstore.Change{Message: "moved", Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}}}, nil
-		}, noAnswer)
-
-		if err != nil {
-			t.Fatal(err)
-		}
-		if mode := modeInGit(t, root, "sample/it02/K002/old/link"); mode != "120000" {
-			t.Errorf("the link is %s in git", mode)
-		}
-		if !system.Windows() {
-			if leadsTo, err := os.Readlink(store.Path("sample/it02/K002/old/link")); leadsTo != "main.go" {
-				t.Errorf("the link leads to %q (%v) in the folder, want it as it was", leadsTo, err)
-			}
-		}
-		checkStatus(t, root, "")
-	})
+	checkRefusedOverLink(t, err, store.Path(record))
+	checkContent(t, root, record, "S001.md")
+	checkLinkInGit(t, root, record, was)
 }
 
 func TestOnWindowsAWriteWhoseCommitLandedStandsWhenTheIndexOfThePersonCannotFollow(t *testing.T) {
 	t.Cleanup(system.Pretend(true))
 	store, root := twoIterationsWithASpike(t)
 	asOnTheSystem(t, root)
-	const script = "sample/it01/K002/old/main.go"
+	const script = "sample/spikes/K002/old/main.go"
 	gittest.BeforeGit(t, "reset", standin.Fail("fatal: refused\n", 128))
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
@@ -259,8 +191,18 @@ func TestOnWindowsAWriteWhoseCommitLandedStandsWhenTheIndexOfThePersonCannotFoll
 	}
 }
 
+// aLink commits a link as git checks it out on the system that xp serves.
+func aLink(t *testing.T, store gitstore.Store, root, file, leadsTo string) {
+	t.Helper()
+	if system.Windows() {
+		linkByHand(t, root, file, leadsTo)
+		return
+	}
+	linkOfTheSystem(t, store, root, file, leadsTo)
+}
+
 func TestALinkThatAWriteLeavesAsItIsRefusesNothing(t *testing.T) {
-	const record = "sample/it01/S002.md"
+	const record = "sample/stories/S002.md"
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		store, root := sample(t)
 		asOnTheSystem(t, root)

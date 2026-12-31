@@ -117,9 +117,6 @@ func (m toSolve) inWords() string {
 	var names []string
 	for _, file := range m.Conflicts {
 		name := records.Describe(inProject(file))
-		if slices.ContainsFunc(m.InTwo, func(place string) bool { return inPath(file, place) }) {
-			name += " (each moved it to another place, so take it out of one of the two)"
-		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -237,7 +234,7 @@ func (w writer) computeJoin(at position) (joined, error) {
 	if err != nil {
 		return joined{}, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, toSolve: toSolve{Conflicts: slices.Sorted(maps.Keys(merged.stages)), InTwo: merged.inTwo},
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, toSolve: toSolve{Conflicts: slices.Sorted(maps.Keys(merged.stages))},
 		Notices: Notices{Renumbered: r.records, Started: append(undone, merged.started...)}}, lost: merged.started}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()

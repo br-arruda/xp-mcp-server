@@ -27,8 +27,8 @@ func TestStartingWhatIsInProgressIsRefusedSayingWhoHasItAndHowToTakeItOver(t *te
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	createSpike(t, workspace, "1", "Spike")
-	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"}).StartedAt)
-	startedAtNight(t, "sample/it01/K002/README.md", changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"}).StartedAt)
+	startedAtNight(t, "sample/stories/S001.md", changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"}).StartedAt)
+	startedAtNight(t, "sample/spikes/K002/README.md", changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"}).StartedAt)
 	before := files(t)
 
 	// It is refused on the same host as on another.
@@ -53,7 +53,7 @@ func TestTakingAnItemOverRewritesItsStartAndSaysFromWhom(t *testing.T) {
 	inZone(t, -3)
 	workspace := newProject(t)
 	stale := createStory(t, workspace, "1", "Story").Version
-	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"}).StartedAt)
+	startedAtNight(t, "sample/stories/S001.md", changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent 7"}).StartedAt)
 	t.Setenv("XP_HOST", "desk")
 
 	_, refused := start(workspace, "1", stale, true, "")
@@ -129,7 +129,7 @@ func TestWhoHasAnItemIsGivenOnlyToItsStartAndWithNoPathOfTheMachine(t *testing.T
 func TestWhatAPersonPutInProgressByHandIsOfNobodyAndStartsWithNoTakeOver(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: in_progress")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: in_progress")
 
 	read, backlog := readItem(t, workspace, "1"), readBacklog(t, workspace)
 	if read.Status != "in_progress" || len(read.Problems)+len(backlog.Problems) != 0 || len(backlog.Iterations[0].InProgress) != 1 {
@@ -157,7 +157,7 @@ func startedThere(t *testing.T) (h hosts, here core.Workspace) {
 		}
 	}
 	there := h.on(t, "there")
-	startedAtNight(t, "sample/it01/S001.md", changeStatus(t, there, core.StatusChange{Number: "1", Status: "in_progress", By: "ana"}).StartedAt)
+	startedAtNight(t, "sample/stories/S001.md", changeStatus(t, there, core.StatusChange{Number: "1", Status: "in_progress", By: "ana"}).StartedAt)
 	if _, err := there.Sync(); err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestWhatIsInProgressOnAnotherHostIsNeverTheNextItem(t *testing.T) {
 	next("desk", 3)
 	next("laptop", 1)
 	next("tower", 2)
-	replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: in_progress")
+	replaceByHand(t, "sample/stories/S002.md", "status: pending", "status: in_progress")
 	next("tower", 2)
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "done"})
 	next("tower", 0)

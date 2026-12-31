@@ -46,14 +46,14 @@ func checkRefusedBySystem(t *testing.T, err error, file string) {
 
 func TestARecordThatTheSystemRefusesToReplaceLeavesEveryFileAsItWasUntilItCanBeChanged(t *testing.T) {
 	store, root := sample(t)
-	writable := readOnly(t, store.Path("sample/it01"))
+	writable := readOnly(t, store.Path("sample/stories"))
 
 	err := writeBoth(store)
 
 	checkRefusedBySystem(t, err, store.Path(story)+" could not be changed")
 	checkContent(t, root, "sample/project.md", "---\n---\n")
 	checkContent(t, root, story, before)
-	checkCommits(t, root, "create story A sample/it01/S001.md")
+	checkCommits(t, root, "create story A sample/stories/S001.md")
 	checkStatus(t, root, "")
 	noFileWrittenFor(t, root)
 
@@ -69,16 +69,16 @@ func TestWhatTheSystemRefusesBeforeARecordIsReplacedIsNamedToo(t *testing.T) {
 		file     string
 		named    func(gitstore.Store, string) string
 	}{
-		"the new folder of a record": {
-			func(store gitstore.Store, _ string) string { return store.Path("sample") }, "sample/it02/iteration.md",
+		"the folder of a new record": {
+			func(store gitstore.Store, _ string) string { return store.Path("sample/iterations") }, "sample/iterations/02.md",
 			func(store gitstore.Store, _ string) string {
-				return "could not be moved to " + store.Path("sample/it02")
+				return store.Path("sample/iterations/02.md") + " could not be changed"
 			},
 		},
 		"the folders above it": {
-			func(store gitstore.Store, _ string) string { return store.Path("sample") }, "sample/it02/K003/spike.md",
+			func(store gitstore.Store, _ string) string { return store.Path("sample") }, "sample/spikes/K003/spike.md",
 			func(store gitstore.Store, _ string) string {
-				return store.Path("sample/it02") + " could not be changed"
+				return store.Path("sample/spikes") + " could not be changed"
 			},
 		},
 		"what is written before it takes the place of a record": {
@@ -117,13 +117,13 @@ func TestALockThatTheSystemDoesNotLetXPTakeIsNamed(t *testing.T) {
 
 func TestWhatArrivesAndTheSystemRefusesDoesNotDenyTheWriteThatWasRecordedAndArrivesOnceItCan(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	const other = "sample/it02/S003.md"
-	mustWrite(t, here.Store, "create story", other, titled("c"))
+	const other = "sample/bugs/B003.md"
+	mustWrite(t, here.Store, "create bug", other, titled("c"))
 	here.mustExchange(t)
 	there.mustExchange(t)
 	mustWrite(t, there.Store, "change", other, titled("from there"))
 	there.mustExchange(t)
-	writable := readOnly(t, here.Path("sample/it02"))
+	writable := readOnly(t, here.Path("sample/bugs"))
 	mustWrite(t, here.Store, "change", story, titled("from here"))
 
 	out := here.Exchange()

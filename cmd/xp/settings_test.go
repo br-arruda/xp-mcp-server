@@ -48,7 +48,7 @@ func TestShowSettingsPrintsWhereEachArtifactLivesInATableOrAsTheToolAnswers(t *t
 			"| project_document | repository | docs/project.md | docs/project.md |\n" +
 			"| decisions | repository | docs/decisions/ | docs/decisions/ |\n" +
 			"| contracts | repository | docs/ | docs/ |\n" +
-			"| spikes | local | | " + xp.Inline(recordPath("feature-a/itNN/KNNN")) + " |\n" +
+			"| spikes | local | | " + xp.Inline(recordPath("feature-a/spikes/KNNN")) + " |\n" +
 			"\n- **Language of the records:** repository\n- **Worktrees:** used\n- **Visibility of the records:** private\n- **Citations of items:** when_public, so the texts for others name no item\n\n" + sections + programsOfTheTest(t) + editorOfTheTest()
 		if unpadded(stdout) != want || stderr != "" || status != 0 {
 			t.Errorf("xp show settings: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)

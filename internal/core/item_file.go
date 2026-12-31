@@ -72,11 +72,11 @@ func (w Workspace) ChangeItemFile(change FileChange) (Item, error) {
 			return fmt.Errorf("%s %d changed since it was read, and nothing was changed; this is %s now:\n%s",
 				held.Type, held.Number, w.pathOf(held.Path), strings.TrimSuffix(string(current), "\n"))
 		}
-		if err := refuseInsane(held, d.project.ItemWith(held, []byte(change.Content)).Priority); err != nil {
-			return byTheRules(err)
+		if err := w.writeContent(d, held, current, []byte(change.Content)); err != nil {
+			return err
 		}
 		d.says(held.Path, whatChanged(d.project, held.Path, current, []byte(change.Content))+" changed")
-		return w.writeContent(d, held, current, []byte(change.Content))
+		return nil
 	})
 	return item, OfText(err, change.Content)
 }
@@ -86,6 +86,9 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		return err
 	}
 	edited := d.project.ItemWith(held, content)
+	if err := byTheRules(refusePlan(d.project, held, edited)); err != nil {
+		return err
+	}
 	if err := d.refuseNoPermalink(held, edited, string(content)); err != nil {
 		return err
 	}
@@ -98,7 +101,7 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 		if edited.Code != "" && edited.Code != held.Code {
 			edits = append(edits, editOfCode(d.project, held, edited.Code))
 		}
-		if tagsWereEdited(current, content) {
+		if tagsWereEdited(held.Path, current, content) {
 			edit, err := editOfTags(edited.Tags)
 			if err != nil {
 				return err
@@ -115,8 +118,8 @@ func (w Workspace) writeContent(d *draft, held records.Item, current, content []
 }
 
 // What a person wrote in another form is written as xp writes it, so that all the files have one.
-func tagsWereEdited(current, content []byte) bool {
-	return slices.ContainsFunc(records.FieldsChanged(current, content), func(change records.FieldChange) bool { return change.Name == tagsField })
+func tagsWereEdited(file string, current, content []byte) bool {
+	return slices.ContainsFunc(records.FieldsChanged(file, current, content), func(change records.FieldChange) bool { return change.Name == tagsField })
 }
 
 func (w Workspace) refuseOldDependencies(label string, held, edited records.Item) error {
@@ -143,7 +146,7 @@ func refuseContent(project records.Project, held records.Item, current, content 
 	if closed != nil && strings.TrimSuffix(string(content), body) != strings.TrimSuffix(string(current), currentBody) {
 		return onlyItsProse(closed)
 	}
-	if refused := changesOfXP(writtenByXP, held.Number, current, content); len(refused) > 0 {
+	if refused := changesOfXP(writtenByXP, held.Path, held.Number, current, content); len(refused) > 0 {
 		return refused
 	}
 	if problems := project.ProblemsWith(held.Path, content); len(problems) > 0 {
@@ -177,9 +180,9 @@ var writtenByXP = map[string]string{
 	"updated_at":             "",
 }
 
-func changesOfXP(commands map[string]string, number int, current, content []byte) NotAccepted {
+func changesOfXP(commands map[string]string, file string, number int, current, content []byte) NotAccepted {
 	var refused NotAccepted
-	for _, change := range records.FieldsChanged(current, content) {
+	for _, change := range records.FieldsChanged(file, current, content) {
 		command, ofXP := commands[change.Name]
 		// Who takes a block away takes its date with it.
 		if !ofXP || change.Name == blockedAtField && change.Line == 0 {
@@ -199,10 +202,14 @@ func changesOfXP(commands map[string]string, number int, current, content []byte
 	return refused
 }
 
-// The sections of the item are part of the text, as they are for who changes it alone.
 func whatChanged(project records.Project, file string, current, content []byte) string {
+	return cmp.Or(strings.Join(partsChanged(project, file, current, content), ", "), "comments")
+}
+
+// The sections of the item are part of the text, as they are for who changes it alone.
+func partsChanged(project records.Project, file string, current, content []byte) []string {
 	var names []string
-	for _, change := range records.FieldsChanged(current, content) {
+	for _, change := range records.FieldsChanged(file, current, content) {
 		names = append(names, strings.ReplaceAll(change.Name, "_", " "))
 	}
 	slices.Sort(names)
@@ -210,5 +217,5 @@ func whatChanged(project records.Project, file string, current, content []byte) 
 	if after, _ := project.Body(file, content); after != before {
 		names = append(names, "text")
 	}
-	return cmp.Or(strings.Join(names, ", "), "comments")
+	return names
 }

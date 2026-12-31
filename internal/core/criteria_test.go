@@ -157,7 +157,7 @@ func TestDoneIsRefusedNamingEachCriterionNotMetAndHowToGoOn(t *testing.T) {
 	}
 	checkSameFiles(t, before)
 
-	replaceByHand(t, "sample/it01/S001.md", "[ ] (client) Three", "[x] (client) Three")
+	replaceByHand(t, "sample/stories/S001.md", "[ ] (client) Three", "[x] (client) Three")
 	if _, err := mark(workspace, t, "1", core.Marks{Met: []int{2}}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestDoneIsRefusedNamingEachCriterionNotMetAndHowToGoOn(t *testing.T) {
 
 func TestDoneIsRefusedOfAStoryWithNoCriterion(t *testing.T) {
 	workspace := newProject(t)
-	writeByHand(t, "sample/it01/S001.md", "---\ntitle: Empty\nstatus: pending\n---\n\n## Acceptance criteria\n\n- [x]\n- [ ]\n")
+	writeByHand(t, "sample/stories/S001.md", "---\nstatus: pending\niteration: 1\n---\n# Empty\n\n## Acceptance criteria\n\n- [x]\n- [ ]\n")
 	before := files(t)
 
 	_, err := conclude(workspace, t, core.StatusChange{Number: "1", Decisions: "none", Result: "It works."})
@@ -179,7 +179,7 @@ func TestDoneIsRefusedOfAStoryWithNoCriterion(t *testing.T) {
 
 func TestACriterionWithNoBoxCountsAsNotMetAndOnlyAWriteOfTheCriteriaGivesItOne(t *testing.T) {
 	workspace := newProject(t)
-	writeByHand(t, "sample/it01/S001.md", "---\ntitle: Old\nstatus: pending\n---\n\n## Acceptance criteria\n\n- One.\n- Two.\n")
+	writeByHand(t, "sample/stories/S001.md", "---\nstatus: pending\niteration: 1\n---\n# Old\n\n## Acceptance criteria\n\n- One.\n- Two.\n")
 
 	if read := readItem(t, workspace, "1"); read.AcceptanceCriteria != "- One.\n- Two." || len(read.Problems) != 0 {
 		t.Errorf("ReadItem() = %+v, want it as the person wrote it", read)
@@ -201,8 +201,8 @@ func TestACriterionWithNoBoxCountsAsNotMetAndOnlyAWriteOfTheCriteriaGivesItOne(t
 
 func TestNothingOfTheCriteriaOfAClosedItemIsJudgedOrChanged(t *testing.T) {
 	workspace := newProject(t)
-	const done = "---\ntitle: Old\nstatus: done\nclosed_at: 2026-12-01\n---\n\n## Acceptance criteria\n\n- One.\n"
-	writeByHand(t, "sample/it01/S001.md", done)
+	const done = "---\nstatus: done\niteration: 1\nclosed_at: 2026-12-01\n---\n# Old\n\n## Acceptance criteria\n\n- One.\n"
+	writeByHand(t, "sample/stories/S001.md", done)
 
 	text := readText(t, workspace, core.ItemName{Number: "1"})
 	if _, err := workspace.ChangeText(core.TextChange{Number: "1", Version: text.Version, Text: text.Text + "\n## Notes\n\nMore.\n"}); err != nil {

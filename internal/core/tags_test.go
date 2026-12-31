@@ -36,7 +36,7 @@ func TestTheTagsOfAnItemAreChangedWholeAndTakenAwayWithNone(t *testing.T) {
 	if changed, err := changeFields(workspace, t, "1", map[string]any{"tags": []string{}}); err != nil || changed.Tags != nil {
 		t.Errorf("ChangeItem() = %+v, %v, want no tags", changed, err)
 	}
-	if content := files(t)["sample/it01/S001.md"]; strings.Contains(content, "tags") {
+	if content := files(t)["sample/stories/S001.md"]; strings.Contains(content, "tags") {
 		t.Errorf("the file = %s, want no field tags", content)
 	}
 	before := files(t)
@@ -54,7 +54,7 @@ func TestTagsEditedInTheFileAreWrittenInLowerCaseEachOnceAndWhatIsNoWordIsRefuse
 	createStory(t, workspace, "1", "Story")
 	read := readFile(t, workspace, "1")
 
-	item, err := saveFile(workspace, read, edited(t, read.Content, "title: Story\n", "title: Story\ntags:\n  - Docs\n  - cli # mine\n  - docs\n"))
+	item, err := saveFile(workspace, read, edited(t, read.Content, "status: pending\n", "status: pending\ntags:\n  - Docs\n  - cli # mine\n  - docs\n"))
 
 	if err != nil || !reflect.DeepEqual(item.Tags, []string{"docs", "cli"}) {
 		t.Errorf("ChangeItemFile() = %+v, %v, want the tags docs and cli", item, err)

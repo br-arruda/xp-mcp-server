@@ -3,7 +3,6 @@ package records
 import (
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,7 +64,7 @@ type NewBug struct {
 type given struct{ name, text string }
 
 func NewProject(label, repository string) (File, error) {
-	return Project{Label: label}.create(ProjectPath(label), []given{{"repository", repository}})
+	return Project{Label: label}.create(ProjectPath(label), "", []given{{"repository", repository}})
 }
 
 func (p Project) NewIteration(asked NewIteration) (File, error) {
@@ -73,8 +72,8 @@ func (p Project) NewIteration(asked NewIteration) (File, error) {
 	for _, iteration := range p.Iterations {
 		last = max(last, iteration.Number)
 	}
-	return p.create(path.Join(p.Label, iterationFolder(last+1), iterationFile), []given{
-		{"title", asked.Title}, {"status", "open"}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+	return p.create(iterationPath(p.Label, last+1), asked.Title, []given{
+		{"status", "open"}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 	})
 }
 
@@ -83,15 +82,15 @@ func (p Project) NewStory(asked NewStory) (File, error) {
 	if asked.Points != 0 {
 		points = strconv.Itoa(asked.Points)
 	}
-	return p.createItem(story, asked.Iteration, asked.NeedsRefinement, []given{
-		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+	return p.createItem(story, asked.Title, asked.Iteration, asked.NeedsRefinement, []given{
+		{"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"points", points}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{acceptanceCriteria, asked.AcceptanceCriteria})
 }
 
 func (p Project) NewSpike(asked NewSpike) (File, error) {
-	return p.createItem(spike, asked.Iteration, asked.NeedsRefinement, []given{
-		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+	return p.createItem(spike, asked.Title, asked.Iteration, asked.NeedsRefinement, []given{
+		{"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"time_box", asked.TimeBox}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, given{uncertainties, asked.Uncertainties})
 }
@@ -101,49 +100,35 @@ func (p Project) NewBug(asked NewBug) (File, error) {
 	if asked.AcceptanceCriteria != "" {
 		texts = append(texts, given{acceptanceCriteria, asked.AcceptanceCriteria})
 	}
-	return p.createItem(bug, asked.Iteration, asked.NeedsRefinement, []given{
-		{"title", asked.Title}, {"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
+	return p.createItem(bug, asked.Title, asked.Iteration, asked.NeedsRefinement, []given{
+		{"priority", asked.Priority}, {dependsOn, listed(asked.DependsOn)}, {"created_at", asked.CreatedAt}, {"updated_at", asked.CreatedAt},
 		{"origin", asked.Origin}, {tagsField, listedTags(asked.Tags)},
 	}, texts...)
 }
 
-func (p Project) createItem(itemType string, iteration int, isToRefine bool, fields []given, texts ...given) (File, error) {
-	file, err := p.ItemFile(iteration, itemType, p.lastItem()+1)
-	if err != nil {
-		return File{}, err
+func (p Project) createItem(itemType, title string, iteration int, isToRefine bool, fields []given, texts ...given) (File, error) {
+	head := []given{{"status", "pending"}}
+	if iteration != 0 {
+		if !slices.ContainsFunc(p.Iterations, func(held Iteration) bool { return held.Number == iteration }) {
+			return File{}, fmt.Errorf("iteration %d does not exist in project %q", iteration, p.Label)
+		}
+		head = append(head, given{iterationField, strconv.Itoa(iteration)})
 	}
 	if iteration == 0 || isToRefine {
 		texts = slices.DeleteFunc(texts, func(text given) bool { return text.text == "" })
 	}
-	fields = slices.Insert(fields, 1, given{"status", "pending"})
 	if isToRefine {
-		fields = slices.Insert(fields, 2, given{needsRefinement, isTrue})
+		head = append(head, given{needsRefinement, isTrue})
 	}
-	return p.create(file, fields, texts...)
+	return p.create(p.ItemFile(itemType, p.lastItem()+1), title, append(head, fields...), texts...)
 }
 
-// ItemFile answers where the file of an item with this number goes, in an iteration or, with 0, in the backlog.
-func (p Project) ItemFile(iteration int, itemType string, number int) (string, error) {
-	if iteration == 0 {
-		return itemPath(path.Join(p.Label, Backlog), itemType, number), nil
-	}
-	home, err := p.iteration(iteration)
-	if err != nil {
-		return "", err
-	}
-	return itemPath(path.Dir(home.Path), itemType, number), nil
+// ItemFile answers where the file of an item with this number goes.
+func (p Project) ItemFile(itemType string, number int) string {
+	return itemPath(p.Label, itemType, number)
 }
 
-func (p Project) iteration(number int) (Iteration, error) {
-	for _, iteration := range p.Iterations {
-		if iteration.Number == number {
-			return iteration, nil
-		}
-	}
-	return Iteration{}, fmt.Errorf("iteration %d does not exist in project %q", number, p.Label)
-}
-
-func (p Project) create(file string, fields []given, texts ...given) (File, error) {
+func (p Project) create(file, title string, fields []given, texts ...given) (File, error) {
 	if len(texts) > 0 && p.untold != nil {
 		return File{}, p.sectionsUnknown()
 	}
@@ -162,6 +147,13 @@ func (p Project) create(file string, fields []given, texts ...given) (File, erro
 		fmt.Fprintf(&out, "%s: %s\n", value.name, written)
 	}
 	out.WriteString(mark + "\n")
+	if title != "" {
+		heading, err := headingOf(title)
+		if err != nil {
+			return File{}, err
+		}
+		out.WriteString(heading + "\n")
+	}
 	for n, text := range texts {
 		texts[n].text = textToWrite(text.name, text.text)
 		fmt.Fprintf(&out, "\n## %s\n\n%s\n", p.Settings.Sections[text.name], texts[n].text)
@@ -207,14 +199,18 @@ func (p Project) refuse(file string, content []byte, before []Problem, texts []g
 }
 
 // NewItemFile answers the file that a person wrote for a new item with what xp writes in it, and what is wrong
-// in it, with the lines that the person wrote.
-func (p Project) NewItemFile(file string, content []byte, at string) ([]byte, []Problem) {
+// in it, with the lines that the person wrote. It is of the iteration given when it says none.
+func (p Project) NewItemFile(file string, iteration int, content []byte, at string) ([]byte, []Problem) {
 	given, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
 	if broken != nil {
 		broken.Path = file
 		return nil, []Problem{*broken}
 	}
-	written, err := p.Change(file, content, SetField("status", "pending"), SetField("created_at", at), SetField("updated_at", at))
+	edits := []Edit{SetField("status", "pending"), SetField("created_at", at), SetField("updated_at", at)}
+	if iteration != 0 && given.valueOf(iterationField).Value == "" {
+		edits = append(edits, SetIteration(iteration))
+	}
+	written, err := p.Change(file, content, edits...)
 	if err != nil {
 		return nil, []Problem{{Path: file, Text: err.Error()}}
 	}

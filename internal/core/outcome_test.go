@@ -55,7 +55,7 @@ func TestAnItemWithNoDecisionSaysItInAFieldAndHasNoSuchSection(t *testing.T) {
 
 	done, err := conclude(workspace, t, core.StatusChange{Number: "1", Result: "It works.", Decisions: "none"})
 
-	content := files(t)["acme/repo/sample/it01/S001.md"]
+	content := files(t)["acme/repo/sample/stories/S001.md"]
 	if err != nil || done.Decisions != "none" || !strings.Contains(content, "\ndecisions: none\n") || strings.Contains(content, "## Decisions") {
 		t.Errorf("done = %+v, %v, in the file\n%s\nwant the field and no section", done, err, content)
 	}
@@ -67,7 +67,7 @@ func TestWhatWasWrittenWhileTheItemWasInProgressIsNotGivenAgain(t *testing.T) {
 		createStory(t, workspace, "1", title)
 	}
 	_, decided := changeFields(workspace, t, "1", map[string]any{"decisions": "- One.", "result": "It works."})
-	writeByHand(t, "sample/it01/S002.md", files(t)["acme/repo/sample/it01/S002.md"]+"\n## Decisions\n\n- One.\n\n## Result\n\nIt works.\n")
+	writeByHand(t, "sample/stories/S002.md", files(t)["acme/repo/sample/stories/S002.md"]+"\n## Decisions\n\n- One.\n\n## Result\n\nIt works.\n")
 	_, said := changeFields(workspace, t, "3", map[string]any{"decisions": "none"})
 	if _, err := changeFields(workspace, t, "4", map[string]any{"decisions": "none"}); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestADecisionAfterTheWordThatThereWereNoneTakesItsPlaceAndAnEmptyOneTakesTh
 		changed, err := changeFields(workspace, t, "1", map[string]any{"decisions": step.given})
 
 		text := readText(t, workspace, core.ItemName{Number: "1"}).Text
-		hasField := strings.Contains(files(t)["acme/repo/sample/it01/S001.md"], "decisions: none")
+		hasField := strings.Contains(files(t)["acme/repo/sample/stories/S001.md"], "decisions: none")
 		if err != nil || changed.Decisions != step.given || text != step.text || hasField != (step.given == "none") {
 			t.Errorf("with %q, item = %+v, %v and text %q, want %q", step.given, changed, err, text, step.text)
 		}
@@ -137,7 +137,7 @@ func TestTheOutcomeIsGivenOnlyToWhatIsDone(t *testing.T) {
 func TestWhatWasDoneBeforeThereWereTheseSectionsIsNoProblem(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: done\nclosed_at: 2026-12-01")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: done\nclosed_at: 2026-12-01")
 
 	check, err := workspace.Check("")
 
@@ -176,8 +176,8 @@ func TestALinkToTheRepositoriesHasTheFullCommitAndTheOthersAreFree(t *testing.T)
 		"https://example.com/acme/repo/commit/ab91224": "ab91224", "https://Example.com:8443/Acme/repo/-/blob/main/a": "main",
 		"https://example.com/acme/repo/blame/main/a": "main", "https://example.com/acme/repo/raw/main/a": "main", "https://example.com/acme/repo/-/raw/main/a": "main",
 		"https://example.com/acme/repo/-/blame/main/a": "main", "https://example.com/acme/repo/blob/" + fullSHA + "-branch/a": fullSHA + "-branch",
-		"https://example.com/acme/repo/blob/refs/heads/main/a":                        "refs",
-		"https://records.example.com/acme/records/blob/main/repo/sample/it01/S001.md": "main",
+		"https://example.com/acme/repo/blob/refs/heads/main/a":                           "refs",
+		"https://records.example.com/acme/records/blob/main/repo/sample/stories/S001.md": "main",
 	} {
 		for _, field := range []string{"decisions", "result"} {
 			_, err := changeFields(workspace, t, "1", map[string]any{field: "See [it](" + link + ")."})
@@ -207,13 +207,13 @@ func TestALinkToABranchIsRefusedByEveryWayOfWritingAndWhatWasDoneWithOneStays(t 
 		fmt.Sprintf("line %d: the link ", strings.Count(file.Content, "\n")+4), says)
 	checkSameFiles(t, before)
 
-	writeByHand(t, "sample/it01/S002.md", before["acme/repo/sample/it01/S002.md"]+result)
+	writeByHand(t, "sample/stories/S002.md", before["acme/repo/sample/stories/S002.md"]+result)
 	if _, err := changeFields(workspace, t, "2", map[string]any{"title": "Other"}); err != nil {
 		t.Errorf("ChangeItem() of another field error = %v", err)
 	}
 	_, done := conclude(workspace, t, core.StatusChange{Number: "2", Decisions: "none"})
 	checkRefused(t, "done with what was written by hand", done, says)
-	replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: done\nclosed_at: 2026-12-01")
+	replaceByHand(t, "sample/stories/S002.md", "status: pending", "status: done\nclosed_at: 2026-12-01")
 	if _, err := workspace.ChangeText(core.TextChange{Number: "2", Append: true, Text: "## Notes\n\nSlow.\n"}); err != nil {
 		t.Errorf("ChangeText() of a done one error = %v, want its notes written", err)
 	}
@@ -247,7 +247,7 @@ func TestADoneItemGainsNoSecondSectionAndOneThatItHadStopsNothing(t *testing.T) 
 		changeStatus(t, workspace, core.StatusChange{Number: number, Status: "done", Decisions: "- One."})
 	}
 	const again = "\n## Result\n\nAnd more.\n"
-	writeByHand(t, "sample/it01/S002.md", files(t)["acme/repo/sample/it01/S002.md"]+again)
+	writeByHand(t, "sample/stories/S002.md", files(t)["acme/repo/sample/stories/S002.md"]+again)
 	for _, number := range []string{"1", "2"} {
 		for _, section := range []string{again, "\n## Decisions\n\n- Two.\n"} {
 			_, err := workspace.ChangeText(core.TextChange{Number: number, Append: true, Text: section})
@@ -287,7 +287,7 @@ func TestNoWriteLeavesTheWordThatThereWereNoDecisionsBesideSome(t *testing.T) {
 	checkRefused(t, "ChangeItemFile()", errorOf(workspace.ChangeItemFile(core.FileChange{Number: "1", Read: file.Content, Content: file.Content + section})), "line ", saysBoth)
 
 	checkSameFiles(t, before)
-	writeByHand(t, "sample/it01/S001.md", file.Content+section)
+	writeByHand(t, "sample/stories/S001.md", file.Content+section)
 	if check, err := workspace.Check(""); err != nil || len(check.Problems) != 1 || !strings.Contains(check.Problems[0], "S001.md:") || !strings.Contains(check.Problems[0], saysBoth) {
 		t.Errorf("Check() = %+v, %v, want the line and the way out", check, err)
 	}

@@ -14,10 +14,13 @@ import (
 const yamlSpaces = " \t\r\n"
 
 type contents struct {
+	title     string
 	fields    map[string]string
 	sections  map[string]string
 	dependsOn []int
 	tags      []string
+	// As they are written.
+	repositories []string
 	// How many sections of a closed item are not read, because another has the same name.
 	repeated int
 	// The fields that have a problem of their own, whose value is for that left empty.
@@ -50,6 +53,7 @@ func inspect(file string, content []byte, sections map[string]string) (contents,
 	i.document, i.schema = opened, opened.schemaOf(file)
 	i.checkFields(opened.fields, i.schema.fields, "")
 	i.checkBlocked()
+	i.checkTitle()
 	i.checkSections(sections)
 	if path.Base(file) == projectFile {
 		i.checkSectionNames()
@@ -102,6 +106,8 @@ func (i *inspection) checkFields(mapping *yaml.Node, accepted []field, prefix st
 			i.checkNumbers(value, name)
 		case f.words:
 			i.checkTags(value, name)
+		case f.repositories:
+			i.checkRepositories(value, name)
 		default:
 			i.checkValue(key, value, f, name)
 		}

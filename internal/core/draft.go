@@ -22,10 +22,31 @@ type draft struct {
 
 // The log is read by iteration, and searched by the name of an item.
 func (d *draft) says(file, what string) {
-	iteration, item := records.Place(file)
-	about := strings.TrimSpace(d.project.Label + " " + iteration)
+	about, item := d.project.Label, records.NameOf(file)
+	if number := records.IterationAt(file); number > 0 {
+		about += " " + records.PlaceOf(number)
+	} else if item != "" {
+		about += " " + records.PlaceOf(d.iterationOf(file))
+	}
 	d.change.Message = about + ": " + strings.TrimSpace(item+" "+what)
 }
+
+// iterationOf answers where the item of a file is once the draft is written.
+func (d *draft) iterationOf(file string) int {
+	for _, changed := range d.change.Files {
+		if changed.Path == file {
+			return iterationIn(changed.Content)
+		}
+	}
+	for _, item := range allItems(d.project) {
+		if item.Path == file {
+			return item.Iteration
+		}
+	}
+	return 0
+}
+
+func iterationIn(item []byte) int { return records.Project{}.ItemWith(records.Item{}, item).Iteration }
 
 func (d *draft) edit(file string, edits ...records.Edit) error {
 	if err := d.refuseBroken(file); err != nil {
@@ -97,8 +118,8 @@ func (d *draft) refuseBroken(file string) error {
 	return broken(d.project, func(path string) bool { return path == file })
 }
 
-// What is in a folder with almost the name of an iteration is read, but no change by hand of it is
-// committed, so nothing is written there.
+// An iteration in a file with almost its name is read, but no change by hand of it is committed, so nothing is
+// written there.
 func (d *draft) refuseBrokenPlaces() error {
 	for _, file := range d.change.Paths() {
 		if err := broken(d.project, func(path string) bool { return inFolder(path)(file) }); err != nil {

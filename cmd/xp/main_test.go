@@ -267,11 +267,11 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 		name, recordType, file, before string
 		byPerson                       func(t *testing.T) []string
 	}{
-		{"a story edited in the editor", "story", "S001.md", storyText, func(t *testing.T) []string {
+		{"a story edited in the editor", "story", "stories/S001.md", storyText, func(t *testing.T) []string {
 			standInEditor(t, adds(t, "", "Person.\n"))
 			return []string{"edit", "text", "story", "1"}
 		}},
-		{"an iteration edited from a file", "iteration", "iteration.md", "", func(t *testing.T) []string {
+		{"an iteration edited from a file", "iteration", "iterations/01.md", "", func(t *testing.T) []string {
 			source := filepath.Join(t.TempDir(), "source.md")
 			writeFile(t, source, "Person.\n")
 			return []string{"edit", "text", "--from", source, "iteration", "1"}
@@ -297,11 +297,11 @@ func TestAnAssistantWhoseTextAPersonChangedAtTheCommandLineIsRefusedWithItAndWri
 			if current["text"] != journey.before+"Person.\n" || current["version"] == read["version"] {
 				t.Errorf("change_text refused carrying %v, want the person's text with its own version", current)
 			}
-			checkBody(t, recordPath("feature-a/it01/"+journey.file), journey.before+"Person.\n")
+			checkBody(t, recordPath("feature-a/"+journey.file), journey.before+"Person.\n")
 			merged := journey.before + "Person.\nAssistant.\n"
 			callTool(t, session, "change_text", withText(record, merged, current["version"]))
 
-			checkBody(t, recordPath("feature-a/it01/"+journey.file), merged)
+			checkBody(t, recordPath("feature-a/"+journey.file), merged)
 		})
 	}
 }
@@ -314,7 +314,7 @@ func TestAPersonWhoseTextAnAssistantChangedWhileTheEditorWasOpenIsRefusedAndKeep
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	session := startServer(t, checkout)
 	// The editor is open until the test lets the person save.
 	opened, saving := make(chan struct{}), make(chan struct{})

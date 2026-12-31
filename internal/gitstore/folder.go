@@ -19,9 +19,7 @@ import (
 )
 
 const (
-	joinFile = "xp-joining"
-	// It has the commit of each side while a merge is open, and until what git does not have of the spikes is in its place.
-	mergeFile = "xp-merging"
+	joinFile  = "xp-joining"
 	mergeHead = "MERGE_HEAD"
 )
 
@@ -33,9 +31,8 @@ type advance struct {
 	// Moved is the commit or the tree that has only that done, from which each file goes to what it is in Tree.
 	Moves []records.Move
 	Moved string
-	// The folders of the spikes that the other host moved, from where the moves leave them, for what git does not have.
-	// In a merge to solve, they go only when it is concluded.
-	Along []records.Move
+	// The folders of the spikes that the other host took out, from where the moves leave them.
+	TakenOut []string
 	// The versions in conflict, when what is left is a merge to solve.
 	Stages string
 	toSolve
@@ -47,8 +44,6 @@ type toSolve struct {
 	// The commit of the other side.
 	Merging   string
 	Conflicts []string
-	// The places of the items that each side moved to another place.
-	InTwo []string `json:",omitempty"`
 }
 
 // content is what is at a path: nothing, when it has no mode.
@@ -250,13 +245,10 @@ func (w writer) advance(a advance) (err error) {
 	if err != nil {
 		return err
 	}
-	along, err := w.goAlongInJoin(a, before, after, nil)
-	if err != nil {
+	if err := w.refuseIgnoredNoMore(a, after); err != nil {
 		return err
 	}
-	if a.Merging == "" {
-		a.Along = along
-	}
+	a.TakenOut = before.spikesOutOf(after)
 	if err := w.keep(a); err != nil {
 		return err
 	}
@@ -292,9 +284,7 @@ func (w writer) advance(a advance) (err error) {
 		}
 		undo = append(undo, func() error { return w.put(step.file, step.new, was) })
 	}
-	takeBack, err := w.takeAll(a.Along)
-	undo = append(undo, takeBack)
-	if err != nil {
+	if err := w.removeEmptied(a.TakenOut); err != nil {
 		return err
 	}
 	undo = append(undo, func() error { return w.resetIndex(a) })
@@ -453,7 +443,7 @@ func (w writer) openMerge(a advance) error {
 	for _, file := range a.Conflicts {
 		message += listedConflict + file + "\n"
 	}
-	for _, part := range [][2]string{{mergeFile, a.Head + " " + a.Merging}, {"MERGE_MSG", message}, {"MERGE_MODE", ""}, {mergeHead, a.Merging + "\n"}} {
+	for _, part := range [][2]string{{"MERGE_MSG", message}, {"MERGE_MODE", ""}, {mergeHead, a.Merging + "\n"}} {
 		if err := w.writeWhole(part[0], []byte(part[1])); err != nil {
 			return err
 		}
@@ -634,7 +624,7 @@ func (w writer) finish(a advance, steps []step) error {
 			return err
 		}
 	}
-	if _, err := w.takeAll(a.Along); err != nil {
+	if err := w.removeEmptied(a.TakenOut); err != nil {
 		return err
 	}
 	_, err := w.settle(a)

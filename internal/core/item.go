@@ -32,11 +32,13 @@ type Item struct {
 	TimeBox         string   `json:"time_box,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
 	Origin          string   `json:"origin,omitempty"`
-	CreatedAt       string   `json:"created_at,omitempty"`
-	UpdatedAt       string   `json:"updated_at,omitempty"`
-	StartedAt       string   `json:"started_at,omitempty"`
-	StartedOn       string   `json:"started_on,omitempty"`
-	StartedBy       string   `json:"started_by,omitempty"`
+	// Those that it touches, each with its host.
+	Repositories []string `json:"repositories,omitempty"`
+	CreatedAt    string   `json:"created_at,omitempty"`
+	UpdatedAt    string   `json:"updated_at,omitempty"`
+	StartedAt    string   `json:"started_at,omitempty"`
+	StartedOn    string   `json:"started_on,omitempty"`
+	StartedBy    string   `json:"started_by,omitempty"`
 	records.Holder
 	// What an open item waits for outside the records, and since when.
 	Blocked            string `json:"blocked,omitempty"`
@@ -100,7 +102,7 @@ func (w Workspace) answerItem(project records.Project, held records.Item) (Item,
 		Project: project.Label,
 		Number:  held.Number, Type: held.Type, Iteration: held.Iteration, Title: held.Title, Status: held.Status,
 		Priority: held.Priority, DependsOn: held.DependsOn, NeedsRefinement: held.IsToRefine(),
-		Points: held.Points, TimeBox: held.TimeBox, Tags: held.Tags, Origin: held.Origin,
+		Points: held.Points, TimeBox: held.TimeBox, Tags: held.Tags, Origin: held.Origin, Repositories: held.Repositories,
 		CreatedAt: held.CreatedAt, UpdatedAt: held.UpdatedAt, StartedAt: held.StartedAt, StartedBy: held.StartedBy,
 		ClosedAt: held.ClosedAt, DiscardReason: held.DiscardReason, AcceptanceCriteria: held.AcceptanceCriteria,
 		Evidence: held.Evidence, Uncertainties: held.Uncertainties, Findings: held.Findings, Decisions: held.Decisions, Result: held.Result,

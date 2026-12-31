@@ -89,7 +89,7 @@ func TestACriterionGivenWithNoBoxGetsOneWhenItIsWritten(t *testing.T) {
 		if err != nil || !strings.HasSuffix(string(file.Content), "\n## Acceptance criteria\n\n"+want+"\n") {
 			t.Errorf("a story created with %q = %s, %v, want %q", given, file.Content, err, want)
 		}
-		content := []byte("---\ntitle: Story\nstatus: pending\n---\r\n\r\n## Acceptance criteria\r\n\r\nOld.\r\n")
+		content := []byte("---\nstatus: pending\n---\r\n# Story\r\n\r\n## Acceptance criteria\r\n\r\nOld.\r\n")
 		changed, err := project.Change(storyPath, content, records.SetSection("acceptance_criteria", given))
 		if err != nil || !strings.HasSuffix(strings.ReplaceAll(string(changed), "\r\n", "\n"), "\n## Acceptance criteria\n\n"+want+"\n") {
 			t.Errorf("a story changed to %q = %s, %v, want %q", given, changed, err, want)

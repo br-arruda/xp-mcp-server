@@ -19,29 +19,20 @@ func Read(tree fs.FS, label string) (Project, error) {
 		return Project{}, err
 	}
 	project := ReadProject(tree, label)
+	var items []Item
 	for _, entry := range entries {
-		if entry.IsDir() && entry.Name() == Backlog {
-			project.Backlog = project.readItems(tree, path.Join(label, Backlog), 0)
-			continue
-		}
-		number, isRight := numberIn(entry.Name(), iterationName, iterationFolder)
-		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
-		if !entry.IsDir() || !isRight && !isAlmost {
-			project.reportItemsOutside(tree, label, entry)
-			continue
-		}
 		folder := path.Join(label, entry.Name())
-		if !isRight {
-			number = almost
-			right := iterationFolder(number)
-			project.reportName(folder, right, path.Join(label, right, iterationFile))
+		itemType := TypeIn(folder + "/")
+		switch {
+		case !entry.IsDir() || entry.Name() != iterationsFolder && itemType == "":
+			project.reportItemsOutside(tree, label, entry)
+		case itemType == "":
+			project.readIterations(tree, folder)
+		default:
+			items = append(items, project.readItems(tree, folder, itemType)...)
 		}
-		project.Iterations = append(project.Iterations, project.readIteration(tree, folder, number))
 	}
-	// Of two with one number, the one with the right name is the first, and the other is the repeated.
-	slices.SortStableFunc(project.Iterations, func(a, b Iteration) int {
-		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
-	})
+	project.putInPlace(items)
 	project.reportRepeatedNumbers()
 	project.findContradictions()
 	project.findRepositoriesInside(tree)
@@ -59,51 +50,87 @@ func ReadProject(tree fs.FS, label string) Project {
 	return project
 }
 
-func (p *Project) readIteration(tree fs.FS, folder string, number int) Iteration {
-	file := path.Join(folder, iterationFile)
-	fields := p.readRecord(tree, file).fields
-	iteration := Iteration{
-		Path: file, Number: number, Title: fields["title"], Status: fields["status"],
-		CreatedAt: fields["created_at"], UpdatedAt: fields["updated_at"], ClosedAt: fields["closed_at"],
-		Ending: fields["ending"], Reason: fields["reason"],
+func (p *Project) readIterations(tree fs.FS, folder string) {
+	for _, entry := range p.namesIn(tree, folder) {
+		number, isRight := numberIn(entry.Name(), iterationName, iterationFile)
+		almost, isAlmost := numberAlmostIn(entry.Name(), almostIteration)
+		if entry.IsDir() || !isRight && !isAlmost {
+			p.reportItemsOutside(tree, folder, entry)
+			continue
+		}
+		file := path.Join(folder, entry.Name())
+		if !isRight {
+			number = almost
+			p.reportName(file, iterationFile(number), iterationPath(p.Label, number))
+		}
+		p.Iterations = append(p.Iterations, p.readIteration(tree, file, number))
 	}
-	iteration.Items = p.readItems(tree, folder, number)
-	return iteration
 }
 
-func (p *Project) readItems(tree fs.FS, folder string, iteration int) []Item {
-	var items []Item
+func (p *Project) namesIn(tree fs.FS, folder string) []fs.DirEntry {
 	entries, err := fs.ReadDir(tree, folder)
 	if err != nil {
 		p.Problems = append(p.Problems, Problem{Path: folder, Text: err.Error()})
 	}
-	for _, entry := range entries {
-		if itemType, itemNumber, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
-			p.taken = append(p.taken, itemNumber)
-			items = append(items, p.readItem(tree, folder, itemType, itemNumber, iteration))
-		} else if almost, almostNumber := itemAlmostNamed(tree, folder, entry); almost != "" {
-			p.taken = append(p.taken, almostNumber)
-			name, _, _ := strings.Cut(almost, "/")
-			p.reportName(path.Join(folder, entry.Name()), almost, name)
-		} else if folder == path.Join(p.Label, Backlog) {
+	return entries
+}
+
+func (p *Project) readIteration(tree fs.FS, file string, number int) Iteration {
+	held := p.readRecord(tree, file)
+	return Iteration{
+		Path: file, Number: number, Title: held.title, Status: held.fields["status"],
+		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"], ClosedAt: held.fields["closed_at"],
+		Ending: held.fields["ending"], Reason: held.fields["reason"],
+	}
+}
+
+func (p *Project) readItems(tree fs.FS, folder, itemType string) []Item {
+	var items []Item
+	for _, entry := range p.namesIn(tree, folder) {
+		if named, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem && named == itemType {
+			p.taken = append(p.taken, number)
+			file := itemPath(p.Label, itemType, number)
+			items = append(items, p.readRecord(tree, file).item(file, itemType, number))
+		} else if right, number := itemAlmostNamed(tree, folder, entry); !isItem && right != "" && TypeAt(entry.Name()) == itemType {
+			p.taken = append(p.taken, number)
+			name, _, _ := strings.Cut(right, "/")
+			p.reportName(path.Join(folder, entry.Name()), right, name)
+		} else {
 			p.reportItemsOutside(tree, folder, entry)
 		}
 	}
-	slices.SortStableFunc(items, func(a, b Item) int {
-		return cmp.Compare(a.Number, b.Number)
-	})
 	return items
 }
 
-func (p *Project) readItem(tree fs.FS, folder, itemType string, number, iteration int) Item {
-	file := itemPath(folder, itemType, number)
-	return p.readRecord(tree, file).item(file, itemType, number, iteration)
+// putInPlace gives each item to its iteration, or to the backlog. One that names an iteration with no file is in it all the
+// same, so that nobody takes it for one that was never planned.
+func (p *Project) putInPlace(items []Item) {
+	slices.SortStableFunc(items, func(a, b Item) int { return cmp.Compare(a.Number, b.Number) })
+	// Of two with one number, the one with the right name is the first, and the other is the repeated.
+	slices.SortStableFunc(p.Iterations, func(a, b Iteration) int {
+		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(len(RecordOf(b.Path)), len(RecordOf(a.Path))))
+	})
+	for _, item := range items {
+		if item.Iteration == 0 {
+			p.Backlog = append(p.Backlog, item)
+			continue
+		}
+		at, isThere := slices.BinarySearchFunc(p.Iterations, item.Iteration, func(iteration Iteration, number int) int { return cmp.Compare(iteration.Number, number) })
+		if !isThere {
+			file := iterationPath(p.Label, item.Iteration)
+			p.Iterations = slices.Insert(p.Iterations, at, Iteration{Path: file, Number: item.Iteration})
+			p.Problems = append(p.Problems, Problem{Path: file, IsMissing: true, Text: fmt.Sprintf(
+				"the file does not exist, and %s says that it is in iteration %d; write there the number of another iteration, or take the field %q out for the backlog",
+				item.Path, item.Iteration, iterationField)})
+		}
+		p.Iterations[at].Items = append(p.Iterations[at].Items, item)
+	}
 }
 
 // ItemWith answers the item as it would be read if its file had this content.
 func (p Project) ItemWith(item Item, content []byte) Item {
 	held, _ := inspect(item.Path, content, p.Settings.Sections)
-	return held.item(item.Path, item.Type, item.Number, item.Iteration)
+	return held.item(item.Path, item.Type, item.Number)
 }
 
 // SettingsWith answers the settings as they would be read if the file of the project had this content.
@@ -118,10 +145,10 @@ func (p Project) ProblemsWith(file string, content []byte) []Problem {
 	return problems
 }
 
-func (held contents) item(file, itemType string, number, iteration int) Item {
+func (held contents) item(file, itemType string, number int) Item {
 	return Item{
-		Path: file, Type: itemType, Number: number, Iteration: iteration,
-		Title: held.fields["title"], Status: held.fields["status"],
+		Path: file, Type: itemType, Number: number, Iteration: wholeNumber(held.fields[iterationField]),
+		Title: held.title, Status: held.fields["status"],
 		Points: wholeNumber(held.fields["points"]), TimeBox: held.fields["time_box"], Code: held.fields[code],
 		Priority: held.fields["priority"], DependsOn: held.dependsOn, NeedsRefinement: held.fields[needsRefinement] == isTrue,
 		CreatedAt: held.fields["created_at"], UpdatedAt: held.fields["updated_at"],
@@ -129,10 +156,10 @@ func (held contents) item(file, itemType string, number, iteration int) Item {
 		Holder:  Holder{Agent: held.fields["agent"], Worktree: held.fields["worktree"], Branch: held.fields["branch"]},
 		Blocked: held.fields[blocked], BlockedAt: held.fields["blocked_at"], ClosedAt: held.fields["closed_at"],
 		DiscardReason: held.fields["discard_reason"], StatusBeforeDeletion: held.fields["status_before_deletion"],
-		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Tags: held.tags,
+		DeletedAt: held.fields["deleted_at"], Origin: held.fields["origin"], Tags: held.tags, Repositories: held.repositories,
 		AcceptanceCriteria: held.sections[acceptanceCriteria], Evidence: held.sections[evidence], Uncertainties: held.sections[uncertainties],
 		Findings: held.sections[findings], Decisions: cmp.Or(held.sections[decisions], held.fields[decisions]), Result: held.sections[result],
-		closedAtIsWrong: held.wrong["closed_at"], repeated: held.repeated,
+		closedAtIsWrong: held.wrong["closed_at"], iterationIsUntold: held.untold != nil || held.wrong[iterationField], repeated: held.repeated,
 	}
 }
 
@@ -162,20 +189,16 @@ func (p *Project) readRecord(tree fs.FS, file string) contents {
 
 func (p *Project) reportItemsOutside(tree fs.FS, folder string, entry fs.DirEntry) {
 	place := path.Join(folder, entry.Name())
-	if _, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
+	if itemType, number, isItem := itemNamed(entry.Name(), entry.IsDir()); isItem {
 		p.taken = append(p.taken, number)
-		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: "an item outside the iterations and the backlog is not read; " +
-			"move it into the folder of an iteration, or into " + path.Join(p.Label, Backlog)})
+		p.Problems = append(p.Problems, Problem{Path: place, Record: entry.Name(), Text: fmt.Sprintf(
+			"a %s outside the folder of its type is not read; move it into %s", itemType, path.Join(p.Label, folders[itemType]))})
 		return
 	}
 	if !entry.IsDir() {
 		return
 	}
-	entries, err := fs.ReadDir(tree, place)
-	if err != nil {
-		p.Problems = append(p.Problems, Problem{Path: place, Text: err.Error()})
-	}
-	for _, inside := range entries {
+	for _, inside := range p.namesIn(tree, place) {
 		p.reportItemsOutside(tree, place, inside)
 	}
 }
@@ -239,7 +262,7 @@ func (p *Project) findContradictions() {
 			p.contradicts(item, "the %s is in_progress, but is in no iteration; move it to an open iteration, or put it back to pending", item.Type)
 		case item.Status == "done":
 			p.contradicts(item, "the %s is done, but is in no iteration; another host may have taken it to the backlog meanwhile; "+
-				"move it by hand, its file or the folder of a spike, into the folder of the iteration where it was done, such as %s/it01", item.Type, p.Label)
+				"write in the field %q the iteration where it was done, such as 1", item.Type, iterationField)
 		case item.Status == "pending" && item.Priority == insane:
 			p.contradicts(item, "the %s is insane, but is in no iteration; move it to an open iteration, or give it another priority", item.Type)
 		}

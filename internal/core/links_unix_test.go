@@ -17,7 +17,7 @@ func TestNoChangeOfAnItemWritesOverTheLinkThatItsFileIs(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "One")
 	createStory(t, workspace, "1", "Two")
-	const story = "sample/it01/S002.md"
+	const story = "sample/stories/S002.md"
 	text := files(t)["acme/repo/"+story]
 	mine := filepath.Join(t.TempDir(), "mine.md")
 	if err := errors.Join(os.WriteFile(mine, []byte(text), 0o600), os.Remove(pathOf(story)), os.Symlink(mine, pathOf(story))); err != nil {

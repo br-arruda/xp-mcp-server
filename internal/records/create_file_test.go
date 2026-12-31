@@ -8,15 +8,15 @@ import (
 
 func TestAFileThatAPersonWroteForANewItemGetsWhatXPWrites(t *testing.T) {
 	for given, want := range map[string]string{
-		"---\ntitle: 'a' # so\n---\n\n## Acceptance criteria\n\nb\n\n## Notes\n": "---\ntitle: 'a' # so\nstatus: pending\ncreated_at: " + createdAt + "\nupdated_at: " + createdAt +
-			"\n---\n\n## Acceptance criteria\n\nb\n\n## Notes\n",
-		"---\ntitle: a\ntags:\n  - Docs\n  - cli\n  - docs\n---\n\n## Acceptance criteria\n\nb\n": "---\ntitle: a\ntags: [docs, cli]\nstatus: pending\ncreated_at: " + createdAt +
-			"\nupdated_at: " + createdAt + "\n---\n\n## Acceptance criteria\n\nb\n",
+		"---\norigin: 'a' # so\n---\n# a\n\n## Acceptance criteria\n\nb\n\n## Notes\n": "---\norigin: 'a' # so\nstatus: pending\ncreated_at: " + createdAt + "\nupdated_at: " + createdAt +
+			"\n---\n# a\n\n## Acceptance criteria\n\nb\n\n## Notes\n",
+		"---\ntags:\n  - Docs\n  - cli\n  - docs\n---\n# a\n\n## Acceptance criteria\n\nb\n": "---\ntags: [docs, cli]\nstatus: pending\ncreated_at: " + createdAt +
+			"\nupdated_at: " + createdAt + "\n---\n# a\n\n## Acceptance criteria\n\nb\n",
 		// A copy of another item has the dates of that one.
-		"---\ntitle: a\nstatus: pending\ncreated_at: 2026-01-31\nupdated_at: yesterday\n---\n\n## Acceptance criteria\n\nb\n": "---\ntitle: a\nstatus: pending\ncreated_at: " +
-			createdAt + "\nupdated_at: " + createdAt + "\n---\n\n## Acceptance criteria\n\nb\n",
+		"---\nstatus: pending\ncreated_at: 2026-01-31\nupdated_at: yesterday\n---\n# a\n\n## Acceptance criteria\n\nb\n": "---\nstatus: pending\ncreated_at: " +
+			createdAt + "\nupdated_at: " + createdAt + "\n---\n# a\n\n## Acceptance criteria\n\nb\n",
 	} {
-		content, problems := read(t, sampleTree()).NewItemFile("sample/it06/S075.md", []byte(given), createdAt)
+		content, problems := read(t, sampleTree()).NewItemFile("sample/stories/S075.md", 0, []byte(given), createdAt)
 
 		if string(content) != want || len(problems) > 0 {
 			t.Errorf("NewItemFile() = %s\n%v\nwant %s", content, problems, want)
@@ -26,12 +26,12 @@ func TestAFileThatAPersonWroteForANewItemGetsWhatXPWrites(t *testing.T) {
 
 func TestWhatIsWrongInTheFileOfANewItemIsToldWithTheLineItHasThere(t *testing.T) {
 	for given, want := range map[string]string{
-		"# A story\n":  "sample/it06/S075.md:1: the file must start with a line ---, followed by its fields and by another line ---",
-		"---\n---\n\n": `sample/it06/S075.md: the field "title" is missing; write its value`,
-		"---\ntitle: a\npoints: 4\n---\n\n## Acceptance criteria\n\nb\n": `sample/it06/S075.md:3: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`,
-		"---\ntitle: a\n---\n\n## Acceptance criteria\n":                 `sample/it06/S075.md:5: the section "## Acceptance criteria" is empty; write its heading and, below it, its text`,
+		"# A story\n":  "sample/stories/S075.md:1: the file must start with a line ---, followed by its fields and by another line ---",
+		"---\n---\n\n": "sample/stories/S075.md: the story has no title; write it in the first line below the fields, after a # and a space, such as # A title",
+		"---\npoints: 4\n---\n# a\n\n## Acceptance criteria\n\nb\n": `sample/stories/S075.md:2: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`,
+		"---\niteration: 6\n---\n# a\n\n## Acceptance criteria\n":   `sample/stories/S075.md:6: the section "## Acceptance criteria" is empty; write its heading and, below it, its text`,
 	} {
-		_, problems := read(t, sampleTree()).NewItemFile("sample/it06/S075.md", []byte(given), createdAt)
+		_, problems := read(t, sampleTree()).NewItemFile("sample/stories/S075.md", 0, []byte(given), createdAt)
 
 		if len(problems) == 0 || problems[0].Error() != want {
 			t.Errorf("NewItemFile(%q) has the problems %v, want %q first", given, problems, want)

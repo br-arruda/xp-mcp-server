@@ -17,17 +17,15 @@ import (
 type merged struct {
 	entries
 	stages stages
-	inTwo  []string
 	// What each host started without seeing the other.
 	started []AlreadyStarted
 }
 
-// merge joins two sides path by path. An item is paired by its type and its number, and never by what it
-// says: git takes two files for one when they are alike, and would put in one what was written in the other.
+// merge joins two sides path by path, and never by what a file says: git takes two files for one when they are alike, and
+// would put in one what was written in the other.
 func (w writer) merge(base, ours, theirs entries) (merged, error) {
 	m := merged{entries: entries{}, stages: stages{}}
-	sides := [3]entries{maps.Clone(base), maps.Clone(ours), maps.Clone(theirs)}
-	twice := putTogether(sides)
+	sides := [3]entries{base, ours, theirs}
 	files := map[string]bool{}
 	for _, side := range sides {
 		for file := range side {
@@ -46,90 +44,7 @@ func (w writer) merge(base, ours, theirs entries) (merged, error) {
 			m.stages.add(file, sides[0][file], sides[1][file], sides[2][file])
 		}
 	}
-	for _, move := range twice {
-		m.showInTwo(move, sides)
-	}
 	return m, m.refuseFileAndFolder()
-}
-
-// putTogether puts each item where it goes in the three versions, with all that is in its folder, so that
-// one side may move it and the other change it. It answers those that each side moved to another place, as
-// the place they have here, where they were put, and the one they have there.
-func putTogether(sides [3]entries) (twice []records.Move) {
-	var places [3]map[string][]string
-	for n, side := range sides {
-		places[n] = side.places()
-	}
-	for _, item := range slices.Sorted(maps.Keys(places[0])) {
-		place, isOne := onePlace(item, places)
-		if !isOne {
-			continue
-		}
-		base, ours, theirs := place[0], place[1], place[2]
-		to := ours
-		if ours == "" || ours == base && theirs != "" {
-			to = theirs
-		}
-		if to == "" {
-			continue
-		}
-		for n, from := range place {
-			if from != "" && from != to {
-				sides[n].move(records.Move{From: from, To: to})
-			}
-		}
-		if theirs != "" && theirs != base && theirs != to {
-			twice = append(twice, records.Move{From: to, To: theirs})
-		}
-	}
-	return twice
-}
-
-// onePlace answers where the item is in each version, or nothing where it is not; one that somebody copied
-// to a second place is in no place that can be told.
-func onePlace(item string, places [3]map[string][]string) (place [3]string, isOne bool) {
-	for n := range places {
-		switch found := places[n][item]; len(found) {
-		case 0:
-		case 1:
-			place[n] = found[0]
-		default:
-			return place, false
-		}
-	}
-	return place, true
-}
-
-// places answers where each item is, by the path that it would have with no iteration; there is more than
-// one when somebody copied it.
-func (e entries) places() map[string][]string {
-	found := map[string][]string{}
-	for file := range e {
-		inside := inProject(file)
-		item := records.RecordOf(inside)
-		if item == "" || item == inside {
-			continue
-		}
-		parts := strings.Split(inside, "/")
-		project := strings.TrimSuffix(file, inside) + parts[0]
-		name, place := path.Join(project, item), path.Join(project, parts[1], item)
-		if !slices.Contains(found[name], place) {
-			found[name] = append(found[name], place)
-		}
-	}
-	return found
-}
-
-// showInTwo leaves what was joined in both places, for the person to take it out of one.
-func (m *merged) showInTwo(move records.Move, sides [3]entries) {
-	for rest, joined := range m.in(move.From) {
-		here, there := move.From+rest, move.To+rest
-		m.entries[there] = joined
-		delete(m.stages, here)
-		m.stages.add(here, sides[0][here], sides[1][here], "")
-		m.stages.add(there, sides[0][here], "", sides[2][here])
-	}
-	m.inTwo = append(m.inTwo, move.From, move.To)
 }
 
 func (m merged) refuseFileAndFolder() error {

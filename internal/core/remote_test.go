@@ -430,11 +430,11 @@ func TestAConflictIsSaidByEachCommandAndSolvedBySync(t *testing.T) {
 	checkNotices(t, here, "story 1 of sample", "run xp sync")
 
 	synced, err := here.Sync()
-	if err != nil || len(synced.Conflicts) != 1 || synced.Conflicts[0] != pathOf("sample/it01/S001.md") {
+	if err != nil || len(synced.Conflicts) != 1 || synced.Conflicts[0] != pathOf("sample/stories/S001.md") {
 		t.Fatalf("Sync() = %+v, %v, want the file in conflict", synced, err)
 	}
-	replaceByHand(t, "sample/it01/S001.md", "<<<<<<< this host\ntitle: here\n=======\n", "")
-	replaceByHand(t, "sample/it01/S001.md", ">>>>>>> another host\n", "")
+	replaceByHand(t, "sample/stories/S001.md", "<<<<<<< this host\n# here\n=======\n", "")
+	replaceByHand(t, "sample/stories/S001.md", ">>>>>>> another host\n", "")
 	if synced, err := here.Sync(); err != nil || !strings.Contains(strings.Join(synced.Done, "|"), "the merge was concluded") {
 		t.Errorf("Sync() = %+v, %v, want the merge concluded", synced, err)
 	}

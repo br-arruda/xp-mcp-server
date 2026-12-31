@@ -156,6 +156,9 @@ func (d document) partsOfFields(first int) []part {
 func (d document) partsOfBody() []part {
 	var parts []part
 	first, name := d.closing+1, "the text"
+	if line, isTitle := d.titleAt(); isTitle {
+		parts, first = append(parts, part{name: "the title", text: strings.Join(d.lines[first:line+1], "")}), line+1
+	}
 	for _, s := range d.outline().sections {
 		start := s.heading
 		for start > first && strings.TrimSpace(d.lines[start-1]) == "" {
@@ -193,6 +196,8 @@ func joinParts(versions [3][]part, work *joinedWork, lines JoinLines) (joined st
 		join := joinPart
 		if name == "field "+tagsField {
 			join = joinTags
+		} else if name == "field "+iterationField && isMovedAndConcluded(versions) {
+			join = inConflict
 		}
 		text, isClean, err := join(found, lines)
 		if err != nil {
@@ -201,6 +206,32 @@ func joinParts(versions [3][]part, work *joinedWork, lines JoinLines) (joined st
 		joined, clean = joined+text, clean && isClean
 	}
 	return joined, clean, nil
+}
+
+// Joined field by field, the item would be done in an iteration where nobody did it.
+func isMovedAndConcluded(versions [3][]part) bool {
+	changes := func(side int, name string) bool { return textOf(versions[side], name) != textOf(versions[0], name) }
+	for side, other := range map[int]int{1: 2, 2: 1} {
+		if changes(side, "field "+iterationField) && !changes(other, "field "+iterationField) &&
+			changes(other, "field closed_at") && !changes(side, "field closed_at") {
+			return true
+		}
+	}
+	return false
+}
+
+func textOf(parts []part, name string) string {
+	for _, p := range parts {
+		if p.name == name {
+			return p.text
+		}
+	}
+	return ""
+}
+
+// The lines join what only one side changed, so they get a text that both did.
+func inConflict(versions [3]part, lines JoinLines) (string, bool, error) {
+	return lines("neither\n", versions[1].text, versions[2].text)
 }
 
 func joinPart(versions [3]part, lines JoinLines) (string, bool, error) {

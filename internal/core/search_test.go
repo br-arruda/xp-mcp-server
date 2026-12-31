@@ -94,7 +94,7 @@ func TestALongLineIsCutAroundTheWordThatWasFoundInIt(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	before, after := strings.Repeat("é antes ", 40), strings.Repeat(" depois", 40)
-	replaceByHand(t, "sample/it01/S001.md", "It works.", before+"needle"+after)
+	replaceByHand(t, "sample/stories/S001.md", "It works.", before+"needle"+after)
 
 	line := search(t, workspace, "needle", core.ItemFilter{})[1]
 
@@ -106,7 +106,7 @@ func TestALongLineIsCutAroundTheWordThatWasFoundInIt(t *testing.T) {
 func TestASearchReadsAlsoAFileWhoseFieldsAreBroken(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	replaceByHand(t, "sample/it01/S001.md", "title: Story", "title: \"Story")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: \"pending")
 
 	if found := search(t, workspace, "works", core.ItemFilter{}); found[1] != "- [x] It works." {
 		t.Errorf("SearchItems() = %v, want the story, whose text can be read", found)

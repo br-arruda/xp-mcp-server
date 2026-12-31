@@ -52,7 +52,7 @@ func (e entries) projects() []string {
 	var found []string
 	for _, file := range slices.Sorted(maps.Keys(e)) {
 		project := path.Dir(file)
-		if path.Base(file) == "iteration.md" {
+		if records.IterationAt(inProject(file)) > 0 {
 			project = path.Dir(project)
 		} else if path.Base(file) != "project.md" {
 			continue
@@ -171,8 +171,8 @@ func (r *renumbering) renumberProject(project, base, tip string) error {
 	}
 	parent := path.Dir(project)
 	for _, number := range slices.Sorted(maps.Keys(ourIterations)) {
-		place, file := path.Join(parent, ourIterations[number]), "/iteration.md"
-		if oldIterations[number] != "" || theirIterations[number] == "" || r.ours[place+file] == r.theirs[place+file] {
+		place := path.Join(parent, ourIterations[number])
+		if oldIterations[number] != "" || theirIterations[number] == "" || r.ours[place] == r.theirs[place] {
 			continue
 		}
 		r.lastIteration++
@@ -200,16 +200,21 @@ func (r *renumbering) give(project, recordType string, from, to int, place, newP
 	r.records = append(r.records, Renumbered{Project: project, Type: recordType, From: from, To: to})
 }
 
-// followNumbers gives the new numbers to what the items of this host depend on. What an item has as the
-// base or the other host wrote it was meant for the other item.
+// followNumbers gives the new numbers to what the items of this host depend on, and to the iteration where they are. What
+// an item has as the base or the other host wrote it was meant for the other record.
 func (r *renumbering) followNumbers(project string) error {
-	numbers := map[int]int{}
+	iterations, numbers := map[int]int{}, map[int]int{}
 	for _, record := range r.records {
-		if record.Project == project && record.Type != "iteration" {
+		if record.Project != project {
+			continue
+		}
+		if record.Type == "iteration" {
+			iterations[record.From] = record.To
+		} else {
 			numbers[record.From] = record.To
 		}
 	}
-	if len(numbers) == 0 {
+	if len(iterations)+len(numbers) == 0 {
 		return nil
 	}
 	parent := path.Dir(project)
@@ -227,7 +232,7 @@ func (r *renumbering) followNumbers(project string) error {
 		if err != nil {
 			return err
 		}
-		followed := records.FollowNumbers(texts[0], texts[1], numbers)
+		followed := records.FollowIteration(items[number], texts[0], records.FollowNumbers(texts[0], texts[1], numbers), iterations)
 		if bytes.Equal(followed, texts[1]) {
 			continue
 		}

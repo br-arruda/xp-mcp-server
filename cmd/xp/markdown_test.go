@@ -16,8 +16,8 @@ func projectWithHostileTexts(t *testing.T) (checkout string) {
 	gittest.IsolateFromTheUser(t)
 	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	setField(t, recordPath("feature-a/it01/S001.md"), "title", `"Story \e]0;taken\a\u009bone"`)
-	changeBody(t, recordPath("feature-a/it01/S001.md"), hostileText+storyText)
+	setTitle(t, recordPath("feature-a/stories/S001.md"), "Story \x1b]0;taken\a\u009bone")
+	changeBody(t, recordPath("feature-a/stories/S001.md"), hostileText+storyText)
 	return checkout
 }
 
@@ -48,7 +48,7 @@ func TestWhatATerminalWouldObeyIsShownAndNotPassedOnAlsoInAPipe(t *testing.T) {
 func TestTheDataForAProgramShowsWhatATerminalWouldObeyOnlyWhenItIsPrintedAtOne(t *testing.T) {
 	checkout := projectWithHostileTexts(t)
 	t.Setenv("TERM", "xterm-256color")
-	setField(t, recordPath("feature-a/it01/S001.md"), "title", `"Story \e\x7f\u009b\u202eone"`)
+	setTitle(t, recordPath("feature-a/stories/S001.md"), "Story \x1b\x7f\u009b\u202eone")
 
 	for format, title := range map[string]struct{ piped, seen string }{
 		"json": {"Story \\u001b\x7f\u009b\u202eone", "Story \\u001b␡<U+009B><U+202E>one"},

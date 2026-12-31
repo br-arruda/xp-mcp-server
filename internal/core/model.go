@@ -4,7 +4,6 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -44,19 +43,4 @@ func refusedForModel(err error) error {
 		modelWarnings.Store(later.Root+"\x00"+later.Warning(), true)
 	}
 	return err
-}
-
-// modelOf answers the model that the project uses once the change is written.
-func modelOf(project records.Project, change gitstore.Change) records.ModelMark {
-	var items []records.Item
-	version := project.Model()
-	for _, file := range change.Files {
-		if file.Path == project.Path {
-			version = max(version, project.SettingsWith(file.Content).Model())
-		}
-		if itemType, number, isItem := records.ItemOf(file.Path); isItem {
-			items = append(items, project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content))
-		}
-	}
-	return records.ModelMark{Version: max(version, records.ModelOf(items...)), Release: release}
 }

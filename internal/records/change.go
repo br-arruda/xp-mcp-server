@@ -27,6 +27,7 @@ const (
 	removeField
 	setSection
 	setBody
+	setTitle
 )
 
 // SetField writes a text, a number, the numbers of other items, tags, or a whole group of the settings.
@@ -43,7 +44,10 @@ func SetSection(name, text string) Edit {
 	return Edit{kind: setSection, name: name, value: text}
 }
 
-// SetBody replaces all that is below the fields, byte by byte.
+// SetTitle writes each line break of the title as <br>.
+func SetTitle(title string) Edit { return Edit{kind: setTitle, value: title} }
+
+// SetBody replaces all that is below the title, byte by byte.
 func SetBody(text string) Edit {
 	return Edit{kind: setBody, value: text}
 }
@@ -70,6 +74,8 @@ func (p Project) Change(file string, content []byte, edits ...Edit) ([]byte, err
 			text := textToWrite(edit.name, fmt.Sprint(edit.value))
 			texts = append(texts, given{edit.name, text})
 			err = p.setSection(&d, d.schemaOf(file), edit.name, text)
+		case setTitle:
+			err = d.setTitle(fmt.Sprint(edit.value))
 		case setBody:
 			err = p.setBody(&d, schemaOf(file), fmt.Sprint(edit.value))
 		}
@@ -425,10 +431,11 @@ func (p Project) setBody(d *document, accepted schema, text string) error {
 	if len(accepted.sections) > 0 && p.untold != nil {
 		return p.sectionsUnknown()
 	}
-	if lineEnd(d.lines[d.closing]) == "" {
-		d.lines[d.closing] += lineEnd(d.lines[0])
+	start := d.textStart(accepted)
+	if lineEnd(d.lines[start-1]) == "" {
+		d.lines[start-1] += lineEnd(d.lines[0])
 	}
-	d.replace(d.closing+1, len(d.lines), text)
+	d.replace(start, len(d.lines), text)
 	return nil
 }
 
@@ -445,9 +452,9 @@ type FieldChange struct {
 	Line   int
 }
 
-// FieldsChanged answers nothing for a file whose fields cannot be read. How a value is written, and what is
-// beside it, are no change.
-func FieldsChanged(before, after []byte) []FieldChange {
+// FieldsChanged answers also the title, as one more field, and nothing for a file whose fields cannot be read. How a value
+// is written, and what is beside it, are no change.
+func FieldsChanged(file string, before, after []byte) []FieldChange {
 	was, broken := open(before, nil)
 	is, brokenAfter := open(after, nil)
 	if broken != nil || brokenAfter != nil {
@@ -467,6 +474,13 @@ func FieldsChanged(before, after []byte) []FieldChange {
 			}
 			changes = append(changes, change)
 		}
+	}
+	if old := was.title(); schemaOf(file).isTitled && old != is.title() {
+		change := FieldChange{Name: "title", Before: old}
+		if line, isTitle := is.titleAt(); isTitle {
+			change.Line = line + 1
+		}
+		changes = append(changes, change)
 	}
 	return changes
 }

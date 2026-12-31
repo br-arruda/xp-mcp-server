@@ -14,30 +14,30 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
-// manyAtOnce moves two records, takes a file out of one of them and puts new ones in folders that do not exist.
+// manyAtOnce changes a record, takes a file out of another and puts new ones in folders that do not exist.
 func manyAtOnce(tree fs.FS) (gitstore.Change, error) {
-	_, err := fs.ReadFile(tree, "sample/it01/K002/old/main.go")
+	_, err := fs.ReadFile(tree, "sample/spikes/K002/old/main.go")
+	content, storyErr := fs.ReadFile(tree, story)
 	return gitstore.Change{
 		Message: "many",
-		Moves:   []records.Move{{From: story, To: "sample/it02/S001.md"}, {From: "sample/it01/K002", To: "sample/it02/K002"}},
-		Removed: []string{"sample/it02/K002/old/main.go"},
+		Removed: []string{"sample/spikes/K002/old/main.go"},
 		Files: []records.File{
-			{Path: "sample/it02/K002/src/a/main.go", Content: []byte("new")},
-			{Path: "sample/it01/K003/README.md", Content: []byte(spikeText)}, {Path: "sample/it01/K003/src/main.go", Content: []byte("new")},
+			{Path: story, Content: append(content, "more\n"...)}, {Path: "sample/spikes/K002/src/a/main.go", Content: []byte("new")},
+			{Path: "sample/spikes/K003/README.md", Content: []byte(spikeText)}, {Path: "sample/spikes/K003/src/main.go", Content: []byte("new")},
 		},
-	}, err
+	}, errors.Join(err, storyErr)
 }
 
 func twoIterationsWithASpike(t *testing.T) (gitstore.Store, string) {
 	t.Helper()
 	store, root := sample(t)
-	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
-	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
-	mustWrite(t, store, "code", "sample/it01/K002/old/main.go", "old")
+	mustWrite(t, store, "create iteration", "sample/iterations/02.md", "---\nstatus: open\n---\n# b\n")
+	mustWrite(t, store, "create spike", "sample/spikes/K002/README.md", spikeText)
+	mustWrite(t, store, "code", "sample/spikes/K002/old/main.go", "old")
 	return store, root
 }
 
-func TestManyMovesRemovalsAndNewFoldersAreOneCommit(t *testing.T) {
+func TestManyChangesRemovalsAndNewFoldersAreOneCommit(t *testing.T) {
 	for name, ignored := range map[string]string{"committed": "", "ignored by the person": "*.md\n"} {
 		t.Run(name, func(t *testing.T) {
 			store, root := twoIterationsWithASpike(t)
@@ -47,10 +47,9 @@ func TestManyMovesRemovalsAndNewFoldersAreOneCommit(t *testing.T) {
 				t.Fatalf("Write() error = %v", err)
 			}
 
-			checkCommits(t, root, "many D sample/it01/K002/README.md D sample/it01/K002/old/main.go "+
-				"A sample/it01/K003/README.md A sample/it01/K003/src/main.go D "+story+
-				" A sample/it02/K002/README.md A sample/it02/K002/src/a/main.go A sample/it02/S001.md")
-			if _, err := os.Stat(store.Path("sample/it02/K002/old")); !errors.Is(err, fs.ErrNotExist) {
+			checkCommits(t, root, "many D sample/spikes/K002/old/main.go A sample/spikes/K002/src/a/main.go "+
+				"A sample/spikes/K003/README.md A sample/spikes/K003/src/main.go M "+story)
+			if _, err := os.Stat(store.Path("sample/spikes/K002/old")); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("the folder of the file that was removed: %v, want none", err)
 			}
 		})
@@ -71,8 +70,8 @@ func TestManyChangesThatGitRefusesAreAllTakenBack(t *testing.T) {
 		t.Error("Write() error = nil, want the failure of git")
 	}
 	checkStatus(t, root, "")
-	checkContent(t, root, "sample/it01/K002/old/main.go", "old")
-	if _, err := os.Stat(store.Path("sample/it01/K003")); !errors.Is(err, fs.ErrNotExist) {
+	checkContent(t, root, "sample/spikes/K002/old/main.go", "old")
+	if _, err := os.Stat(store.Path("sample/spikes/K003")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the new folder: %v, want none", err)
 	}
 }
@@ -86,14 +85,14 @@ func TestAFileToRemoveThatChangedMeanwhileIsAskedAgain(t *testing.T) {
 			return gitstore.Change{}, refusal
 		}
 		change, err := manyAtOnce(tree)
-		byHand(t, root, "sample/it01/K002/old/main.go", "by hand")
+		byHand(t, root, "sample/spikes/K002/old/main.go", "by hand")
 		return change, err
 	}, noAnswer)
 
 	if !errors.Is(err, refusal) {
 		t.Errorf("Write() error = %v, want it to ask again", err)
 	}
-	checkContent(t, root, "sample/it01/K002/old/main.go", "by hand")
+	checkContent(t, root, "sample/spikes/K002/old/main.go", "by hand")
 	checkContent(t, root, story, before)
 }
 
@@ -101,7 +100,7 @@ func TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt(
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		store, root := twoIterationsWithASpike(t)
 		asOnTheSystem(t, root)
-		const script = "sample/it01/K002/old/main.go"
+		const script = "sample/spikes/K002/old/main.go"
 		becomes := func(message string) error {
 			return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 				content, err := fs.ReadFile(tree, script)
@@ -137,15 +136,13 @@ func TestAFileThatBecomesExecutableAloneIsAChangeAndIsTakenBackWhenGitRefusesIt(
 	})
 }
 
-func TestNothingIsWrittenMovedNorRemovedThroughAFolderThatIsALink(t *testing.T) {
-	const linked = "sample/it01/K002/linked"
+func TestNothingIsWrittenNorRemovedThroughAFolderThatIsALink(t *testing.T) {
+	const linked = "sample/spikes/K002/linked"
 	for name, change := range map[string]gitstore.Change{
 		"a file there":     {Files: []records.File{{Path: linked + "/main.go", Content: []byte("new")}}},
 		"a new file":       {Files: []records.File{{Path: linked + "/new.go", Content: []byte("new")}}},
 		"a new folder":     {Files: []records.File{{Path: linked + "/a/b/new.go", Content: []byte("new")}}},
 		"a file to remove": {Removed: []string{linked + "/main.go"}},
-		"a move into it":   {Moves: []records.Move{{From: story, To: linked + "/S001.md"}}},
-		"a move out of it": {Moves: []records.Move{{From: linked + "/main.go", To: "sample/it02/main.go"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, _ := twoIterationsWithASpike(t)
@@ -175,8 +172,8 @@ func TestNothingIsWrittenMovedNorRemovedThroughAFolderThatIsALink(t *testing.T) 
 
 func TestAFileThatTakesThePlaceOfAFolderOrTheOtherWayRoundIsTakenBackWhenGitRefusesIt(t *testing.T) {
 	store, root := twoIterationsWithASpike(t)
-	mustWrite(t, store, "a file", "sample/it01/K002/one", "one")
-	for _, places := range [][2]string{{"sample/it01/K002/old/main.go", "sample/it01/K002/old"}, {"sample/it01/K002/one", "sample/it01/K002/one/main.go"}} {
+	mustWrite(t, store, "a file", "sample/spikes/K002/one", "one")
+	for _, places := range [][2]string{{"sample/spikes/K002/old/main.go", "sample/spikes/K002/old"}, {"sample/spikes/K002/one", "sample/spikes/K002/one/main.go"}} {
 		from, to := places[0], places[1]
 		// No command takes the first message.
 		for _, message := range []string{"a\x00b", "other place"} {
@@ -195,14 +192,14 @@ func TestAFileThatTakesThePlaceOfAFolderOrTheOtherWayRoundIsTakenBackWhenGitRefu
 		}
 		checkContent(t, root, to, "new")
 	}
-	checkCommits(t, root, "other place D sample/it01/K002/one A sample/it01/K002/one/main.go")
+	checkCommits(t, root, "other place D sample/spikes/K002/one A sample/spikes/K002/one/main.go")
 }
 
 func TestAFileOrAFolderWithANameThatWindowsCannotHaveIsNotCreated(t *testing.T) {
 	for file, refused := range map[string]struct{ part, says string }{
-		"sample/it01/K002/old/a:b.go":     {"sample/it01/K002/old/a:b.go", `it has ":", which Windows does not allow in a name`},
-		"sample/it01/K002/con/main.go":    {"sample/it01/K002/con", "it is CON, a name that Windows keeps for a device"},
-		"sample/it01/K002/new./a/main.go": {"sample/it01/K002/new.", "it ends with a dot"},
+		"sample/spikes/K002/old/a:b.go":     {"sample/spikes/K002/old/a:b.go", `it has ":", which Windows does not allow in a name`},
+		"sample/spikes/K002/con/main.go":    {"sample/spikes/K002/con", "it is CON, a name that Windows keeps for a device"},
+		"sample/spikes/K002/new./a/main.go": {"sample/spikes/K002/new.", "it ends with a dot"},
 	} {
 		t.Run(file, func(t *testing.T) {
 			store, root := twoIterationsWithASpike(t)

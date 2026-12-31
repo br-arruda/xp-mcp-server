@@ -147,25 +147,9 @@ func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
 	return committed.Version < wanted.Version, err
 }
 
-// modelOf answers the model that the files of items among the paths use.
-func modelOf(read records.Project, paths []string) int {
-	var items []records.Item
-	version := records.FirstModel.Version
-	if slices.Contains(paths, read.Path) {
-		version = read.Settings.Model()
-	}
-	for _, item := range read.Items() {
-		if slices.Contains(paths, item.Path) {
-			items = append(items, item)
-		}
-	}
-	return max(version, records.ModelOf(items...))
-}
-
-// commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the
-// records.
-func (w writer) commitWithModel(version int, paths []string, message string) error {
-	raised, model, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
+// commitWithModel commits what was changed by hand, with the model of this xp when it is later than the one of the records.
+func (w writer) commitWithModel(paths []string, message string) error {
+	raised, model, undo, err := w.raiseModel(records.ModelMark{Version: records.LastModel, Release: w.release})
 	if err != nil {
 		return err
 	}

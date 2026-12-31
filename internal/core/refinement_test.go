@@ -34,9 +34,6 @@ func TestAnItemThatNeedsRefinementNeedsOnlyATitleWhereverItIs(t *testing.T) {
 			}
 		}
 	}
-	if got := modelHere(t); !strings.HasPrefix(got, "5\n") {
-		t.Errorf("the model = %q, want 5", got)
-	}
 }
 
 func TestAnItemThatNeedsRefinementNeitherStartsNorIsDone(t *testing.T) {
@@ -87,7 +84,7 @@ func TestTheMarkOfTheRefinementIsWrittenInAnEditorToo(t *testing.T) {
 		return workspace.ChangeItemFile(core.FileChange{Number: "1", Read: read.Content, Content: strings.Replace(read.Content, old, replacement, 1)})
 	}
 
-	if marked, err := save("title: a\n", "title: a\nneeds_refinement: true\n"); err != nil || !marked.NeedsRefinement {
+	if marked, err := save("status: pending\n", "status: pending\nneeds_refinement: true\n"); err != nil || !marked.NeedsRefinement {
 		t.Errorf("ChangeItemFile() = %+v, %v, want it to refine", marked, err)
 	}
 	if refined, err := save("needs_refinement: true\n", ""); err != nil || refined.NeedsRefinement {

@@ -9,6 +9,11 @@ func withWindowsLineEnds(text string) []byte {
 	return bytes.ReplaceAll([]byte(text), []byte("\n"), []byte("\r\n"))
 }
 
+// Of the spaces around a title markdown says nothing, and a line break is of one kind.
+func asATitle(given string) string {
+	return strings.Trim(strings.ReplaceAll(given, "\r\n", "\n"), " ")
+}
+
 var hostileTitles = []string{
 	"no", "yes", "on", "Y", "null", "~", "1.10", "42", "0x1F", "1e3", "1_000", "12:30:45", "2026-01-02", "=", "<<",
 	"key: value", "ends with a colon:", ": starts with one", "- starts with a dash", "# starts with a hash", "closes #12 # and 13",

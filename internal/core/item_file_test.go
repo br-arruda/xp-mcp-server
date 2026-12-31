@@ -8,7 +8,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
-const storyFile = "acme/repo/sample/it01/S001.md"
+const storyFile = "acme/repo/sample/stories/S001.md"
 
 func readFile(t *testing.T, workspace core.Workspace, number string) core.ItemFile {
 	t.Helper()
@@ -43,9 +43,9 @@ func TestTheFileOfAnItemIsWrittenWholeInOneCommitByteForByte(t *testing.T) {
 		t.Fatalf("ReadItemFile() = %+v, want the file as it is", read)
 	}
 	// So that the date of the change is another.
-	replaceByHand(t, "sample/it01/S001.md", "updated_at: "+read.Item.UpdatedAt, "updated_at: 2026-01-31 # mine")
+	replaceByHand(t, "sample/stories/S001.md", "updated_at: "+read.Item.UpdatedAt, "updated_at: 2026-01-31 # mine")
 	read = readFile(t, workspace, "1")
-	content := edited(t, read.Content, "title: Story\n", "# why\ntitle: 'Edited'   # so\n\n", "It works.", "It is edited.") + "\r\n## Notes\n\tç"
+	content := edited(t, read.Content, "status: pending\n", "# why\nstatus: 'pending'   # so\n\n", "# Story\n", "\n#  Edited  \n", "It works.", "It is edited.") + "\r\n## Notes\n\tç"
 	commits := strings.Count(lastCommits(t, "100"), "\n")
 
 	item, err := saveFile(workspace, read, content)
@@ -77,12 +77,12 @@ func TestWhatIsWrongInTheFileOfAnItemIsToldWithItsLineAndNothingIsWritten(t *tes
 	read := readFile(t, workspace, "1")
 	before := files(t)
 	for _, wrong := range []struct{ old, replacement, says string }{
-		{"title: Story\n", "title: Story\npriority: urgent\npoints: 4\n", "line 3: the field \"priority\" is \"urgent\"; write insane, high, normal, low or lowest\n" +
+		{"status: pending\n", "status: pending\npriority: urgent\npoints: 4\n", "line 3: the field \"priority\" is \"urgent\"; write insane, high, normal, low or lowest\n" +
 			"line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21"},
-		{"title: Story\n", "title: [\n", "this line is not valid YAML"},
-		{"title: Story\n", "title:\n", `line 2: the field "title" is empty`},
-		{"title: Story\n", "title: Story\ntime_box: 2h\n", `line 3: a story has no field "time_box"`},
-		{"title: Story\n", "title: Story\ndepends_on: [1]\n", "cannot depend on itself"},
+		{"status: pending\n", "status: pending\norigin: [\n", "is not valid YAML"},
+		{"# Story\n", "#\n", "line 7: the story has no title"},
+		{"status: pending\n", "status: pending\ntime_box: 2h\n", `line 3: a story has no field "time_box"`},
+		{"status: pending\n", "status: pending\ndepends_on: [1]\n", "cannot depend on itself"},
 		{"## Acceptance criteria", "## Criteria", `the section "## Acceptance criteria" is missing`},
 	} {
 		_, err := saveFile(workspace, read, edited(t, read.Content, wrong.old, wrong.replacement))
@@ -102,9 +102,9 @@ func TestWhatXPWritesIsNotChangedInTheFileAndTheRefusalSaysWhatDoesIt(t *testing
 	read := readFile(t, workspace, "1")
 	before := files(t)
 	for _, wrong := range []struct{ old, replacement, says string }{
-		{"status: in_progress", "status: donee", `line 3: the field "status" is written by xp alone; put back "in_progress"; "xp status 1 <status>" changes it`},
+		{"status: in_progress", "status: donee", `line 2: the field "status" is written by xp alone; put back "in_progress"; "xp status 1 <status>" changes it`},
 		{"status: in_progress\n", "", `the field "status" is written by xp alone; put back "in_progress"; "xp status 1 <status>" changes it`},
-		{"status: in_progress\n", "status: in_progress\nclosed_at: 2026-01-31\n", `line 4: the field "closed_at" is written by xp alone; take it out; "xp status 1 done" changes it`},
+		{"status: in_progress\n", "status: in_progress\nclosed_at: 2026-01-31\n", `line 3: the field "closed_at" is written by xp alone; take it out; "xp status 1 done" changes it`},
 		{"started_by: ana", "started_by: bia", `put back "ana"; "xp status --by <name> 1 in_progress" changes it`},
 		{"started_by: ana\n", "started_by: ana\nbranch: feat/a\n", `the field "branch" is written by xp alone; take it out; "xp status --branch <name> 1 in_progress" changes it`},
 		{"created_at: 2", "created_at: 1", `the field "created_at" is written by xp alone; put back "2`},
@@ -132,7 +132,7 @@ func TestInTheFileOfAClosedItemOnlyTheProseChanges(t *testing.T) {
 		}
 		changeStatus(t, workspace, change)
 		read := readFile(t, workspace, "1")
-		for _, wrong := range [][2]string{{"title: Story", "title: Edited"}, {"title: Story", "title: Story # so"}, {"It works.", "It is edited."}, {"status: " + status, "status: pending"}} {
+		for _, wrong := range [][2]string{{"# Story", "# Edited"}, {"# Story", "# Story, so"}, {"It works.", "It is edited."}, {"status: " + status, "status: pending"}} {
 			_, err := saveFile(workspace, read, edited(t, read.Content, wrong[0], wrong[1]))
 			checkRefused(t, "ChangeItemFile()", err, "story 1 is "+status+" since ", "never changes again; its text may still change outside its sections")
 		}
@@ -148,12 +148,12 @@ func TestAFileChangedSinceItWasReadIsNotReplacedAndTheRefusalShowsIt(t *testing.
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	read := readFile(t, workspace, "1")
-	writeByHand(t, "sample/it01/S001.md", read.Content+"By hand.\n")
+	writeByHand(t, "sample/stories/S001.md", read.Content+"By hand.\n")
 
 	// What is wrong in it is of no use to correct any more.
-	_, err := saveFile(workspace, read, edited(t, read.Content, "title: Story", "title:"))
+	_, err := saveFile(workspace, read, edited(t, read.Content, "# Story", "#"))
 
-	checkRefused(t, "ChangeItemFile()", err, "story 1 changed since it was read, and nothing was changed; this is "+pathOf("sample/it01/S001.md")+" now:\n"+read.Content+"By hand.")
+	checkRefused(t, "ChangeItemFile()", err, "story 1 changed since it was read, and nothing was changed; this is "+pathOf("sample/stories/S001.md")+" now:\n"+read.Content+"By hand.")
 	if _, corrects := errors.AsType[core.NotAccepted](err); corrects {
 		t.Errorf("%v is told as what the person can correct", err)
 	}
@@ -164,7 +164,7 @@ func TestAFileChangedSinceItWasReadIsNotReplacedAndTheRefusalShowsIt(t *testing.
 
 func TestAFileThatHasToBeCorrectedByHandIsNotOpened(t *testing.T) {
 	for file, change := range map[string][2]string{
-		"sample/it01/S001.md": {"title: Story", "title: Story\npoints: 4"}, "sample/project.md": {"\n---\n", "\nsections: none\n---\n"},
+		"sample/stories/S001.md": {"status: pending", "status: pending\npoints: 4"}, "sample/project.md": {"\n---\n", "\nsections: none\n---\n"},
 	} {
 		workspace := newProject(t)
 		createStory(t, workspace, "1", "Story")

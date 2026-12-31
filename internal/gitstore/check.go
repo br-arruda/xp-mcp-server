@@ -422,7 +422,7 @@ func (w writer) checkChange(change Change, seen map[string][]byte) error {
 	files := make([]checked, len(change.Files))
 	for n, file := range change.Files {
 		files[n] = checked{file: w.fromRoot(file.Path), after: content{mode: "100644", text: file.Content}}
-		if before, existed := seen[change.sourceOf(file.Path)]; existed {
+		if before, existed := seen[file.Path]; existed {
 			files[n].before = content{mode: "100644", text: before}
 		}
 	}

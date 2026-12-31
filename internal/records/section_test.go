@@ -8,7 +8,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-const storyTop = "---\ntitle: a\nstatus: pending\npriority: high\n---\n"
+const storyTop = "---\nstatus: pending\npriority: high\n---\n# a\n"
 
 func TestChangingASectionKeepsTheOnesAfterACodeFence(t *testing.T) {
 	for name, text := range map[string]string{
@@ -64,7 +64,7 @@ func TestABlockThatNeverClosesIsAProblemWhereItOpens(t *testing.T) {
 		{"a\n\n<!-- b\n", 10, "HTML"},
 	} {
 		tree := sampleTree()
-		tree[spikePath].Data = []byte("---\ntitle: a\nstatus: done\npriority: high\ntime_box: 2h\n---\n## Uncertainties\n" +
+		tree[spikePath].Data = []byte("---\nstatus: done\npriority: high\ntime_box: 2h\n---\n# a\n## Uncertainties\n" +
 			c.opening + "## Findings\nYes.\n")
 		project := read(t, tree)
 
@@ -86,7 +86,7 @@ func TestASectionBeforeTheOneWithAnOpenFenceCanBeChanged(t *testing.T) {
 	checkReplaced(t, before, got, "criteria\na\n", "criteria\n- [ ] b\n")
 }
 
-const spikeTop = "---\ntitle: a\nstatus: done\npriority: high\ntime_box: 2h\n---\n## Uncertainties\n"
+const spikeTop = "---\nstatus: done\npriority: high\ntime_box: 2h\n---\n# a\n## Uncertainties\n"
 
 func TestALineThatLooksLikeAHeadingAndIsNotOneIsAProblemAndIsNeverReplaced(t *testing.T) {
 	for name, c := range map[string]struct {

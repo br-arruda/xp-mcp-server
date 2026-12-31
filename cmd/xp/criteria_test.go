@@ -42,7 +42,7 @@ func TestWhatThePersonTicksInTheEditorNeedsNoDayAndWhatComesFromAFileDoes(t *tes
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "edit", "--acceptance-criteria", criteriaGiven, "1")
-	_, body := splitRecord(t, recordPath("feature-a/it01/S001.md"))
+	_, body := splitRecord(t, recordPath("feature-a/stories/S001.md"))
 	ticked := strings.Replace(body, "[ ] (client)", "[x] (client)", 1)
 	file := t.TempDir() + "/text.md"
 	mustWrite(t, file, ticked)
@@ -54,7 +54,7 @@ func TestWhatThePersonTicksInTheEditorNeedsNoDayAndWhatComesFromAFileDoes(t *tes
 	for _, edit := range [][]string{{"edit", "1"}, {"edit", "text", "1"}} {
 		standInEditor(t, replaces(t, "", "[ ] (client)", "[x] (client)"))
 		mustRun(t, checkout, edit...)
-		if text := mustRead(t, recordPath("feature-a/it01/S001.md")); !strings.Contains(text, "\n- [x] (client) Three.\n") {
+		if text := mustRead(t, recordPath("feature-a/stories/S001.md")); !strings.Contains(text, "\n- [x] (client) Three.\n") {
 			t.Errorf("after xp %q the file is\n%s\nwant the tick of the person", edit, text)
 		}
 		mustRun(t, checkout, "edit", "--not-met", "3", "1")

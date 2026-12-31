@@ -20,11 +20,12 @@ func marked(_, ours, theirs string) (string, bool, error) {
 
 const whole = `---
 # of the person
-title: a
+origin: a
 status: pending # why
 priority: high
 updated_at: 2026-01-01
 ---
+# it
 
 ## Acceptance criteria
 
@@ -41,29 +42,32 @@ func TestTwoVersionsOfARecordJoinByFieldAndBySection(t *testing.T) {
 		"fields beside each other": {
 			ours: with("pending", "in_progress"), theirs: with("priority: high", "priority: low"), want: with("pending", "in_progress", "priority: high", "priority: low"),
 		},
-		"the same change on both":  {ours: with("title: a", "title: b"), theirs: with("title: a", "title: b", "old", "new"), want: with("title: a", "title: b", "old", "new")},
+		"the same change on both":  {ours: with("origin: a", "origin: b"), theirs: with("origin: a", "origin: b", "old", "new"), want: with("origin: a", "origin: b", "old", "new")},
 		"the later of the changes": {ours: with("-01\n", "-03\n", "old", "new"), theirs: with("-01\n", "-02\n", "first", "1st"), want: with("-01\n", "-03\n", "old", "new", "first", "1st")},
 		"a field of one side, and one taken out of the other": {
 			ours: with("priority: high\n", ""), theirs: with("priority: high\n", "priority: high\n# mine\ncolor: red\n"), want: with("priority: high\n", "# mine\ncolor: red\n"),
 		},
 		"a field more on each side": {
-			ours: with("title: a\n", "title: a\nx: 1\n"), theirs: with("title: a\n", "title: a\ny: 1\n"), want: with("title: a\n", "title: a\ny: 1\nx: 1\n"),
+			ours: with("origin: a\n", "origin: a\nx: 1\n"), theirs: with("origin: a\n", "origin: a\ny: 1\n"), want: with("origin: a\n", "origin: a\ny: 1\nx: 1\n"),
 		},
-		"a comment and its field": {ours: with("# of the person", "# of a person"), theirs: with("title: a", "title: b"), want: with("# of the person", "# of a person", "title: a", "title: b")},
+		"a comment and its field": {ours: with("# of the person", "# of a person"), theirs: with("origin: a", "origin: b"), want: with("# of the person", "# of a person", "origin: a", "origin: b")},
 		"another order and another value": {
-			ours: with("title: a\nstatus: pending # why\n", "status: pending # why\ntitle: a\n"), theirs: with("title: a", "title: b"),
-			want: with("title: a\nstatus: pending # why\n", "status: pending # why\ntitle: b\n"),
+			ours: with("origin: a\nstatus: pending # why\n", "status: pending # why\norigin: a\n"), theirs: with("origin: a", "origin: b"),
+			want: with("origin: a\nstatus: pending # why\n", "status: pending # why\norigin: b\n"),
 		},
 		"another value and another order": {
-			ours: with("title: a", "title: b"), theirs: with("title: a\nstatus: pending # why\n", "status: pending # why\ntitle: a\n"),
-			want: with("title: a\nstatus: pending # why\n", "status: pending # why\ntitle: b\n"),
+			ours: with("origin: a", "origin: b"), theirs: with("origin: a\nstatus: pending # why\n", "status: pending # why\norigin: a\n"),
+			want: with("origin: a\nstatus: pending # why\n", "status: pending # why\norigin: b\n"),
+		},
+		"the title and the text below it": {
+			ours: with("# it\n", "# that\n"), theirs: with("# it\n", "# it\nSome text.\n"), want: with("# it\n", "# that\nSome text.\n"),
 		},
 		"the last section and one after it": {
 			ours: with("old", "new"), theirs: whole + "\n## Result\n\ngood\n", want: with("old", "new") + "\n## Result\n\ngood\n",
 		},
-		"the line ends of one side": {ours: with("\n", "\r\n"), theirs: with("title: a", "title: b"), want: with("title: a", "title: b", "\n", "\r\n")},
+		"the line ends of one side": {ours: with("\n", "\r\n"), theirs: with("origin: a", "origin: b"), want: with("origin: a", "origin: b", "\n", "\r\n")},
 		"the line ends of the other, and no end of the last line": {
-			ours: with("title: a", "title: b"), theirs: strings.TrimSuffix(with("\n", "\r\n"), "\r\n"), want: strings.TrimSuffix(with("title: a", "title: b", "\n", "\r\n"), "\r\n"),
+			ours: with("origin: a", "origin: b"), theirs: strings.TrimSuffix(with("\n", "\r\n"), "\r\n"), want: strings.TrimSuffix(with("origin: a", "origin: b", "\n", "\r\n"), "\r\n"),
 		},
 		"the last line has no end, and the other side writes more": {
 			base: strings.TrimSuffix(whole, "\n"), ours: strings.TrimSuffix(with("old", "new"), "\n"), theirs: whole + "\n## Result\n\ngood\n",
@@ -93,8 +97,11 @@ func TestOnlyWhatBothChangedIsShownAsAConflict(t *testing.T) {
 	with := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(whole) }
 	for name, test := range map[string]struct{ ours, theirs, want string }{
 		"a field": {
-			ours: with("title: a", "title: b", "pending", "done"), theirs: with("title: a", "title: c", "old", "new"),
-			want: with("title: a", "<\ntitle: b\n=\ntitle: c\n>", "pending", "done", "old", "new"),
+			ours: with("origin: a", "origin: b", "pending", "done"), theirs: with("origin: a", "origin: c", "old", "new"),
+			want: with("origin: a", "<\norigin: b\n=\norigin: c\n>", "pending", "done", "old", "new"),
+		},
+		"the title": {
+			ours: with("# it", "# that"), theirs: with("# it", "# this"), want: with("# it\n", "<\n# that\n=\n# this\n>\n"),
 		},
 		"the text of a section": {
 			ours: with("old", "mine"), theirs: with("old", "theirs", "first", "1st"),
@@ -142,9 +149,34 @@ func TestWhatTheLinesWouldJoinIsStillAConflict(t *testing.T) {
 	}
 }
 
+func TestAnItemConcludedOnOneSideAndMovedOnTheOtherIsAConflict(t *testing.T) {
+	in := func(iteration, status string) string {
+		return strings.NewReplacer("origin: a\n", "origin: a\n"+iteration, "status: pending # why\n", status).Replace(whole)
+	}
+	const first, second, pending, done = "iteration: 1\n", "iteration: 2\n", "status: pending\n", "status: done\nclosed_at: 2026-01-01\n"
+	for name, test := range map[string]struct{ base, ours, theirs, want string }{
+		"concluded here, moved there":            {in(first, pending), in(first, done), in(second, pending), in("<\n"+first+"=\n"+second+">\n", done)},
+		"moved here, concluded there":            {in(first, pending), in(second, pending), in(first, done), in("<\n"+second+"=\n"+first+">\n", done)},
+		"concluded here, unplanned there":        {in(first, pending), in(first, done), in("", pending), in("<\n"+first+"=\n>\n", done)},
+		"planned here, discarded in the backlog": {in("", pending), in(first, pending), in("", done), in("<\n"+first+"=\n>\n", done)},
+	} {
+		got, clean, err := records.Join([]byte(test.base), []byte(test.ours), []byte(test.theirs), marked)
+
+		if err != nil || clean || string(got) != test.want {
+			t.Errorf("%s: Join() = %v, %v\n%s\nwant the conflict\n%s", name, clean, err, got, test.want)
+		}
+	}
+
+	both := in(second, done)
+	got, clean, err := records.Join([]byte(in(first, pending)), []byte(both), []byte(strings.Replace(in(first, pending), "old", "new", 1)), marked)
+	if want := strings.Replace(both, "old", "new", 1); err != nil || !clean || string(got) != want {
+		t.Errorf("moved and concluded on one side: Join() = %v, %v\n%s\nwant\n%s", clean, err, got, want)
+	}
+}
+
 func TestATextWhoseSectionsCannotBeToldIsOne(t *testing.T) {
 	ours, theirs := strings.Replace(whole, "first\n", "first\n```\n", 1), strings.Replace(whole, "old", "new", 1)
-	fields, _, _ := strings.Cut(whole, "---\n\n")
+	fields, _, _ := strings.Cut(whole, "---\n# it")
 	fields += "---\n"
 
 	got, clean, err := records.Join([]byte(whole), []byte(ours), []byte(theirs), marked)
@@ -156,7 +188,7 @@ func TestATextWhoseSectionsCannotBeToldIsOne(t *testing.T) {
 }
 
 func TestOnlyTheTextOfASectionGoesToTheLinesWithWhatItWas(t *testing.T) {
-	base := strings.Replace(whole, "title: a", "title: |\n  a\n  b\n  c", 1)
+	base := strings.Replace(whole, "origin: a", "origin: |\n  a\n  b\n  c", 1)
 	ours, theirs := strings.NewReplacer("  a", "  1", "old", "mine").Replace(base), strings.NewReplacer("  c", "  3", "old", "theirs").Replace(base)
 	var bases []string
 
@@ -173,9 +205,9 @@ func TestOnlyTheTextOfASectionGoesToTheLinesWithWhatItWas(t *testing.T) {
 func TestLineEndsOfTwoKindsInOneFileStayEachAsItIs(t *testing.T) {
 	mixed := strings.Replace(whole, "first\n", "first\r\n", 1)
 
-	got, clean, err := records.Join([]byte(mixed), []byte(strings.Replace(mixed, "old", "new", 1)), []byte(strings.Replace(mixed, "title: a", "title: b", 1)), marked)
+	got, clean, err := records.Join([]byte(mixed), []byte(strings.Replace(mixed, "old", "new", 1)), []byte(strings.Replace(mixed, "origin: a", "origin: b", 1)), marked)
 
-	if want := strings.NewReplacer("old", "new", "title: a", "title: b").Replace(mixed); err != nil || !clean || string(got) != want {
+	if want := strings.NewReplacer("old", "new", "origin: a", "origin: b").Replace(mixed); err != nil || !clean || string(got) != want {
 		t.Errorf("Join() = %v, %v, %q, want %q", clean, err, got, want)
 	}
 }

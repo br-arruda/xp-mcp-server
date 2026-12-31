@@ -3,7 +3,6 @@ package core_test
 import (
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -105,14 +104,11 @@ func storiesAtRandom(t *testing.T, random *rand.Rand) (wanted waiting, here [mos
 			}
 		}
 		here[n] = random.IntN(4) > 0
-		place, other := fmt.Sprintf("sample/it01/S%03d.md", n), fmt.Sprintf("sample/it02/S%03d.md", n)
-		if !here[n] {
-			place, other = other, place
+		iteration := "2"
+		if here[n] {
+			iteration = "1"
 		}
-		if err := os.RemoveAll(pathOf(other)); err != nil {
-			t.Fatal(err)
-		}
-		writeByHand(t, place, "---\ntitle: a\nstatus: pending\ndepends_on: ["+strings.Join(needs, ", ")+"]\n---\n\n## Acceptance criteria\n\na\n")
+		writeByHand(t, fmt.Sprintf("sample/stories/S%03d.md", n), "---\nstatus: pending\niteration: "+iteration+"\ndepends_on: ["+strings.Join(needs, ", ")+"]\n---\n# a\n\n## Acceptance criteria\n\na\n")
 	}
 	wanted.follow()
 	return wanted, here
@@ -144,7 +140,7 @@ func readTracks(t *testing.T, tracks []string) (drawn waiting, shown [mostStorie
 func TestANumberOfTwoFilesIsOnceInTheTracks(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "", "high", " 2")
-	writeByHand(t, "sample/it01/K002/README.md", "---\ntitle: a\nstatus: pending\ntime_box: 2h\ndepends_on: [1]\n---\n\n## Uncertainties\n\na\n")
+	writeByHand(t, "sample/spikes/K002/README.md", "---\nstatus: pending\niteration: 1\ntime_box: 2h\ndepends_on: [1]\n---\n# a\n\n## Uncertainties\n\na\n")
 
 	whole, err := workspace.ReadIteration("", "1", "")
 

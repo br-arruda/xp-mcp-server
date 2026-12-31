@@ -15,17 +15,13 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
-	"github.com/br-arruda/xp-mcp-server/internal/system"
 )
 
 // The secret is what a person saves after the hooks looked, and before git takes the file.
 func TestWhatIsSavedInTheMomentOfTheCommitIsNotRecordedUnseen(t *testing.T) {
-	const (
-		script = "sample/it01/K002/old/main.go"
-		moved  = "sample/it02/K002/old/main.go"
-	)
+	const script = "sample/spikes/K002/old/main.go"
 	other := func(fs.FS) (gitstore.Change, error) {
-		return gitstore.Change{Message: "other", Files: []records.File{{Path: "sample/it01/S009.md", Content: []byte(before)}}}, nil
+		return gitstore.Change{Message: "other", Files: []records.File{{Path: "sample/stories/S009.md", Content: []byte(before)}}}, nil
 	}
 	for name, test := range map[string]struct {
 		byHand map[string]string
@@ -45,9 +41,6 @@ func TestWhatIsSavedInTheMomentOfTheCommitIsNotRecordedUnseen(t *testing.T) {
 			_, err := fs.ReadFile(tree, story)
 			return gitstore.Change{Message: "by xp", Files: []records.File{{Path: story, Content: []byte(before + "by xp\n")}}}, err
 		}, story, before + "by xp\n", false},
-		"of code that xp moves": {nil, func(fs.FS) (gitstore.Change, error) {
-			return gitstore.Change{Message: "move", Moves: []records.Move{{From: "sample/it01/K002", To: "sample/it02/K002"}}}, nil
-		}, moved, "old", false},
 	} {
 		for _, moment := range []string{"add --force", "commit --quiet"} {
 			t.Run(name+" before "+moment, func(t *testing.T) {
@@ -92,7 +85,7 @@ func TestWhatIsSavedInTheMomentOfTheCommitIsNotRecordedUnseen(t *testing.T) {
 						t.Errorf("git has %q of the file, the newest first, want what the hooks saw, %q", got, want)
 					}
 					checkNowhere(t, root, gittest.Secret, "")
-					if test.file == moved || test.file == script {
+					if test.file == script {
 						if mode := modeInGit(t, root, test.file); mode != "100755" {
 							t.Errorf("the mode in git is %s, want the one that it had", mode)
 						}
@@ -118,70 +111,11 @@ func TestTheLineEndingsAreRecordedAsTheAttributesOfThePersonSayAlsoWithTheHooks(
 			byHand(t, root, story, strings.ReplaceAll(before, "\n", "\r\n"))
 			byHand(t, root, secondStory, strings.ReplaceAll(before, "\n", "\r\n"))
 
-			mustWrite(t, store, "other", "sample/it01/S009.md", before)
+			mustWrite(t, store, "other", "sample/stories/S009.md", before)
 
 			if got := gittest.Git(t, root, "show", "HEAD:"+ofRepository+secondStory); got != before {
 				t.Errorf("git has %q, want the line endings that the attributes ask for", got)
 			}
-		})
-	}
-}
-
-func TestAMoveKeepsWhatGitHasOfAFileWhateverItsAttributes(t *testing.T) {
-	const crlf = "---\r\ntitle: a\r\nstatus: pending\r\n---\r\n"
-	quoted := "\"a\\é.md"
-	if system.Windows() {
-		// Git quotes also a letter that is not of ASCII, and Windows has no name with the others.
-		quoted = "é.md"
-	}
-	for name, test := range map[string]struct {
-		attributes, file, content string
-		// Added after the file was committed, so that git has the file as it is in the folder.
-		isLater bool
-	}{
-		"of another encoding":                {"*.ps1 text working-tree-encoding=UTF-16LE eol=lf\n", "a.ps1", "h\x00i\x00!\x00\n\x00", false},
-		"of one with an odd length in git":   {"*.ps1 text working-tree-encoding=UTF-16LE eol=lf\n", "a.ps1", "h\x00i\x00!\x00", false},
-		"of one that begins with a mark":     {"*.ps1 text working-tree-encoding=UTF-16\n", "a.ps1", "\xff\xfeh\x00i\x00\n\x00", false},
-		"of letters of one byte":             {"*.ps1 text working-tree-encoding=ISO-8859-1\n", "a.ps1", "caf\xe9\n", false},
-		"of text with the ends of Windows":   {"*.md text\n", "notes.md", crlf, false},
-		"of text that was there before them": {"*.md text\n", "notes.md", crlf, true},
-		"of text that git tells by itself":   {"* text=auto\n", "notes.md", crlf, true},
-		"of a name that git quotes":          {"*.md text\n", quoted, crlf, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			store, root := twoIterationsWithASpike(t)
-			prepare(t, store, hooksFile, markdownFile)
-			gittest.AcceptHooksAsTheyAre(t, root)
-			preCommit := gittest.FalsePreCommit(t)
-			from, to := "sample/it01/K002/", "sample/it02/K002/"
-			attributes := func() { byHand(t, root, from+".gitattributes", test.attributes) }
-			if !test.isLater {
-				attributes()
-			}
-			byHand(t, root, from+test.file, test.content)
-			mustWrite(t, store, "other", story, titled("b"))
-			if test.isLater {
-				attributes()
-				mustWrite(t, store, "another", story, titled("c"))
-			}
-			object := func(folder string) string {
-				return gittest.Git(t, root, "rev-parse", "HEAD:"+ofRepository+folder+test.file)
-			}
-			was := object(from)
-
-			err := store.WithHooks(true).Write("sample", func(fs.FS) (gitstore.Change, error) {
-				return gitstore.Change{Message: "move", Moves: []records.Move{{From: strings.TrimSuffix(from, "/"), To: strings.TrimSuffix(to, "/")}}}, nil
-			}, noAnswer)
-
-			if err != nil {
-				t.Fatalf("Write() error = %v", err)
-			}
-			if !test.isLater && object(to) != was {
-				t.Errorf("git has %q of the file that moved, want what it had", gittest.Git(t, root, "show", "HEAD:"+ofRepository+to+test.file))
-			}
-			checkContent(t, root, to+test.file, test.content)
-			checkStatus(t, root, "")
-			checkHookCalls(t, preCommit)
 		})
 	}
 }
@@ -257,45 +191,9 @@ func TestAFileSavedBackAsItWasCommittedAndThenAgainStopsNothing(t *testing.T) {
 	}
 }
 
-func TestAMoveKeepsTheLinksInTheCodeOfASpikeWhereverTheyLead(t *testing.T) {
-	const from, to = "sample/it01/K002", "sample/it02/K002"
-	store, root := twoIterationsWithASpike(t)
-	links := map[string]string{
-		"folder": "old", "file": "old/main.go", "nothing": "gone", "out": "../S001.md", "whole": filepath.ToSlash(store.Path(story)),
-	}
-	for name, target := range links {
-		if err := os.Symlink(target, store.Path(from, name)); err != nil && system.Windows() {
-			t.Skip("this Windows lets no link be made")
-		} else if err != nil {
-			t.Fatal(err)
-		}
-	}
-	mustWrite(t, store, "other", story, titled("b"))
-	prepare(t, store, hooksFile, markdownFile)
-	gittest.AcceptHooksAsTheyAre(t, root)
-	preCommit := gittest.FalsePreCommit(t)
-	was := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+from)
-	if strings.Count(was, "120000 ") != len(links) {
-		t.Fatalf("git has\n%s\nwant the %d links", was, len(links))
-	}
-
-	err := store.WithHooks(true).Write("sample", func(fs.FS) (gitstore.Change, error) {
-		return gitstore.Change{Message: "move", Moves: []records.Move{{From: from, To: to}}}, nil
-	}, noAnswer)
-
-	if err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-	if got := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+to); got != was {
-		t.Errorf("git has\n%s\nwant what it had\n%s", got, was)
-	}
-	checkStatus(t, root, "")
-	checkHookCalls(t, preCommit)
-}
-
 func TestWhatGitShowsAsChangedAndCannotCommitIsNamed(t *testing.T) {
 	store, root := twoIterationsWithASpike(t)
-	const inside = "sample/it01/K002/lib"
+	const inside = "sample/spikes/K002/lib"
 	byHand(t, root, inside+"/a.txt", "a")
 	another := store.Path(inside)
 	gittest.Git(t, another, "init", "--quiet")
@@ -313,7 +211,7 @@ func TestWhatGitShowsAsChangedAndCannotCommitIsNamed(t *testing.T) {
 }
 
 func TestWithTheHooksAChangedRepositoryInTheCodeOfASpikeIsNamedUntilThePersonCommitsIt(t *testing.T) {
-	const from, to = "sample/it01/K002", "sample/it02/K002"
+	const from = "sample/spikes/K002"
 	commitInside := func(t *testing.T, another string) {
 		gittest.Git(t, another, "add", "a.txt")
 		gittest.Git(t, another, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a")
@@ -348,20 +246,15 @@ func TestWithTheHooksAChangedRepositoryInTheCodeOfASpikeIsNamedUntilThePersonCom
 			store = store.WithHooks(true)
 			test.change(t, another)
 			was := commits(t, root)
-			move := func() error {
-				return store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-					return gitstore.Change{Message: "move", Moves: []records.Move{{From: from, To: to}}}, nil
-				}, noAnswer)
-			}
 
-			for _, err := range []error{write(store, "other", story, titled("b")), move()} {
-				if err == nil {
-					t.Fatal("the write was not refused")
-				}
-				for _, want := range []string{another, "so nothing was written", "with git in " + root, "try again"} {
-					if !strings.Contains(err.Error(), want) {
-						t.Errorf("Write() error = %v, want %q in it", err, want)
-					}
+			err := write(store, "other", story, titled("b"))
+
+			if err == nil {
+				t.Fatal("the write was not refused")
+			}
+			for _, want := range []string{another, "so nothing was written", "with git in " + root, "try again"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("Write() error = %v, want %q in it", err, want)
 				}
 			}
 
@@ -374,10 +267,7 @@ func TestWithTheHooksAChangedRepositoryInTheCodeOfASpikeIsNamedUntilThePersonCom
 			}
 			commitByPerson(t, root, ofRepository+from+"/lib")
 			mustWrite(t, store, "other", story, titled("b"))
-			if err := move(); err != nil {
-				t.Errorf("the move after the person committed the folder: %v", err)
-			}
-			held := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+to)
+			held := gittest.Git(t, root, "ls-tree", "-r", "HEAD:"+ofRepository+from)
 			if strings.Contains(held, "160000 commit") == test.isGone {
 				t.Errorf("git has\n%s\nwant the other repository there: %v", held, !test.isGone)
 			}

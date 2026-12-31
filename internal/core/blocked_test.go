@@ -78,7 +78,7 @@ func TestABlockedItemInProgressGoesBackToWhereItWasAndItsEndTakesTheBlockAway(t 
 		if ended := changeStatus(t, workspace, end); ended.Blocked != "" || ended.BlockedAt != "" {
 			t.Errorf("%s = %+v, want no block", end.Status, ended)
 		}
-		if file := files(t)[fmt.Sprintf("acme/repo/sample/it01/S00%s.md", end.Number)]; strings.Contains(file, "blocked") {
+		if file := files(t)[fmt.Sprintf("acme/repo/sample/stories/S00%s.md", end.Number)]; strings.Contains(file, "blocked") {
 			t.Errorf("the file is\n%s\nwant nothing of the block", file)
 		}
 	}
@@ -93,7 +93,7 @@ func TestABlockIsWrittenAndTakenAwayInTheFileAndXPKeepsItsDate(t *testing.T) {
 		return saveFile(workspace, read, edited(t, read.Content, pairs...))
 	}
 
-	blocked, err := save("title: Story\n", "title: Story\nblocked: "+machine+"\n")
+	blocked, err := save("status: pending\n", "status: pending\nblocked: "+machine+"\n")
 	if err != nil || blocked.Blocked != machine || blocked.BlockedAt == "" || blocked.BlockedAt != blocked.UpdatedAt {
 		t.Fatalf("ChangeItemFile() = %+v, %v, want the block with its date", blocked, err)
 	}
@@ -121,7 +121,7 @@ func TestABlockIsWrittenAndTakenAwayInTheFileAndXPKeepsItsDate(t *testing.T) {
 func TestANewFileOfAFolderMayBeBlocked(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "1")
-	saved["S9.md"] = "---\ntitle: Nine\nblocked: " + machine + "\n---\n\n## Acceptance criteria\n\n- a\n"
+	saved["stories/S9.md"] = "---\nblocked: " + machine + "\n---\n# Nine\n\n## Acceptance criteria\n\n- a\n"
 
 	changeFolder(t, workspace, read, saved)
 

@@ -11,7 +11,7 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 )
 
-const spikeFile = "sample/it01/K003/README.md"
+const spikeFile = "sample/spikes/K003/README.md"
 
 func started(content, host string) string {
 	return strings.Replace(content, "status: pending\n", "status: in_progress\nstarted_at: 2026-12-16T10:00:00.000Z\nstarted_on: "+host+"\nstarted_by: ana\n", 1)
@@ -24,7 +24,7 @@ func onDesk(itemType string, number int) gitstore.AlreadyStarted {
 func TestOfTwoHostsThatStartedTheSameItemsTheOneThatArrivesLastIsToldAndKeepsItsOtherChanges(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	mustWrite(t, here.Store, "create spike", spikeFile, spikeText)
-	mustWrite(t, here.Store, "notes", "sample/it01/K003/notes.md", spikeText)
+	mustWrite(t, here.Store, "notes", "sample/spikes/K003/notes.md", spikeText)
 	here.mustExchange(t)
 	there.mustExchange(t)
 	for name, h := range map[string]host{"desk": there, "laptop": here} {
@@ -53,7 +53,7 @@ func TestOfTwoHostsThatStartedTheSameItemsTheOneThatArrivesLastIsToldAndKeepsIts
 
 func TestAStartThatWasLostIsToldAlsoWhenSomethingElseCannotBeJoined(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	const second = "sample/it01/S002.md"
+	const second = "sample/stories/S002.md"
 	for name, h := range map[string]host{"desk": there, "laptop": here} {
 		mustWrite(t, h.Store, "start", story, started(before, name))
 		mustWrite(t, h.Store, "title", second, titled("from "+name))
@@ -70,7 +70,7 @@ func TestAStartThatWasLostIsToldAlsoWhenSomethingElseCannotBeJoined(t *testing.T
 
 func TestAStartThatWasLostIsToldAlsoInAPauseWhichEndsWhenItWould(t *testing.T) {
 	here, there := inConflict(t)
-	const second = "sample/it01/S002.md"
+	const second = "sample/stories/S002.md"
 	mustWrite(t, there.Store, "start", second, started(titled("two from there"), "desk"))
 	there.mustExchange(t)
 	mustWrite(t, here.Store, "start", second, started(titled("b"), "laptop"))

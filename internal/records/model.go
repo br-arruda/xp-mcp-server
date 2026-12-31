@@ -13,7 +13,7 @@ import (
 const ModelFile = "xp-model"
 
 // LastModel is the version of the model of the records that this xp writes; it only reads records of a later one.
-const LastModel = 5
+const LastModel = 6
 
 // UpToModel says to the person and to an assistant what this xp writes.
 func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
@@ -60,59 +60,6 @@ func ReadModel(content []byte) (ModelMark, error) {
 		mark.Release = given
 	}
 	return mark, nil
-}
-
-// modelChange is a version of the model, with what a record that uses what came with it has. A change of the model
-// that comes next is one more of them.
-type modelChange struct {
-	version  int
-	isUsedBy func(Item) bool
-}
-
-var modelChanges = []modelChange{
-	{version: 2, isUsedBy: func(item Item) bool {
-		return item.Type == bug || item.Blocked != "" || len(item.Tags) > 0
-	}},
-	{version: 3, isUsedBy: func(item Item) bool {
-		return item.Priority == insane || item.Priority == lowest || item.Holder != Holder{}
-	}},
-	{version: 5, isUsedBy: func(item Item) bool { return item.IsUnplanned() || item.NeedsRefinement }},
-}
-
-// ModelOf answers the last version of the model whose news one of the items uses.
-func ModelOf(items ...Item) int {
-	version := FirstModel.Version
-	for _, change := range modelChanges {
-		for _, item := range items {
-			if change.isUsedBy(item) {
-				version = max(version, change.version)
-				break
-			}
-		}
-	}
-	return version
-}
-
-// Model answers the last version of the model whose news the project uses.
-func (p Project) Model() int {
-	return max(p.Settings.Model(), ModelOf(p.Items()...))
-}
-
-const (
-	modelWithWorktrees  = 3
-	modelWithVisibility = 4
-)
-
-// Model answers the version of the model that brought what the settings say.
-func (s Settings) Model() int {
-	switch {
-	case s.Visibility != "" || s.Citations != "":
-		return modelWithVisibility
-	case s.Worktrees != "":
-		return modelWithWorktrees
-	default:
-		return FirstModel.Version
-	}
 }
 
 // Newer says that the records are of a model that this xp only reads.

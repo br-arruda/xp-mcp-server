@@ -190,7 +190,7 @@ func destinationsOf(project records.Project) []Destination {
 func (w Workspace) resolve(label string, destination Destination) string {
 	switch {
 	case isBesideItsReport(destination.Artifact, destination.Storage):
-		return w.pathOf(path.Join(label, "itNN", "KNNN"))
+		return w.pathOf(path.Join(label, "spikes", "KNNN"))
 	case destination.Storage == storageLocal:
 		return w.pathOf(path.Join(label, destination.Path))
 	default:

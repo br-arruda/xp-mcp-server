@@ -56,7 +56,7 @@ func projectForSheets(t *testing.T) (checkout string) {
 	mustRun(t, checkout, "create", "iteration", "Later, \"maybe\"")
 	mustRun(t, checkout, "create", "bug", "--iteration", "2", "--evidence", "a", "A bug")
 	mustRun(t, checkout, "status", "--reason", "Not one", "7", "discarded")
-	setField(t, recordPath("feature-a/it01/S003.md"), "title", `"Día 1, \"quoted\"\tafter a tab\nand \e[31m ação"`)
+	setTitle(t, recordPath("feature-a/stories/S003.md"), strings.Replace(hardTitle, "\n", "<br>", 1))
 	return checkout
 }
 
@@ -215,7 +215,7 @@ func TestWhatIsToCorrectGoesToTheErrorOutputInCSVAndTSVAndTheTableStaysWhole(t *
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	setField(t, recordPath("feature-a/it01/S001.md"), "status", "waiting")
+	setField(t, recordPath("feature-a/stories/S001.md"), "status", "waiting")
 
 	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}} {
 		problem := decode(t, mustRun(t, checkout, append(args, "--output", "json")...))["problems"].([]any)[0].(string)

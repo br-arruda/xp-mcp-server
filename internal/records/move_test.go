@@ -1,41 +1,29 @@
 package records_test
 
 import (
-	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-func TestAnItemMovesToAnotherIterationByItsPathAlone(t *testing.T) {
-	tree := sampleTree()
-	tree["sample/it07/iteration.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
-	project := read(t, tree)
-	for n, want := range []records.Move{
-		{From: "sample/it06/S066.md", To: "sample/it07/S066.md"},
-		{From: "sample/it06/K074", To: "sample/it07/K074"},
-	} {
-		move, err := project.MoveItem(project.Iterations[0].Items[n], 7)
-
-		if err != nil || move != want {
-			t.Errorf("MoveItem() = %+v, %v, want %+v", move, err, want)
-		}
+func TestAnItemMovesByTheFieldOfItsIterationAlone(t *testing.T) {
+	const content = "---\nstatus: pending\niteration: 6 # soon\norigin: b\n---\n# a\n\n## Acceptance criteria\n\nOne\n"
+	for iteration, want := range map[int]string{7: "iteration: 7 # soon\n", 0: ""} {
+		checkReplaced(t, content, change(t, storyPath, content, records.SetIteration(iteration)), "iteration: 6 # soon\n", want)
 	}
+	const unplanned = "---\nstatus: pending\n---\n# a\n\n## Acceptance criteria\n\nOne\n"
+	checkReplaced(t, unplanned, change(t, storyPath, unplanned, records.SetIteration(6)), "pending\n", "pending\niteration: 6\n")
 }
 
-func TestAMoveThatCannotBeMadeIsRefused(t *testing.T) {
-	tree := sampleTree()
-	tree["sample/it07/iteration.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
-	tree["sample/it07/S066.md"] = &fstest.MapFile{Data: []byte(storyFile)}
-	project := read(t, tree)
-	for iteration, says := range map[int]string{
-		6: "S066.md is already in iteration 6", 7: "sample/it07/S066.md already exists", 9: "iteration 9 does not exist",
+func TestAnItemFollowsTheNewNumberOfItsIterationUnlessItWasInTheOtherOne(t *testing.T) {
+	in := func(number string) string {
+		return "---\nstatus: pending\niteration: " + number + "\n---\n# a\n\n## Acceptance criteria\n\nOne\n"
+	}
+	for _, c := range []struct{ base, ours, want string }{
+		{"", in("7"), in("9")}, {in("6"), in("7"), in("9")}, {in("7"), in("7"), in("7")}, {"", in("6"), in("6")}, {"", "broken", "broken"},
 	} {
-		_, err := project.MoveItem(project.Iterations[0].Items[0], iteration)
-
-		if err == nil || !strings.Contains(err.Error(), says) {
-			t.Errorf("MoveItem() to %d: error = %v, want one with %q", iteration, err, says)
+		if got := records.FollowIteration(storyPath, []byte(c.base), []byte(c.ours), map[int]int{7: 9}); string(got) != c.want {
+			t.Errorf("from %q, %q is now %q, want %q", c.base, c.ours, got, c.want)
 		}
 	}
 }

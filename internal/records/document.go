@@ -59,14 +59,14 @@ func open(content []byte, headings []string) (document, *Problem) {
 	return d, broken
 }
 
-// Body answers all that is below the fields, byte by byte.
+// Body answers all that is below the title, or below the fields where there is none, byte by byte.
 func (p Project) Body(file string, content []byte) (string, error) {
 	d, broken := open(content, schemaOf(file).headings(p.Settings.Sections))
 	if broken != nil {
 		broken.Path = file
 		return "", *broken
 	}
-	return strings.Join(d.lines[d.closing+1:], ""), nil
+	return strings.Join(d.lines[d.textStart(schemaOf(file)):], ""), nil
 }
 
 func parseFields(top string) (*yaml.Node, *Problem) {
@@ -126,7 +126,7 @@ func (p Project) ReadsTheSame(file string, before, after []byte) bool {
 	headings := schemaOf(file).headings(p.Settings.Sections)
 	was, broken := open(before, headings)
 	is, brokenAfter := open(after, headings)
-	if broken != nil || brokenAfter != nil || len(FieldsChanged(before, after)) > 0 {
+	if broken != nil || brokenAfter != nil || len(FieldsChanged(file, before, after)) > 0 {
 		return false
 	}
 	read := func(s section) int { return slices.IndexFunc(headings, s.isNamed) }
