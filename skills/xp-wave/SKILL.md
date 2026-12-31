@@ -1,6 +1,7 @@
 ---
 name: xp-wave
 description: Runs a wave of work with several fronts in parallel, each with its writer and its reviewer, then joined and reviewed again before the pull request. Use only when the person calls it by name, alone or with the model and the effort of the writers and of the reviewers; never start it by yourself, as it starts many agents and costs much.
+disable-model-invocation: true
 ---
 
 # Running a wave of work

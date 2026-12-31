@@ -402,7 +402,14 @@ func markSkill(installed string) error {
 // the references of the skill beside it. Its server it names as this program was started, which is the name that
 // setup tells the person to register it under, whatever the name of the skill.
 func writeSmallSkill(installed, skill, suffix string) error {
-	carried, err := fs.ReadFile(skills.Small, "xp"+suffix+"/SKILL.md")
+	carried, err := fs.Sub(skills.Small, "xp"+suffix)
+	if err != nil {
+		return err
+	}
+	if err := os.CopyFS(installed, carried); err != nil {
+		return err
+	}
+	content, err := fs.ReadFile(carried, "SKILL.md")
 	if err != nil {
 		return err
 	}
@@ -410,10 +417,7 @@ func writeSmallSkill(installed, skill, suffix string) error {
 		"---\nname: xp"+suffix+"\n", "---\nname: "+skill+suffix+"\n",
 		"the MCP server `xp`", "the MCP server `"+startedAs+"`",
 		"](../xp/", "](../"+skill+"/",
-	).Replace(string(carried))
-	if err := os.MkdirAll(installed, 0o755); err != nil {
-		return err
-	}
+	).Replace(string(content))
 	return os.WriteFile(filepath.Join(installed, "SKILL.md"), []byte(adapted), 0o644)
 }
 

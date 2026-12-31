@@ -83,6 +83,13 @@ func assertTheSmallSkillsAreInstalled(t *testing.T, home, program, skill string)
 		if marker, err := os.ReadFile(filepath.Join(installed, ".installed-by-xp")); err != nil || !strings.Contains(string(marker), "development build") {
 			t.Errorf("the marker of the installed %s holds %q (%v), want the description of the build", name, marker, err)
 		}
+		if policy, err := fs.ReadFile(skills.Small, "xp"+ending+"/agents/openai.yaml"); err == nil {
+			if got, err := os.ReadFile(filepath.Join(installed, "agents", "openai.yaml")); err != nil || !bytes.Equal(got, policy) {
+				t.Errorf("the installed %s/agents/openai.yaml (%v) is\n%s\nwant\n%s", name, err, got, policy)
+			}
+		} else if ending == "-wave" {
+			t.Errorf("the binary carries no agents/openai.yaml for xp%s: %v", ending, err)
+		}
 		assertTheSkillIsAlsoAt(t, installed, link)
 	}
 }

@@ -1,0 +1,4 @@
+interface:
+  short_description: "Run parallel fronts of work, reviewed and joined"
+policy:
+  allow_implicit_invocation: false

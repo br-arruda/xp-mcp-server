@@ -11,20 +11,22 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"go.yaml.in/yaml/v4"
 )
 
 const skillFolder = "../../skills/xp"
 
-// smallSkills are the skills beside the skill xp, with what the description of each names, the tools that it needs and
-// whether it hands the work to other agents.
+// smallSkills are the skills beside the skill xp, with what the description of each names, the tools that it needs,
+// whether it hands the work to other agents and whether only the person calls it.
 var smallSkills = map[string]struct {
 	described string
 	tools     []string
 	delegates bool
+	typed     bool
 }{
-	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}, false},
-	"xp-contract": {"contract", []string{"read_settings"}, false},
-	"xp-wave":     {"only when the person calls it", []string{"read_backlog"}, true},
+	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}, false, false},
+	"xp-contract": {"contract", []string{"read_settings"}, false, false},
+	"xp-wave":     {"only when the person calls it", []string{"read_backlog"}, true, true},
 }
 
 func smallSkillFolder(name string) string { return filepath.Join("../../skills", name) }
@@ -91,6 +93,35 @@ func TestEachSmallSkillIsNamedAsItsFolderAndDescribed(t *testing.T) {
 		}
 		if !strings.Contains(fields["description"], small.described) {
 			t.Errorf("the front matter of %s has description %q, which does not name %s", name, fields["description"], small.described)
+		}
+	}
+}
+
+// Claude Code reads the first key and Codex the second; without them the description is in the context of every session.
+func TestASkillThatOnlyThePersonCallsIsKeptOutOfTheContextOfBothAssistantsAndNoOtherIs(t *testing.T) {
+	for name, small := range smallSkills {
+		content, err := os.ReadFile(filepath.Join(smallSkillFolder(name), "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := frontMatter(t, string(content))["disable-model-invocation"] == "true"; kept != small.typed {
+			t.Errorf("the front matter of %s has disable-model-invocation %v, want %v", name, kept, small.typed)
+		}
+
+		var codex struct {
+			Policy struct {
+				Implicit *bool `yaml:"allow_implicit_invocation"`
+			}
+		}
+		content, err = os.ReadFile(filepath.Join(smallSkillFolder(name), "agents", "openai.yaml"))
+		if err != nil && (small.typed || !os.IsNotExist(err)) {
+			t.Errorf("the file of %s for Codex cannot be read: %v", name, err)
+		}
+		if err := yaml.Unmarshal(content, &codex); err != nil {
+			t.Errorf("the file of %s for Codex is not YAML: %v", name, err)
+		}
+		if kept := codex.Policy.Implicit != nil && !*codex.Policy.Implicit; kept != small.typed {
+			t.Errorf("the file of %s for Codex has allow_implicit_invocation false: %v, want %v", name, kept, small.typed)
 		}
 	}
 }
