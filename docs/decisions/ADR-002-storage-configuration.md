@@ -39,7 +39,7 @@ There are two configurations, told apart by whom the answer belongs to.
 ## Consequences
 
 - A new machine needs its own file when its records are not in the usual place, or have a remote.
-- Changing a place moves no file: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine. A clone of the records is never moved by xp: the user moves it, and corrects that file.
+- Changing a place moves no file, nor a clone of the records: what is in the old one is no longer seen until the user moves it. xp says so when it is a place of the project, and not when it is the folder of the records in the file of the machine.
 - The variable `XDG_CONFIG_HOME` moves the folder where the file of the machine is looked for. Codex does not hand it to the server of xp, the process that an AI assistant starts to call it (ADR-003), so where that variable is set the server and the command line may read different files.
 - An assistant that works in two repositories reads two contracts.
 - xp commits the code of the spikes together with the records. The artifacts kept `local` are for the user to commit.
