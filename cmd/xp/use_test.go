@@ -459,13 +459,16 @@ func fileOfItsDefault(t *testing.T, checkout string) string {
 func TestTheTextAnswerOfAWriteNamesTheOrganizationWhereTheMachineHasOthers(t *testing.T) {
 	checkout := checkoutOfTwoOrganizations(t)
 
-	for want, args := range map[string][]string{
-		"In project feature-a of the organization acme:\n":      {"create", "iteration", "Second"},
-		"In project support of the organization beta:\n":        {"create", "iteration", "-o", "beta", "-p", "support", "Second"},
-		"Project \"web\" of the organization \"acme\" created;": {"create", "project", "web"},
+	for _, c := range []struct {
+		want string
+		args []string
+	}{
+		{"In project feature-a of the organization acme:\n", []string{"create", "iteration", "Second"}},
+		{"In project support of the organization beta:\n", []string{"create", "iteration", "-o", "beta", "-p", "support", "Second"}},
+		{"Project \"web\" of the organization \"acme\" created;", []string{"create", "project", "web"}},
 	} {
-		if said := mustRun(t, checkout, args...); !strings.HasPrefix(said, want) {
-			t.Errorf("xp %v printed %q, want it to start with %q", args, said, want)
+		if said := mustRun(t, checkout, c.args...); !strings.HasPrefix(said, c.want) {
+			t.Errorf("xp %v printed %q, want it to start with %q", c.args, said, c.want)
 		}
 	}
 }

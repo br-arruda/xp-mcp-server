@@ -24,7 +24,7 @@ The question is: **how do machines with different versions of xp work on the sam
 
 The records have a model, a number at their root that says what they may hold. It is apart from the versions of xp, and grows only when the records can hold something that they could not before. Each xp knows the last model that it can write. Each organization is a repository of records of its own (ADR-002), so it has its own model, and what raises the one of an organization does not raise the one of another.
 
-**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ. The exception is a model that changes how every record is written, such as one that moves their files. xp reads and writes only the form of its model, and has no code that reads the one of before, so no write of xp raises such a model.
+**The first write that uses something new raises it,** in the same commit, and says which release of xp did it. Until then nobody notices that the machines differ. The exception is a model that changes how every record is written, such as one that moves their files. xp reads and writes only the form of its model, and has no code that reads the one of before, so no write of xp raises such a model, and records of an earlier one are refused whole, for every read and every write, with what passes them to the model of this xp.
 
 **An older xp only reads.** When the records are of a later model than it knows, it refuses every write, and says which release to install. It still receives what the others wrote, and shows what it can find in it: when the new model changes where the records are, it finds little or nothing, and its warning is what tells why. Refusing all is more than needed at times, and is the only answer that does not depend on what it does not know.
 
@@ -39,3 +39,4 @@ The records have a model, a number at their root that says what they may hold. I
 - **2026-12-23:** a decision of its own, taken out of ADR-011.
 - **2026-12-29:** what an older xp shows of the records of a later model.
 - **2026-12-30:** each organization has its own records, and so its own model. No write of xp raises a model that changes how every record is written, for xp reads only the form of its own.
+- **2026-12-31:** records of an earlier model that changes how every record is written are refused whole.
