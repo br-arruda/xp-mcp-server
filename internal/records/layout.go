@@ -33,6 +33,9 @@ var (
 	almostItem = regexp.MustCompile(`^([SKBskb])[-_ ]?(\d{2,9})(?:\D.*)?$|^([SKB])[-_ ]?(\d)(?:[-_ .].*)?$`)
 )
 
+// ProjectsFolder holds the projects, in the repository of the records of an organization. The path of a record starts below it.
+const ProjectsFolder = "projects"
+
 func ProjectPath(label string) string {
 	return path.Join(label, projectFile)
 }

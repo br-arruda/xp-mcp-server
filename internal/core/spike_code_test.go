@@ -78,7 +78,7 @@ func TestOnWindowsTheCodeOfASpikeOpensInPowerShellBesideTheReportAndInACommit(t 
 	commit := commitInABranch(t, checkout, "spike/probe", "lab of spikes/K002/main.go", "package probe\n")
 	createSpike(t, workspace, "1", "Beside")
 	createSpike(t, workspace, "1", "In a commit")
-	folder := filepath.Join(home, "ana's records/acme/repo/sample/it01/K001")
+	folder := filepath.Join(home, "ana's records/acme/projects/sample/it01/K001")
 	gittest.WriteFile(t, filepath.Join(folder, "probe/main.go"), "package probe\n")
 	t.Cleanup(system.Pretend(true))
 
@@ -114,7 +114,7 @@ func TestTheCodeBesideTheReportOfASpikeIsAnsweredWithHowToOpenItAndIsNoChangeOfT
 	createProject(t, workspace, "sample")
 	createIteration(t, workspace, "First")
 	before := createSpike(t, workspace, "1", "Spike")
-	folder := filepath.Join(home, "ana's records/acme/repo/sample/it01/K001")
+	folder := filepath.Join(home, "ana's records/acme/projects/sample/it01/K001")
 	gittest.WriteFile(t, filepath.Join(folder, "probe/main.go"), "package probe\n")
 
 	read := readItem(t, workspace, "1")
@@ -170,7 +170,7 @@ func TestTheCodeInABranchIsKeptWithItsCommitAndOpensWhileAnotherIsCheckedOut(t *
 			t.Errorf("%s opens %q, want the code", want.Open, found)
 		}
 	}
-	if content := files(t)["acme/repo/sample/it01/K001/README.md"]; !strings.Contains(content, "\ncode: spike/probe@"+commit+":lab of spikes/K001\n") {
+	if content := files(t)["projects/sample/it01/K001/README.md"]; !strings.Contains(content, "\ncode: spike/probe@"+commit+":lab of spikes/K001\n") {
 		t.Errorf("the record is %s, want the branch, the commit and the folder in it", content)
 	}
 }

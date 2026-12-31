@@ -140,7 +140,7 @@ func putGit(t *testing.T, folder string) {
 // Programs is the end of the config.toml of IsolateFromTheUser, with the git of the test and the answer about the hooks.
 func Programs(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf("\n[hooks]\n\"~/.local/share/xp\" = false\n\n[programs]\ngit = %q\n", pathOfGit(t))
+	return fmt.Sprintf("\n[hooks]\n\"~/.local/share/xp/acme\" = false\n\n[programs]\ngit = %q\n", pathOfGit(t))
 }
 
 func pathOfGit(t *testing.T) string {

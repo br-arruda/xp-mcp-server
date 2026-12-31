@@ -125,7 +125,7 @@ func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
 func (w Workspace) FoldersOfDecisions() []string {
 	var folders []string
 	for _, project := range w.projectsNow() {
-		if w.checkBelongs(project) != nil {
+		if !w.belongs(project) {
 			continue
 		}
 		for _, destination := range destinationsOf(project) {

@@ -303,7 +303,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	usual, other := filepath.Join(home, ".local/share/xp/.drafts"), filepath.Join(t.TempDir(), "records")
+	usual, other := filepath.Join(home, ".local/share/xp/acme/.drafts"), filepath.Join(t.TempDir(), "records")
 	seen := filepath.Join(t.TempDir(), "seen")
 	names := func(folder string) []string {
 		entries, err := os.ReadDir(folder)
@@ -348,13 +348,13 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		t.Errorf("git status = %q, want nothing of the drafts", status)
 	}
 
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other)+gittest.Programs(t))
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("folder = %q\n", other)+gittest.Programs(t))
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-b"); status != 0 {
 		t.Fatal(stderr)
 	}
 	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
 	opened, _ := open(endsWith(1), "text", "iteration", "--project", "feature-b", "1")
-	if left := names(filepath.Join(other, ".drafts")); len(left) != 1 || filepath.Join(other, ".drafts", left[0]) != opened ||
+	if left := names(filepath.Join(other, "acme", ".drafts")); len(left) != 1 || filepath.Join(other, "acme", ".drafts", left[0]) != opened ||
 		!strings.HasPrefix(left[0], "feature-b-iteration-1-") || !strings.HasSuffix(left[0], ".md") {
 		t.Errorf("the drafts of the folder of feature-b are %v, want the one that the editor opened, %s", left, opened)
 	}
@@ -598,7 +598,7 @@ func TestTheTextAloneOpensAgainToo(t *testing.T) {
 
 func checkDrafts(t *testing.T, want ...string) {
 	t.Helper()
-	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/.drafts/*"))
+	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/acme/.drafts/*"))
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
 	}
@@ -719,7 +719,7 @@ func checkHeard(t *testing.T, heard <-chan []string, args ...string) {
 	select {
 	case got := <-heard:
 		file := got[len(got)-1]
-		if !slices.Equal(got[:len(got)-1], args) || !strings.HasSuffix(file, ".md") || !strings.Contains(file, filepath.Join(".local", "share", "xp", ".drafts")) {
+		if !slices.Equal(got[:len(got)-1], args) || !strings.HasSuffix(file, ".md") || !strings.Contains(file, filepath.Join(".local", "share", "xp", "acme", ".drafts")) {
 			t.Errorf("the editor was given %q, want %q and then the draft", got, args)
 		}
 	default:

@@ -14,6 +14,7 @@ import (
 
 func syncRecords(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("sync", flag.ContinueOnError)
+	ofOrganization(flags)
 	output := outputFlag(flags)
 	if err := parse(flags, args); err != nil {
 		return err

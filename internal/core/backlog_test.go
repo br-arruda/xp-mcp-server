@@ -295,7 +295,7 @@ func TestTheFolderOfAProjectHasItsBacklog(t *testing.T) {
 
 	checkDone(t, done, "story 6 of 0 changed title", "story 7 of 2 moved priority, text", "spike 4 of 0 moved", "story 1 of 0 moved", "story 8 of 0 created backlog/idea.md")
 	now := files(t)
-	if now["acme/repo/sample/backlog/K004/probe.py"] != "old" || now["acme/repo/sample/backlog/K004/lib/a.py"] != "a" {
+	if now["projects/sample/backlog/K004/probe.py"] != "old" || now["projects/sample/backlog/K004/lib/a.py"] != "a" {
 		t.Error("the code did not go with its spike")
 	}
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {

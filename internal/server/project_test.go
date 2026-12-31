@@ -13,7 +13,7 @@ import (
 
 func use(t *testing.T, checkout, label string) {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestASessionKeepsTheProjectThatItsCallsWereOfWhenAnotherAppearsAndIsRefused
 		t.Errorf("create_iteration after a call that named another wrote in %q, want the project of the session", got)
 	}
 
-	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp", "acme", "sample", "first")); err != nil {
+	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp", "acme", "projects", "first")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

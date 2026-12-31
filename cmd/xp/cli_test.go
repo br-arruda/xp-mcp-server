@@ -20,13 +20,13 @@ import (
 const origin = "https://example.com/acme/sample.git"
 
 func recordPath(path string) string {
-	return filepath.Join(gittest.Home(), ".local/share/xp/acme/sample", filepath.FromSlash(path))
+	return filepath.Join(gittest.Home(), ".local/share/xp/acme/projects", filepath.FromSlash(path))
 }
 
 // createdOn is the day, on this host, that the item of that number was created, as the backlog shows it.
 func createdOn(t *testing.T, checkout, number string) string {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestTheBacklogIsCheckedAgainstTheDayTheItemWasCreatedAlsoWhenTheDayChangedS
 func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	checkout := gittest.NewCheckout(t, origin)
 
 	_, stderr, status := runXP(t, checkout, "backlog")
-	if want := "xp backlog: there is no project in this repository, whose records would be in " + recordPath("") +
+	if want := "xp backlog: there is no project of this repository in the records of the organization \"acme\", which are in " + recordPath("") +
 		"; if another machine has the records, bring them by naming their remote in " + filepath.Join(gittest.Home(), ".config", "xp", "config.toml") +
 		", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one\n"; stderr != want || status != 1 {
 		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
@@ -247,7 +247,7 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 	}{
 		{[]string{"status", "1", "done"},
 			`there is more than one project in this repository; give the label of one of "feature-a", "feature-b"`},
-		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository; its records would be in ` + recordPath("feature-c")},
+		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in the organization "acme"; its records would be in ` + recordPath("feature-c")},
 		{[]string{"status", "--project", "feature-a", "9", "done"}, `story, spike or bug 9 does not exist in project "feature-a"`},
 		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},
@@ -592,7 +592,7 @@ func lines(texts []string) string {
 
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

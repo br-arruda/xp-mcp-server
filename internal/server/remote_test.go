@@ -32,7 +32,7 @@ func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on 
 		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "remote = %q\n%s", remote, gittest.Programs(t)), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "[organizations.acme]\nremote = %q\n%s", remote, gittest.Programs(t)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
 	on("there")
 	callTool(t, session, "change_text", map[string]any{"number": 1, "append": true, "text": "\n## Notes\n\nFrom there.\n"}, &struct{}{})
 	on("here")
-	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/acme/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 

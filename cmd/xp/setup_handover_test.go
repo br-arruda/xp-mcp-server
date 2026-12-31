@@ -17,7 +17,7 @@ import (
 func assistantsOf(t *testing.T, claude, codex string) (checkout, home string) {
 	t.Helper()
 	checkout, root, calls := onANewHostWith(t, nil)
-	home = filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home = homeOf(root)
 	mustWrite(t, filepath.Join(home, ".claude.json"), claude)
 	mustWrite(t, filepath.Join(home, ".codex", "config.toml"), codex)
 	itself, err := os.Executable()
@@ -107,7 +107,7 @@ func TestSetupInJSONCarriesWhatOnlyThePersonCanDoWithItsStateAndCommand(t *testi
 // As a shim of a manager of versions does: the PATH finds by the name another file, which runs this program by it.
 func TestSetupBehindAShimNamesThisProgramByTheName(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, nil)
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 	mustWrite(t, filepath.Join(home, ".claude.json"), "{}")
 	shims := t.TempDir()
 	if err := os.WriteFile(filepath.Join(shims, standin.Named("xp")), []byte("#!/bin/sh\n"), 0o700); err != nil {
@@ -125,7 +125,7 @@ func TestSetupBehindAShimNamesThisProgramByTheName(t *testing.T) {
 
 func TestSetupNamesThisProgramByItsFullPathWhenThePATHDoesNotFindIt(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, nil)
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 	mustWrite(t, filepath.Join(home, ".claude.json"), "{}")
 	itself, err := filepath.Abs(os.Args[0])
 	if err != nil {

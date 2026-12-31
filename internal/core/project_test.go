@@ -21,7 +21,7 @@ func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
 	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a")}); err != nil || project != want {
 		t.Errorf("CreateProject() = %+v, %v, want %+v", project, err, want)
 	}
-	want := map[string]string{"acme/repo/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
+	want := map[string]string{"projects/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
 	checkSameFiles(t, want)
 	if log := lastCommits(t, "9"); log != "feature-a: created\nThe .gitignore of the records: secrets and generated files stay out\n" {
 		t.Errorf("log = %q, want the creation after the .gitignore", log)
@@ -50,14 +50,14 @@ func TestWithNoProjectTheRefusalSaysToCreateOneOnlyWhenNoOtherMachineMayHaveTheR
 	for name, c := range map[string]struct{ config, says string }{
 		"no remote": {"", "if another machine has the records, bring them by naming their remote in <file>, as " +
 			"https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one"},
-		"a remote that has none":          {"remote = " + strconv.Quote(remote) + "\n", "create one first"},
-		"a remote that cannot be reached": {"remote = " + strconv.Quote(remote+".away") + "\n", "create one only after what is on the remote is here"},
+		"a remote that has none":          {"[organizations.acme]\nremote = " + strconv.Quote(remote) + "\n", "create one"},
+		"a remote that cannot be reached": {"[organizations.acme]\nremote = " + strconv.Quote(remote+".away") + "\n", "create one only after what is on the remote is here"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			file := configure(t, c.config)
-			want := "there is no project in this repository, whose records would be in " + pathOf("") + "; " + strings.Replace(c.says, "<file>", file, 1)
+			want := "there is no project of this repository in the records of the organization \"acme\", which are in " + pathOf("") + "; " + strings.Replace(c.says, "<file>", file, 1)
 
 			if err := errorOf(openWorkspace(t, gittest.NewCheckout(t, origin)).ReadBacklog("")); err == nil || err.Error() != want {
 				t.Errorf("ReadBacklog() error = %v, want %s", err, want)
@@ -69,11 +69,11 @@ func TestWithNoProjectTheRefusalSaysToCreateOneOnlyWhenNoOtherMachineMayHaveTheR
 func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 	workspace := newWorkspace(t)
 	left := map[string]string{
-		"acme/repo/old/xp.db": "a database", "acme/repo/old/iterations/3/66.md": "a text", "acme/repo/sample/xp.db": "a database",
-		"acme/repo/sample/iterations/6.md": "a text",
+		"projects/old/xp.db": "a database", "projects/old/iterations/3/66.md": "a text", "projects/sample/xp.db": "a database",
+		"projects/sample/iterations/6.md": "a text",
 	}
 	for path, content := range left {
-		writeByHand(t, "../../"+path, content)
+		writeByHand(t, "../"+path, content)
 	}
 	if _, err := workspace.ReadBacklog(""); err == nil || !strings.Contains(err.Error(), "there is no project") {
 		t.Errorf("ReadBacklog() error = %v, want that there is no project", err)
@@ -88,7 +88,7 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 			t.Errorf("%s = %q, want it as it was left", path, now[path])
 		}
 	}
-	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != ".gitignore\nacme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
+	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != ".gitignore\nprojects/sample/it01/iteration.md\nprojects/sample/project.md\n" {
 		t.Errorf("files of the repository = %q, want the records and the .gitignore alone", tracked)
 	}
 	checkRefused(t, "ReadBacklog() of a folder without its file", errorOf(workspace.ReadBacklog("old")), `project "old" does not exist`)
@@ -137,7 +137,7 @@ func TestWithMoreThanOneProjectAndNoLabelTheyAreListedAndOneIsUsedByItsLabel(t *
 	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Title: "First"}); err != nil {
 		t.Errorf("CreateIteration() in feature-b error = %v", err)
 	}
-	if _, inB := files(t)["acme/repo/feature-b/it01/iteration.md"]; !inB || len(files(t)) != 3 {
+	if _, inB := files(t)["projects/feature-b/it01/iteration.md"]; !inB || len(files(t)) != 3 {
 		t.Errorf("files = %v, want one iteration, in feature-b", files(t))
 	}
 }
@@ -219,7 +219,7 @@ func TestAProjectBesideRecordsUnderAnotherHostIsCreatedOnlyAsOneOfASeparateRepos
 	}
 }
 
-func TestAProjectUnderAnotherHostThatIsOnlyOnTheRemoteOfItsOwnPlaceRefusesTheCreationToo(t *testing.T) {
+func TestAProjectUnderAnotherHostThatIsOnlyOnTheRemoteRefusesTheCreationToo(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "apart.git")
 	gittest.IsolateFromTheUser(t)
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
@@ -228,7 +228,7 @@ func TestAProjectUnderAnotherHostThatIsOnlyOnTheRemoteOfItsOwnPlaceRefusesTheCre
 		home := t.TempDir()
 		gittest.UseHome(t, home)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-		configure(t, "[projects.\"acme/repo/apart\"]\nfolder = \"~/apart\"\nremote = "+strconv.Quote(remote)+"\n")
+		configure(t, "[organizations.acme]\nremote = "+strconv.Quote(remote)+"\n")
 		return openWorkspace(t, checkout)
 	}
 	createProject(t, onAHost(), "apart")
@@ -237,12 +237,14 @@ func TestAProjectUnderAnotherHostThatIsOnlyOnTheRemoteOfItsOwnPlaceRefusesTheCre
 	_, err := onAHost().CreateProject(core.NewProject{Label: "feature-b"})
 
 	checkRefused(t, "CreateProject(feature-b)", err, `project "apart"`, "belongs to example.com/acme/repo")
-	checkSameFiles(t, map[string]string{})
+	if _, isHere := files(t)["projects/feature-b/project.md"]; isHere {
+		t.Error("the project was created")
+	}
 }
 
 func TestWhatIsOnARemoteThatWasNotLookedAtComesBeforeTheRecordsUnderAnotherHost(t *testing.T) {
 	checkout := underAnotherHost(t, "work-alias")
-	configure(t, "remote = "+strconv.Quote(filepath.Join(t.TempDir(), "away.git"))+"\n")
+	configure(t, "[organizations.acme]\nremote = "+strconv.Quote(filepath.Join(t.TempDir(), "away.git"))+"\n")
 
 	checkRefused(t, "ReadBacklog()", errorOf(openWorkspace(t, checkout).ReadBacklog("")), "create one only after what is on the remote is here")
 }
@@ -285,7 +287,7 @@ func TestWithoutHomeOrAnOpenedWorkspaceNothingIsWritten(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
-	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "HOME is not set")
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout, "")), "HOME is not set")
 	for _, dir := range []string{home, "."} {
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 			t.Errorf("%s holds %v (%v), want nothing", dir, entries, err)
@@ -298,5 +300,5 @@ func TestWithoutGitTheErrorSaysToInstallIt(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	t.Setenv("PATH", filepath.Join(t.TempDir(), "none"))
 
-	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout)), "git is not installed")
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout, "")), "git is not installed")
 }

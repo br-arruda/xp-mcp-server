@@ -41,7 +41,7 @@ func TestWhatIsReadToBeWrittenWaitsForTheWriteInCourseAsAWriteDoes(t *testing.T)
 	replaceByHand(t, "sample/it01/S001.md", "As it was committed", "As it is now")
 	// What only reads waits for 2 seconds.
 	time.AfterFunc(3*time.Second, letGo)
-	again, err := workspace.Again()
+	again, err := workspace.Again("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAProjectAndTheCodeOfASpikeWithAnAccentAreReadTheSameWhileAnotherHoldsTh
 		t.Fatal("with the lock free the spike has no code")
 	}
 	defer holdTheLock(t)()
-	again, err := workspace.Again()
+	again, err := workspace.Again("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestAProjectAndTheCodeOfASpikeWithAnAccentAreReadTheSameWhileAnotherHoldsTh
 func TestAProjectIsCreatedOnlyAfterTheWriteInCourseIsLookedAtForTheRecordsOfAnotherHost(t *testing.T) {
 	const record = "feature-a/project.md"
 	checkout := underAnotherHost(t, "other.example")
-	text := files(t)["acme/repo/"+record]
+	text := files(t)["projects/"+record]
 	git := func(args ...string) {
 		gittest.Git(t, repository(), append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...)
 	}
-	git("rm", "--quiet", "acme/repo/"+record)
+	git("rm", "--quiet", "projects/"+record)
 	git("commit", "--quiet", "--message", "none yet")
 	letGo := holdTheLock(t)
 	writeByHand(t, record, text)
@@ -201,7 +201,7 @@ func TestAProjectThatTheLockKeptFromBeingCreatedIsCreatedOnceItIsFreeAndTheRemot
 
 func TestAProjectIsNotCreatedBesideOneThatReachedTheRemoteRightAfterTheLastLook(t *testing.T) {
 	h := newHosts(t)
-	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "create one first")
+	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "; create one")
 	sendUnderAnotherHost(t, h)
 
 	_, err := h.on(t, "here").CreateProject(core.NewProject{Label: "feature-b"})

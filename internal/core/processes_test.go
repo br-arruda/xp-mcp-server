@@ -56,7 +56,7 @@ var roles = map[string]func(core.Workspace, string) error{
 		return errors.Join(err, tellAsACommandDoes(w))
 	},
 	"start the item": func(w core.Workspace, number string) error {
-		w.BringNow("")
+		w.BringNow()
 		item, err := w.AsItIsHere().ReadItem(core.ItemName{Number: number})
 		if err == nil {
 			_, err = w.ChangeItemStatus(core.StatusChange{Number: number, Version: item.Version, Status: "in_progress", TakeOver: true})
@@ -95,7 +95,7 @@ func TestProcessOfARole(t *testing.T) {
 	if role == nil {
 		t.Skip("runs only as a process of another test")
 	}
-	workspace, err := core.OpenWorkspace(".")
+	workspace, err := core.OpenWorkspace(".", "")
 	if err != nil {
 		t.Fatal(err)
 	}

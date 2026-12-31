@@ -204,11 +204,11 @@ func TestTheStatusOfAnItemKeepsWhoStartedItAndWhenAndItsClosing(t *testing.T) {
 	if !reflect.DeepEqual(started, want) || started.StartedAt == "" {
 		t.Errorf("started = %+v, want %+v", started, want)
 	}
-	if content := files(t)["acme/repo/sample/it01/S001.md"]; !strings.Contains(content, "\nstarted_at: "+started.StartedAt+"\nstarted_on: laptop\nstarted_by: 'agent: 7'\n") {
+	if content := files(t)["projects/sample/it01/S001.md"]; !strings.Contains(content, "\nstarted_at: "+started.StartedAt+"\nstarted_on: laptop\nstarted_by: 'agent: 7'\n") {
 		t.Errorf("the file is\n%s\nwant when, where and by whom it was started", content)
 	}
 	returned := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "pending"})
-	if content := files(t)["acme/repo/sample/it01/S001.md"]; strings.Contains(content, "started_") {
+	if content := files(t)["projects/sample/it01/S001.md"]; strings.Contains(content, "started_") {
 		t.Errorf("the file of what went back to pending is\n%s\nwant no start", content)
 	}
 	if returned.StartedAt != "" || returned.StartedOn != "" || returned.StartedBy != "" || returned.Status != "pending" {
@@ -360,7 +360,7 @@ func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing
 func TestANumberInTwoFilesIsNotWritten(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "First")
-	writeByHand(t, "sample/it02/S001.md", files(t)["acme/repo/sample/it01/S001.md"])
+	writeByHand(t, "sample/it02/S001.md", files(t)["projects/sample/it01/S001.md"])
 
 	read := readItem(t, workspace, "1")
 

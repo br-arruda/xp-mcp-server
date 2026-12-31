@@ -131,7 +131,7 @@ func TestAMoveOfManyKilledHalfWayLeavesEachItemWholeAndIsFinishedByTheSameMove(t
 			t.Fatal("the command was not killed")
 		}
 	})
-	if left := files(t); left["acme/repo/sample/it02/S001.md"] == "" || left["acme/repo/sample/it01/S002.md"] == "" {
+	if left := files(t); left["projects/sample/it02/S001.md"] == "" || left["projects/sample/it01/S002.md"] == "" {
 		t.Fatalf("the files = %v, want the first item moved and the second not", slices.Sorted(maps.Keys(left)))
 	}
 	if backlog := readBacklog(t, workspace); len(backlog.Problems) > 0 {
@@ -166,7 +166,7 @@ func TestAPendingItemGoesToAnotherIterationWithItsFileOrItsFolder(t *testing.T) 
 	if story.UpdatedAt == story.CreatedAt || story.Iteration != 2 || story.Path != pathOf("sample/it02/S001.md") || spike.Iteration != 2 || spike.Path != pathOf("sample/it02/K002/README.md") {
 		t.Errorf("moved = %+v and %+v, want both in iteration 2", story, spike)
 	}
-	if entries, err := os.ReadDir(pathOf("sample/it01")); err != nil || len(entries) != 1 || files(t)["acme/repo/sample/it02/K002/main.go"] != "package main" {
+	if entries, err := os.ReadDir(pathOf("sample/it01")); err != nil || len(entries) != 1 || files(t)["projects/sample/it02/K002/main.go"] != "package main" {
 		t.Errorf("iteration 1 holds %v (%v), want its file alone and the code with the spike", entries, err)
 	}
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
@@ -203,7 +203,7 @@ func TestAMoveDoesNotTakeThePlaceOfAnotherFile(t *testing.T) {
 
 	_, err := workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
-	if err == nil || files(t)["acme/repo/sample/it02/K001/notes.txt"] != "mine" {
+	if err == nil || files(t)["projects/sample/it02/K001/notes.txt"] != "mine" {
 		t.Errorf("MoveItems() error = %v, want it refused and the file kept", err)
 	}
 	if _, err := os.Stat(pathOf("sample/it01/K001/README.md")); errors.Is(err, fs.ErrNotExist) {
@@ -243,7 +243,7 @@ func makeExecutable(t *testing.T, path string) {
 		}
 		return
 	}
-	gittest.Git(t, repository(), "add", "--chmod=+x", "acme/repo/"+path)
+	gittest.Git(t, repository(), "add", "--chmod=+x", "projects/"+path)
 	gittest.Git(t, repository(), "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "executable by hand")
 }
 
@@ -254,7 +254,7 @@ func checkExecutable(t *testing.T, path string, want bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "acme/repo/"+path)
+	inGit := gittest.Git(t, repository(), "ls-tree", "--format=%(objectmode)", "HEAD", "projects/"+path)
 	if !system.Windows() && (info.Mode()&0o100 != 0) != want || (inGit == "100755\n") != want {
 		t.Errorf("%s is %v, and %s in git, want it executable: %v", path, info.Mode(), inGit, want)
 	}

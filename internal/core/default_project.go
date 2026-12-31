@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -43,28 +41,44 @@ type NotChosen struct{ error }
 
 func (n NotChosen) Unwrap() error { return n.error }
 
-// What happens while a server runs, as another default or another project, must not take its next calls to another project.
+// What happens while a server runs, as another default or another project, must not take its next calls to another project,
+// nor to another organization.
 type Session struct {
-	mutex sync.Mutex
-	label string
+	mutex               sync.Mutex
+	organization, label string
 }
 
-func (s *Session) project() string {
+// Organization answers the one of the project that the session is of, or nothing until it has one.
+func (s *Session) Organization() string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.organization
+}
+
+func (s *Session) project(organization string) string {
 	if s == nil {
 		return ""
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+	if s.organization != organization {
+		return ""
+	}
 	return s.label
 }
 
-func (s *Session) keep(label string) (held string) {
+func (s *Session) keep(organization, label string) (held string) {
 	if s == nil {
 		return label
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	s.label = cmp.Or(s.label, label)
+	if s.label == "" {
+		s.organization, s.label = organization, label
+	}
+	if s.organization != organization {
+		return label
+	}
 	return s.label
 }
 
@@ -191,7 +205,7 @@ func (w Workspace) nameProject(given string) (naming, error) {
 	if label := os.Getenv(projectVariable); label != "" {
 		return naming{label, FromVariable}, nil
 	}
-	if label := w.session.project(); label != "" {
+	if label := w.session.project(w.organization); label != "" {
 		return naming{label, fromSession}, nil
 	}
 	if w.byDefault.err != nil {
@@ -210,10 +224,11 @@ func (w Workspace) explain(named naming, err error) error {
 	who := map[string]string{
 		FromVariable: "the variable " + projectVariable + " names", FromFolder: "the default of " + w.byDefault.folder + " names", fromSession: "until now this session was of",
 	}[named.from]
-	labels, failed := w.labels()
+	projects, failed := w.projects()
 	if failed != nil {
 		return failed
 	}
+	labels := labelsOf(projects, w.belongs)
 	if len(labels) == 0 {
 		_, none := w.chooseProject("")
 		return NotChosen{fmt.Errorf("%s project %q, and %w", who, named.label, none)}
@@ -226,8 +241,11 @@ func (w Workspace) explain(named naming, err error) error {
 }
 
 func (w Workspace) UseProject(label string) (UsedProject, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return UsedProject{}, errNotOpened
+	}
+	if w.outside != nil {
+		return UsedProject{}, w.outside
 	}
 	if label == "" {
 		return UsedProject{}, errors.New("the label of the project is empty")
@@ -249,6 +267,9 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 
 // ClearDefault reads nothing of the default, so that it works also for one that is refused.
 func (w Workspace) ClearDefault() (UsedProject, bool, error) {
+	if w.outside != nil {
+		return UsedProject{}, false, w.outside
+	}
 	file, err := fileOfDefault(w.byDefault.folder)
 	if err == nil {
 		err = inuse.Remove(file, nil)
@@ -264,16 +285,19 @@ func (w Workspace) WroteIn() string {
 		return ""
 	}
 	isOther := func(project records.Project) bool {
-		return project.Label != w.exchanges.wroteIn && w.checkBelongs(project) == nil
+		return project.Label != w.exchanges.wroteIn && w.belongs(project)
 	}
-	if !slices.ContainsFunc(w.projectsNow(), isOther) {
+	isOfAnother := func(project records.Project) bool {
+		return project.Label == w.exchanges.wroteIn && !w.belongs(project)
+	}
+	if projects := w.projectsNow(); !slices.ContainsFunc(projects, isOther) && !slices.ContainsFunc(projects, isOfAnother) {
 		return ""
 	}
 	return w.exchanges.wroteIn
 }
 
 func (w Workspace) ReadUsedProject() (UsedProject, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return UsedProject{}, errNotOpened
 	}
 	named, err := w.nameProject("")
@@ -284,18 +308,18 @@ func (w Workspace) ReadUsedProject() (UsedProject, error) {
 	return UsedProject{Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
 }
 
+// Labels answers those of every project of the organization.
 func (w Workspace) Labels() ([]string, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return nil, errNotOpened
 	}
-	places := w.placesOf("")
-	w.refresh(places)
+	w.refresh()
 	labels, err := w.labels()
 	if err != nil || len(labels) > 0 {
 		return labels, err
 	}
 	// Only the refusal of a choice says why there is no project, and it comes after another look at the remote.
-	_, none := w.chooseAmong(places, "")
+	_, none := w.chooseLookingAgain("")
 	if labels, err = w.labels(); err != nil || len(labels) > 0 {
 		return labels, err
 	}
@@ -303,17 +327,8 @@ func (w Workspace) Labels() ([]string, error) {
 }
 
 func (w Workspace) labels() ([]string, error) {
-	projects, err := w.projectsIn(w.placesOf(""))
-	if err != nil {
-		return nil, err
-	}
-	var labels []string
-	for _, project := range projects {
-		if w.checkBelongs(project) == nil {
-			labels = append(labels, project.Label)
-		}
-	}
-	return labels, nil
+	projects, err := w.projects()
+	return labelsOf(projects, func(project records.Project) bool { return w.refuseHost(project) == nil }), err
 }
 
 // The network is slow, so it is waited for only when the project is not here, as in the first use.
@@ -326,7 +341,7 @@ func (w Workspace) chooseHere(given string) (string, error) {
 	if _, isHeld := errors.AsType[gitstore.Held](err); err != nil && !isHeld {
 		return w.chooseRefreshed(given)
 	}
-	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+	if err == nil && given == "" && w.session.keep(w.organization, chosen) != chosen && named.from != FromVariable {
 		return w.chooseHere(given)
 	}
 	return chosen, err
@@ -337,20 +352,19 @@ func (w Workspace) chooseRefreshed(given string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	places := w.placesOf(named.label)
-	w.refresh(places)
-	chosen, err := w.chooseAmong(places, named.label)
-	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+	w.refresh()
+	chosen, err := w.chooseLookingAgain(named.label)
+	if err == nil && given == "" && w.session.keep(w.organization, chosen) != chosen && named.from != FromVariable {
 		return w.chooseRefreshed(given)
 	}
 	return chosen, w.explain(named, err)
 }
 
-func (w Workspace) chooseAmong(places []config.Place, label string) (string, error) {
+func (w Workspace) chooseLookingAgain(label string) (string, error) {
 	chosen, err := w.chooseProject(label)
 	_, none := errors.AsType[noProject](err)
 	_, unknown := errors.AsType[unknownProject](err)
-	if (none || unknown) && w.lookAgain(places) {
+	if (none || unknown) && w.lookAgain() {
 		return w.chooseProject(label)
 	}
 	return chosen, err

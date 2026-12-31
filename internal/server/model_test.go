@@ -11,7 +11,7 @@ import (
 
 func TestRecordsOfALaterModelAreReadWithANoticeOnceAndEveryToolThatWritesIsRefused(t *testing.T) {
 	session := newSession(t)
-	root := filepath.Join(gittest.Home(), ".local", "share", "xp")
+	root := filepath.Join(gittest.Home(), ".local", "share", "xp", "acme")
 	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "6\nxp 0.10.0\n")
 	gittest.Git(t, root, "add", records.ModelFile)
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")

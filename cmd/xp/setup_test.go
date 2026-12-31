@@ -24,13 +24,18 @@ import (
 // goesWell is a pre-commit that fails at nothing.
 func goesWell(*standin.Call) standin.Then { return standin.GoOn }
 
+// homeOf answers the home that has ~/.local/share/xp/acme.
+func homeOf(root string) string {
+	return strings.TrimSuffix(root, filepath.Join("/.local/share/xp/acme"))
+}
+
 // onANewHostWith answers a checkout, the folder where the records will be, and the file where the false pre-commit
 // writes how it was called. The play is what that pre-commit does after it wrote its call; with none, the host has no
 // pre-commit.
 func onANewHostWith(t *testing.T, preCommit standin.Play) (checkout, root, calls string) {
 	t.Helper()
 	home := gittest.IsolateOnANewHost(t)
-	root = filepath.Join(home, ".local/share/xp")
+	root = filepath.Join(home, ".local/share/xp/acme")
 	folder := t.TempDir()
 	calls = filepath.Join(folder, "calls")
 	// Only these are found, so that the pre-commit of who runs the tests is never called. A link to a program of
@@ -122,13 +127,13 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 
 	seen, status := atATerminal(t, checkout, "y\n\n", "setup")
 
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 	// The binary at the terminal says the commit it was built from, which a run in the test does not.
 	built := regexp.MustCompile(` \(commit [0-9a-f]+, tree (clean|modified)\)`)
 	seen = built.ReplaceAllString(seen, "")
 	checkSeen(t, seen, status, 0, agentLines(home, "xp", "Installed")+smallSkillLines(home, "xp", "Installed")+skillLines(home, "xp", "Installed"))
 	checkSeen(t, seen, status, 0, root, "gitleaks, pre-commit-hooks and markdownlint-cli2", "a second longer", "[y/N]", "pre-commit ["+preCommitOf(t)+"]: ",
-		"Created the repository of the records in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
+		"Created the records of the organization \"acme\" in "+root+"\n", "Wrote .gitignore\n", "Wrote .pre-commit-config.yaml\n", "Wrote .markdownlint.yaml\n", "Installed the hooks on this machine\n")
 	checkCalls(t, calls, root+downloadsShown, root+" install")
 	checkHooksAnswer(t, root, "true")
 	if !strings.Contains(configOf(t), "pre-commit = "+strconv.Quote(preCommitOf(t))+"\n") {
@@ -141,7 +146,7 @@ func TestSetupInstallsTheSkillPreparesTheRepositoryAsksAboutTheHooksAndTheSecond
 	seen, status = atATerminal(t, checkout, "", "setup")
 	seen = built.ReplaceAllString(seen, "")
 
-	want := skillInPlace(home, "xp") + "Already there: the repository of the records in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
+	want := skillInPlace(home, "xp") + "Already there: the records of the organization \"acme\" in " + root + "\nAlready there: .gitignore\nAlready there: .pre-commit-config.yaml\n" +
 		"Already there: .markdownlint.yaml\nAlready there: the hooks on this machine\nAll is in place.\n"
 	if seen != asAtATerminal(want) || status != 0 {
 		t.Errorf("the second time printed %q with exit status %d, want %q", seen, status, want)
@@ -375,44 +380,44 @@ func TestTheFirstWriteTellsOnceAboutSetup(t *testing.T) {
 
 	_, stderr, status := runXP(t, checkout, "create", "project", "feature-a")
 
-	checkSeen(t, stderr, status, 0, "xp: the repository of the records was created in "+root, "run xp setup")
+	checkSeen(t, stderr, status, 0, "xp: the repository of the records of the organization \"acme\" was created in "+root, "run xp setup")
 	if _, stderr, _ := runXP(t, checkout, "create", "iteration", "First"); stderr != "" {
 		t.Errorf("the second write says %q, want nothing", stderr)
 	}
 }
 
-func TestSetupOnTheSecondMachineFindsTheFilesOfTheRemote(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
+func TestSetupOnTheSecondMachineClonesTheRecordsWithTheFilesOfTheRemote(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
 	checkout, remote := gittest.NewCheckout(t, origin), filepath.Join(t.TempDir(), "records.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
 	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, "remote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
+	mustWrite(t, config, "[organizations.acme]\nremote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
 	mustRun(t, checkout, "setup", "--decline-hooks")
-	mustWrite(t, config, "folder = \"~/second\"\n"+"remote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
+	mustWrite(t, config, "folder = \"~/second\"\n"+"[organizations.acme]\nremote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
 
 	printed := mustRun(t, checkout, "setup", "--decline-hooks")
 
-	checkSeen(t, printed, 0, 0, "Created the repository", "Already there: .gitignore\n", "Already there: .pre-commit-config.yaml\n", "Already there: .markdownlint.yaml\n")
+	checkSeen(t, printed, 0, 0, "Cloned from their remote the records of the organization \"acme\" in "+filepath.Join(home, "second", "acme")+"\n", "Already there: .gitignore\n", "Already there: .pre-commit-config.yaml\n", "Already there: .markdownlint.yaml\n")
 }
 
-func TestSetupPreparesThePlaceOfTheProjectThatIsNamedOrOfTheOnlyOne(t *testing.T) {
+func TestSetupIsOfOneOrganizationAlsoOutsideARepositoryAndAsksAgainAboutTheSameOne(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
-	checkout, other := gittest.NewCheckout(t, origin), filepath.Join(home, "other")
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[projects.\"acme/sample/feature-a\"]\nfolder = "+strconv.Quote(other)+"\n"+gittest.Programs(t))
+	remote, folder := filepath.Join(t.TempDir(), "records.git"), filepath.Join(home, ".local/share/xp")
+	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[organizations.beta]\nremote = "+strconv.Quote(remote)+"\n"+gittest.Programs(t))
 
-	_, stderr, status := runXP(t, checkout, "setup", "--project", "feature-b")
-	checkSeen(t, stderr, status, 1, "project \"feature-b\" does not exist")
-	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-a"); status != 0 {
-		t.Fatal(stderr)
+	created := mustRun(t, t.TempDir(), "setup", "--only", "hooks", "--organization", "beta", "--decline-hooks")
+	checkSeen(t, created, 0, 0, "Created the records of the organization \"beta\" in "+filepath.Join(folder, "beta")+"\n", "Wrote .markdownlint.yaml")
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
 	}
-	named := mustRun(t, checkout, "setup", "--project", "feature-a", "--decline-hooks")
-	printed := mustRun(t, checkout, "setup", "--decline-hooks")
-
-	checkSeen(t, named, 0, 0, "Wrote .markdownlint.yaml")
-	checkSeen(t, printed, 0, 0, "Already there: the repository of the records in "+other+"\n")
-	if _, err := os.Stat(filepath.Join(home, ".local/share/xp")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the general place: %v, want none", err)
+	cloned := mustRun(t, t.TempDir(), "setup", "--only", "hooks", "-o", "beta", "--decline-hooks")
+	checkSeen(t, cloned, 0, 0, "Cloned from their remote the records of the organization \"beta\" in "+filepath.Join(folder, "beta")+"\n")
+	if _, err := os.Stat(filepath.Join(folder, "acme")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the records of the other organization: %v, want none", err)
 	}
+	other := mustRun(t, t.TempDir(), "setup", "--only", "hooks", "-o", "gamma")
+	checkSeen(t, other, 0, 0, "xp setup --only hooks --organization gamma")
 }
 
 // withOtherHooks accepts the hooks on this machine, where there is a story, and then has another host change them. No
@@ -428,7 +433,7 @@ func withOtherHooks(t *testing.T) (checkout, root, calls string) {
 	remote := filepath.Join(t.TempDir(), "records.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
 	config := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "xp/config.toml")
-	mustWrite(t, config, "remote = "+strconv.Quote(remote)+"\n"+configOf(t))
+	mustWrite(t, config, "[organizations.acme]\nremote = "+strconv.Quote(remote)+"\n"+configOf(t))
 	mustRun(t, checkout, "edit", "settings", "--program", "pre-commit="+preCommitOf(t))
 	mustRun(t, checkout, "setup", "--accept-hooks")
 	projectWithAStory(t, checkout, "feature-a")
@@ -804,8 +809,8 @@ func TestSetupOutsideARepositoryOfCodeInstallsTheSkillAndSaysHowToCreateOrBringT
 	stdout, stderr, status := runXP(t, folder, "setup")
 
 	checkSeen(t, stdout, status, 0, agentLines(home, "xp", "Installed"), "Installed the skill \"xp\"",
-		"\nThe records were not set up, because "+folder+" is not inside a git repository; in the repository of your code, xp setup creates them,",
-		"or brings those of another machine when its remote is in ~/.config/xp/config.toml, as in remote = \"git@example.com:acme/records.git\"\n")
+		"\nThe records were not set up, because nothing says their organization; in a repository of its code, or with --organization, xp setup creates them,",
+		"or brings those of another machine when their remote is in ~/.config/xp/config.toml, as remote = \"git@example.com:acme/records.git\" in the table [organizations.acme]\n")
 	checkSeen(t, stdout, status, 0, howToConfirmAll(t))
 	if stderr != "" {
 		t.Errorf("xp setup outside a repository said %q on the standard error, want nothing", stderr)
@@ -832,7 +837,7 @@ func TestSetupAsksAboutEachProgramThatWasNotConfirmedSoThatTheFirstProjectAsksNo
 
 	seen, status := atATerminal(t, checkout, answers, "setup --decline-hooks")
 
-	checkSeen(t, seen, status, 0, append(asked, "later", "Created the repository of the records")...)
+	checkSeen(t, seen, status, 0, append(asked, "later", "Created the records of the organization")...)
 	if got := configOf(t); !strings.Contains(got, kept) {
 		t.Errorf("the configuration is %q, want %q in it", got, kept)
 	}
@@ -895,7 +900,7 @@ func TestProgramsLeftForLaterInSetupAreAskedAboutByTheFirstProject(t *testing.T)
 
 	seen, status := atATerminal(t, checkout, enters+"Later\n", "setup --decline-hooks")
 
-	checkSeen(t, seen, status, 0, "Created the repository of the records", "because they were left for later", howToConfirmAll(t))
+	checkSeen(t, seen, status, 0, "Created the records of the organization", "because they were left for later", howToConfirmAll(t))
 	if strings.Contains(configOf(t), "[programs]") {
 		t.Errorf("the configuration is %q, want no program confirmed", configOf(t))
 	}
@@ -1010,7 +1015,7 @@ func TestWithoutATerminalSetupConfirmsNoProgramAndSaysHowToDoIt(t *testing.T) {
 
 func TestSetupOnlySkillLooksAtNoRecordsAndTheSecondTimeSaysThatAllIsInPlace(t *testing.T) {
 	checkout, root, calls := onANewHostWith(t, goesWell)
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 
 	printed := mustRun(t, checkout, "setup", "--only", "skill")
 
@@ -1029,11 +1034,11 @@ func TestSetupOnlySkillLooksAtNoRecordsAndTheSecondTimeSaysThatAllIsInPlace(t *t
 
 func TestSetupOnlyHooksLeavesTheSkillOut(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, goesWell)
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 
 	printed := mustRun(t, checkout, "setup", "--only", "hooks")
 
-	checkSeen(t, printed, 0, 0, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	checkSeen(t, printed, 0, 0, "Created the records of the organization \"acme\" in "+root+"\n", "Wrote .gitignore\n")
 	if strings.Contains(printed, "skill") || strings.Contains(printed, "agent") {
 		t.Errorf("xp setup --only hooks printed %q, want nothing of the skill nor of its agents", printed)
 	}
@@ -1050,7 +1055,7 @@ func TestSetupWithAPartThatIsNoneOrWithFlagsOfThePartLeftOutIsAWrongUse(t *testi
 		"--only story":                    `--only "story" is not a part of setup: give skill or hooks`,
 		"--only skill --accept-hooks":     "--accept-hooks is of the records, which --only skill leaves out",
 		"--only skill --decline-hooks":    "--decline-hooks is of the records, which --only skill leaves out",
-		"--only skill --project website":  "--project is of the records, which --only skill leaves out",
+		"--only skill -o acme":            "-o is of the records, which --only skill leaves out",
 		"--only hooks --skill-name other": "--skill-name is of the skill, which --only hooks leaves out",
 	} {
 		stdout, stderr, status := runXP(t, t.TempDir(), append([]string{"setup"}, strings.Fields(args)...)...)
@@ -1066,14 +1071,14 @@ func TestSetupWithAPartThatIsNoneOrWithFlagsOfThePartLeftOutIsAWrongUse(t *testi
 
 func TestSetupThatFindsASkillXPDidNotInstallLeavesItAndItsAgentsAndStillSetsUpTheRecords(t *testing.T) {
 	checkout, root, _ := onANewHostWith(t, goesWell)
-	home := filepath.Dir(filepath.Dir(filepath.Dir(root)))
+	home := homeOf(root)
 	foreign := filepath.Join(home, ".agents", "skills", "xp")
 	mustWrite(t, filepath.Join(foreign, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
 	before := snapshot(t, filepath.Join(home, ".agents"))
 
 	stdout, stderr, status := runXP(t, checkout, "setup")
 
-	checkSeen(t, stdout, status, 1, "Created the repository of the records in "+root+"\n", "Wrote .gitignore\n")
+	checkSeen(t, stdout, status, 1, "Created the records of the organization \"acme\" in "+root+"\n", "Wrote .gitignore\n")
 	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install, so the skill and its agents were not written", "--skill-name <name>")
 	if strings.Contains(stderr, "nothing was written") {
 		t.Errorf("xp setup said %q, although it set up the records", stderr)
@@ -1084,16 +1089,14 @@ func TestSetupThatFindsASkillXPDidNotInstallLeavesItAndItsAgentsAndStillSetsUpTh
 	}
 }
 
-func TestSetupTellsOfTheSkillThatItDidNotWriteAlsoWhenTheRecordsAreUnderAnotherHost(t *testing.T) {
+func TestSetupTellsOfTheSkillThatItDidNotWriteAlsoWhenTheRecordsAreRefused(t *testing.T) {
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	mustRun(t, checkout, "create", "project", "feature-a")
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), "[projects.\"acme/sample/apart\"]\nfolder = "+strconv.Quote(filepath.Join(home, "apart"))+"\n"+gittest.Programs(t))
 	foreign := filepath.Join(home, ".agents", "skills", "xp")
 	mustWrite(t, filepath.Join(foreign, "SKILL.md"), "---\nname: xp\n---\nAn older skill.\n")
-	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@work-alias:acme/sample.git")
 
-	_, stderr, status := runXP(t, checkout, "setup")
+	_, stderr, status := runXP(t, checkout, "setup", "-o", "../acme")
 
-	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install", "create a project with --separate and another label")
+	checkSeen(t, stderr, status, 1, foreign+" is a folder that xp did not install", "is not the name of an organization")
 }

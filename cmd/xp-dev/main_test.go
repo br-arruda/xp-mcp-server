@@ -13,7 +13,7 @@ import (
 
 const standsForXP = "XP_DEV_TEST_STANDS_FOR_XP"
 
-var ofTheHome = []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "GIT_CONFIG_GLOBAL", "XP_PROJECT"}
+var ofTheHome = []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "GIT_CONFIG_GLOBAL", "XP_PROJECT", "XP_ORGANIZATION"}
 
 func TestMain(m *testing.M) {
 	if os.Getenv(standsForXP) != "" {
@@ -43,7 +43,7 @@ func TestXPRunsInTheHomeOfTrialWhateverTheSessionHas(t *testing.T) {
 	want := fmt.Sprintf("%q what is sent\n", []string{started, "create", "a title"}) + strings.Join([]string{
 		home, home, filepath.Join(home, ".config"), filepath.Join(home, ".local", "share"), filepath.Join(home, ".local", "state"),
 		filepath.Join(home, ".cache"), filepath.Join(home, ".codex"), filepath.Join(home, ".gitconfig"),
-		"",
+		"", "",
 	}, "\n") + "\n"
 	if status != 7 || said.String() != want {
 		t.Errorf("it ended with %d and said\n%s\nwant 7 and\n%s", status, said.String(), want)

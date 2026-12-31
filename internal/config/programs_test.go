@@ -47,20 +47,20 @@ func contentOf(t *testing.T, path string) string {
 }
 
 func TestWhatIsConfirmedIsKeptInATableOfItsOwnAndTheRestStaysAsItWasWritten(t *testing.T) {
-	const mine = "# mine\nremote = \"/b\" # there\n\n[projects.\"acme/repo/sample\"]\nfolder = '/a'\n"
+	const mine = "# mine\nfolder = \"~/b\" # there\n\n[organizations.acme]\nremote = 'b'\n"
 	for name, test := range map[string]struct{ before, after string }{
 		"no file":            {"", "[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
 		"no table":           {mine, mine + "\n[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
-		"no end of line":     {"remote = \"/b\"", "remote = \"/b\"\n\n[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
-		"the lines of CR LF": {"# a\r\nremote = \"/b\"\r\n", "# a\r\nremote = \"/b\"\r\n\r\n[programs]\r\ngit = \"/new/git\"\r\npre-commit = \"/bin/pre-commit\"\r\ndeclined = [\"/x/git\"]\r\n"},
+		"no end of line":     {"folder = \"~/b\"", "folder = \"~/b\"\n\n[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
+		"the lines of CR LF": {"# a\r\nfolder = \"~/b\"\r\n", "# a\r\nfolder = \"~/b\"\r\n\r\n[programs]\r\ngit = \"/new/git\"\r\npre-commit = \"/bin/pre-commit\"\r\ndeclined = [\"/x/git\"]\r\n"},
 		"the table in the middle": {
 			"[programs] # of xp\n# the good one\ngit   = '/old/git' # chosen\ndeclined = [\n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
 			"[programs] # of xp\npre-commit = \"/bin/pre-commit\"\n# the good one\ngit   = \"/new/git\" # chosen\ndeclined = [\"/x/git\", \n  \"/y/git\", # no\n]\n\n" + mine[strings.Index(mine, "["):],
 		},
 		"a header at the end, and an empty list": {"[programs]", "[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\n"},
 		"the same words in a later table": {
-			"[programs]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
-			"[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\nps = \"/bin/ps\"\n\n[projects.\"acme/repo/sample\"]\nfolder = \"/a\"\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+			"[programs]\nps = \"/bin/ps\"\n\n[organizations.acme]\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
+			"[programs]\ngit = \"/new/git\"\npre-commit = \"/bin/pre-commit\"\ndeclined = [\"/x/git\"]\nps = \"/bin/ps\"\n\n[organizations.acme]\nremote = \"\"\"\ngit = \"/old/git\"\ndeclined = [\n\"\"\"\n",
 		},
 		"a shell that an older xp confirmed": {
 			"[programs]\nsh = \"/bin/sh\"\n",
@@ -107,7 +107,7 @@ func TestAPathWithAnyCharacterIsKept(t *testing.T) {
 func TestWhatThePersonWroteInAnotherWayIsNotGuessed(t *testing.T) {
 	for _, content := range []string{
 		"programs = { git = \"/old/git\" }\n", "programs.git = \"/old/git\"\n", "[programs]\n\"git\" = \"/old/git\"\n",
-		"remote = \"\"\"\n[programs]\n/b\"\"\"\n",
+		"[organizations.acme]\nremote = \"\"\"\n[programs]\n/b\"\"\"\n",
 	} {
 		home := gittest.IsolateOnANewHost(t)
 		content = onThisSystem(content)

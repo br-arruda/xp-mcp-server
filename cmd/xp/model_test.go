@@ -15,7 +15,7 @@ func withLaterModel(t *testing.T) (checkout, root string) {
 	gittest.IsolateFromTheUser(t)
 	checkout = gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	root = filepath.Join(gittest.Home(), ".local", "share", "xp")
+	root = filepath.Join(gittest.Home(), ".local", "share", "xp", "acme")
 	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "6\nxp 0.10.0\n")
 	gittest.Git(t, root, "add", records.ModelFile)
 	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "a later model")

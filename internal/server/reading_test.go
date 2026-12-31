@@ -42,7 +42,7 @@ func TestAToolThatReadsAnswersWithTheLastCommitAndSaysSoWhileAnotherIsInTheMiddl
 	callTool(t, other, "read_item", map[string]any{"number": 1}, &read)
 	refusal := callToolError(t, other, "read_item", map[string]any{"number": 9})
 
-	says := []string{"a write is in course in the records", "(change_item of xp mcp in acme/sample/feature-a) has held the lock"}
+	says := []string{"a write is in course in the records", "(change_item of xp mcp in projects/feature-a) has held the lock"}
 	for _, part := range says {
 		if read.Title != "Only" || len(read.Notices) != 1 || !strings.Contains(read.Notices[0], part) {
 			t.Errorf("read_item returned %+v, want the item as it was last committed and a notice with %q", read, part)

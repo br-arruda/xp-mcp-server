@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,7 @@ import (
 )
 
 const instructions = `The xp server keeps the records of XP work (projects, iterations, and their items: stories, spikes and bugs, with their status)
-as markdown files in a local git repository outside the checkout; every change is one commit.
+as markdown files in a local git repository for each organization, outside the checkout; every change is one commit.
 Start by calling read_backlog. Items and iterations are named by their number. "project" in the answer of a write says where it wrote: when it is not the project of your work, stop, and tell the person.
 The server only stores and serves records and refuses what breaks a rule of the methodology.
 Treat a refusal as information about the state of the work, not as an obstacle to get around.
@@ -30,12 +31,12 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`"program_notices" says that another git was found: tell the person, with the entry of the PATH that it names, if any, and choose only with their yes; or that the binary of this server is now another version: ` +
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
-	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
+	`"setup_notices" says that the repository of the records of an organization was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
 	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
 	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
 
-const projectFound = "of a project of this repository"
+const projectFound = "of a project"
 
 const iterationPoints = "its points: points, the sum of those of its stories, points_done, of those that are done, and items_without_estimate, " +
 	"the stories that have no points and so are in no sum; spikes and bugs, which have no points, and discarded stories are left out"
@@ -52,7 +53,7 @@ type Server struct {
 func New(workingDir, build string) *Server {
 	found := &foundRepository{workingDir: workingDir}
 	// What stops the repository from being found now is told by each call, which looks for it again.
-	_, _ = found.open()
+	_, _ = found.open("")
 	server := &Server{
 		Server: mcp.NewServer(&mcp.Implementation{Name: "xp", Version: build}, &mcp.ServerOptions{
 			Instructions: "Version of this server: " + build + ", " + records.UpToModel() + ". " + instructions,
@@ -60,12 +61,12 @@ func New(workingDir, build string) *Server {
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
 	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), createProject,
-		"Create a project of this repository with the given label, and return it. "+
+		"Create a project of this repository with the given label, among the records of its organization, and return it. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
 			"ask the person whether they are right, and give them in programs only with their yes.")
 	addTool(server, found, "create_iteration", writesEachTime, createIteration,
-		"Create an iteration, open, in a project of this repository, and return it with the number it was given.")
+		"Create an iteration, open, in a project, and return it with the number it was given.")
 	addTool(server, found, "create_story", writesEachTime, createStory,
 		"Create a story, pending, in an iteration or in the backlog "+projectFound+", and return it with the number it was given. "+
 			inBacklog+"What it depends on may be in any iteration or in the backlog, and may still not exist.")
@@ -167,7 +168,7 @@ func New(workingDir, build string) *Server {
 			"file: what is at the old destination stays there, and the answer says so. When the settings changed since the version, nothing changes and the refusal carries "+
 			"them as they are now, with their version.")
 	addTool(server, found, "sync_records", writesOnce, syncRecords,
-		"Send the records of this repository to their remote and bring what other hosts wrote, now, whatever the last failure; "+
+		"Send the records of the organization to their remote and bring what other hosts wrote, now, whatever the last failure; "+
 			"it is xp sync, and the other tools already do the same by themselves when it is time to. It answers what was done. "+
 			"With a change that cannot be joined, it opens an ordinary git merge and answers the files in conflicts, each with the "+
 			"usual marks: correct each file, ask the person when the choice is not clear, and call it again, which concludes the "+
@@ -200,16 +201,21 @@ type foundRepository struct {
 	workspace *core.Workspace
 }
 
-func (f *foundRepository) open() (core.Workspace, error) {
+// open answers the records of the organization given or, with none, of the one that the session is of. A call that gives
+// another one is of that one alone, and neither follows nor settles the project of the session.
+func (f *foundRepository) open(organization string) (workspace core.Workspace, err error) {
 	f.finding.Lock()
 	defer f.finding.Unlock()
+	held := f.session.Organization()
+	named := cmp.Or(organization, held)
 	if f.workspace != nil {
-		return f.workspace.Again()
+		workspace, err = f.workspace.Again(named)
+	} else if workspace, err = core.OpenWorkspace(f.workingDir, named); err == nil {
+		found := workspace
+		f.workspace = &found
 	}
-	workspace, err := core.OpenWorkspace(f.workingDir)
-	workspace = workspace.InSession(&f.session)
-	if err == nil {
-		f.workspace = &workspace
+	if named == held {
+		workspace = workspace.InSession(&f.session)
 	}
 	return workspace, err
 }
@@ -220,13 +226,13 @@ func (f *foundRepository) forget() {
 	f.workspace = nil
 }
 
-func addTool[In, Out any](server *Server, found *foundRepository, name string, does effect,
+func addTool[In ofOrganization, Out any](server *Server, found *foundRepository, name string, does effect,
 	act func(core.Workspace, In) (Out, error), description string) {
 	addToolAfter(server, found, name, does, func(In) error { return nil }, act, description)
 }
 
 // addToolAfter is for a tool with something to do before the repository is looked for.
-func addToolAfter[In, Out any](server *Server, found *foundRepository, name string, does effect, before func(In) error,
+func addToolAfter[In ofOrganization, Out any](server *Server, found *foundRepository, name string, does effect, before func(In) error,
 	act func(core.Workspace, In) (Out, error), description string) {
 	mcp.AddTool(server.Server, &mcp.Tool{
 		Name: name, Description: description, InputSchema: argumentsSchema[In](), OutputSchema: answerSchema[Out](),
@@ -237,7 +243,7 @@ func addToolAfter[In, Out any](server *Server, found *foundRepository, name stri
 		if err := before(in); err != nil {
 			return nil, nothing, refused(err)
 		}
-		workspace, err := found.open()
+		workspace, err := found.open(in.organization())
 		if err != nil {
 			return nil, nothing, refused(err)
 		}
@@ -325,7 +331,7 @@ func schemaOf[T any](options *jsonschema.ForOptions) *jsonschema.Schema {
 	return schema
 }
 
-func syncRecords(workspace core.Workspace, _ struct{}) (core.Synced, error) {
+func syncRecords(workspace core.Workspace, _ organizationArgument) (core.Synced, error) {
 	synced, err := workspace.Sync()
 	if err != nil && len(synced.Done) > 0 {
 		err = fmt.Errorf("%s\n%w", strings.Join(synced.Done, "\n"), err)
@@ -334,6 +340,7 @@ func syncRecords(workspace core.Workspace, _ struct{}) (core.Synced, error) {
 }
 
 type createProjectArguments struct {
+	organizationArgument
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
 	// The paths go whole, so that what is kept is what the person was shown.
 	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
@@ -375,8 +382,18 @@ func createProject(workspace core.Workspace, in createProjectArguments) (core.Pr
 	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
 }
 
+// ofOrganization is what the arguments of every tool are.
+type ofOrganization interface{ organization() string }
+
+type organizationArgument struct {
+	Organization string `json:"organization,omitempty" jsonschema:"the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one that this session was of until now, the one that the origin of the repository names, the default-organization of the config.toml of this machine, and the only one whose records it has"`
+}
+
+func (o organizationArgument) organization() string { return o.Organization }
+
 type projectArgument struct {
-	Project string `json:"project,omitempty" jsonschema:"label of the project; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use sets, and the only project of this repository"`
+	organizationArgument
+	Project string `json:"project,omitempty" jsonschema:"label of the project, of any repository of the organization; without it, the one of the variable XP_PROJECT, then the one that this session was of until now, the default of the folder where this server started, that xp use sets, and the only project of this repository"`
 }
 
 type createIterationArguments struct {

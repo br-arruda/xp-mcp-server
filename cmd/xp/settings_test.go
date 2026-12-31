@@ -84,7 +84,7 @@ func TestShowSettingsPrintsTheFolderThatTheConfigurationOfTheHostSaysAndABrokenO
 		t.Fatal(stderr)
 	}
 
-	if shown, want := mustRun(t, checkout, "show", "settings"), "\n- **Records:** "+xp.Inline(filepath.Join(home, "records/acme/sample/feature-a"))+"\n"; !strings.Contains(shown, want) {
+	if shown, want := mustRun(t, checkout, "show", "settings"), "\n- **Records:** "+xp.Inline(filepath.Join(home, "records/acme/projects/feature-a"))+"\n"; !strings.Contains(shown, want) {
 		t.Errorf("xp show settings printed %q, want %q", shown, want)
 	}
 

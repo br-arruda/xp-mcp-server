@@ -56,7 +56,7 @@ func (w Workspace) ReadFolder(project, iteration string) (folder Folder, err err
 		}); err != nil {
 			return w.withWholePaths(err)
 		}
-		return folder.readFrom(tree, placesOfDeleted(project), w.storeOf(project.Label))
+		return folder.readFrom(tree, placesOfDeleted(project), w.store())
 	})
 	return folder, err
 }
@@ -172,7 +172,7 @@ func (w Workspace) RecordsIn(f Folder, saved map[string]File) (map[string]File, 
 			asked = append(asked, file, before)
 		}
 	}
-	ignored, err := w.storeOf(f.Project).Ignored(asked, rules)
+	ignored, err := w.store().Ignored(asked, rules)
 	for file, both := range places {
 		if slices.ContainsFunc(both, func(place string) bool { return slices.Contains(ignored, place) }) {
 			delete(kept, f.short(file))

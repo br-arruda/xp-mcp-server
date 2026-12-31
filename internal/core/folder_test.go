@@ -162,7 +162,7 @@ func TestAllThatWasSavedInAFolderIsWrittenInOneCommit(t *testing.T) {
 		t.Errorf("git status = %q, want all committed", status)
 	}
 	now := files(t)
-	if code := now["acme/repo/sample/it01/K004/probe.py"] + now["acme/repo/sample/it01/K004/src/b.py"]; code != "newb" {
+	if code := now["projects/sample/it01/K004/probe.py"] + now["projects/sample/it01/K004/src/b.py"]; code != "newb" {
 		t.Errorf("the code is %q", code)
 	}
 	moved, created := readItem(t, workspace, "2"), readItem(t, workspace, "6")
@@ -203,7 +203,7 @@ func TestANewFileTakesTheNumberOfItsNameWhenItIsFreeAndTheNextOneWhenNot(t *test
 
 	checkDone(t, done, "spike 7 of 1 created K007.md", "story 9 of 1 created S003.md", "story 10 of 1 created S005-copy.md", "story 8 of 1 created S008.md",
 		"spike 11 of 1 created probe/README.md", "story 12 of 1 created sign-in.md")
-	if now := files(t); now["acme/repo/sample/it01/K011/a/b.py"] != "code" || now["acme/repo/sample/it01/K007/README.md"] == "" {
+	if now := files(t); now["projects/sample/it01/K011/a/b.py"] != "code" || now["projects/sample/it01/K007/README.md"] == "" {
 		t.Errorf("the files are %v, want the new spikes with their code", slices.Sorted(maps.Keys(now)))
 	}
 }
@@ -303,7 +303,7 @@ func TestWhatChangedElsewhereSinceTheFolderWasReadIsNamedAndNotWrittenOver(t *te
 		if _, corrects := errors.AsType[core.NotAcceptedIn](err); corrects || strings.Contains(err.Error(), "S003") {
 			t.Errorf("%v is told as what the person can correct, or names another file", err)
 		}
-		if strings.Contains(files(t)["acme/repo/sample/it01/S003.md"], "mine") {
+		if strings.Contains(files(t)["projects/sample/it01/S003.md"], "mine") {
 			t.Error("another file was written")
 		}
 	}
@@ -482,7 +482,7 @@ func TestASpikeIsMovedRenamedOrGoneWithItsCode(t *testing.T) {
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 moved code")
 
 	now := files(t)
-	if now["acme/repo/sample/it02/K004/probe.py"] != "old" || now["acme/repo/sample/it02/K004/new.py"] != "new" || now["acme/repo/sample/it02/K004/lib/a.py"] != "" {
+	if now["projects/sample/it02/K004/probe.py"] != "old" || now["projects/sample/it02/K004/new.py"] != "new" || now["projects/sample/it02/K004/lib/a.py"] != "" {
 		t.Errorf("the files are %v, want the code with the spike", slices.Sorted(maps.Keys(now)))
 	}
 }
@@ -505,7 +505,7 @@ func TestASpikeThatMovedWithTwoVersionsOfAFileOfItsCodeIsRefusedWithBothPaths(t 
 
 	delete(saved, "it01/K004/probe.py")
 	changeFolder(t, workspace, read, saved)
-	if code := files(t)["acme/repo/sample/it02/K004/probe.py"]; code != "edited here" {
+	if code := files(t)["projects/sample/it02/K004/probe.py"]; code != "edited here" {
 		t.Errorf("the code is %q, want the one that was left", code)
 	}
 }
@@ -552,7 +552,7 @@ func TestADeletedSpikeKeepsItsCodeForWhoRecoversIt(t *testing.T) {
 
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 deleted")
 
-	if code := files(t)["acme/repo/sample/it01/K004/probe.py"]; code != "old" {
+	if code := files(t)["projects/sample/it01/K004/probe.py"]; code != "old" {
 		t.Errorf("the code is %q, want it as it was", code)
 	}
 }
@@ -614,7 +614,7 @@ func projectWithSecrets(t *testing.T) core.Workspace {
 	writeByHand(t, "sample/.gitignore", "above.token\n")
 	writeByHand(t, "sample/it01/K004/.gitignore", ".secret\ngenerated/\n*.kept\n")
 	writeByHand(t, "sample/it01/K004/a.kept", "kept")
-	gittest.Git(t, repository(), "add", "--force", "acme/repo/sample/it01/K004/a.kept")
+	gittest.Git(t, repository(), "add", "--force", "projects/sample/it01/K004/a.kept")
 	for _, secret := range secrets {
 		writeByHand(t, "sample/it01/K004/"+secret, "SECRET")
 	}
@@ -630,7 +630,7 @@ func checkSecrets(t *testing.T, workspace core.Workspace, folder string) {
 	createStory(t, workspace, "2", "After")
 	now := files(t)
 	for _, secret := range secrets {
-		if now["acme/repo/sample/"+folder+"/"+secret] != "SECRET" {
+		if now["projects/sample/"+folder+"/"+secret] != "SECRET" {
 			t.Errorf("%s is not in %s as it was", secret, folder)
 		}
 	}
@@ -656,7 +656,7 @@ func TestWhatGitIgnoresIsNotInTheFolderThatIsReadAndStaysInItsPlace(t *testing.T
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 1 changed code")
 
 	checkSecrets(t, workspace, "it01/K004")
-	if now := files(t); now["acme/repo/sample/it01/K004/new/b.py"] != "b" || now["acme/repo/sample/it01/K004/a.kept"] != "changed" || now["acme/repo/sample/it01/K004/new/.secret"] != "" {
+	if now := files(t); now["projects/sample/it01/K004/new/b.py"] != "b" || now["projects/sample/it01/K004/a.kept"] != "changed" || now["projects/sample/it01/K004/new/.secret"] != "" {
 		t.Errorf("the files are %v, want the code that git does not ignore", slices.Sorted(maps.Keys(now)))
 	}
 }
@@ -673,7 +673,7 @@ func TestARuleSavedWithTheFolderIgnoresWhatIsSavedWithIt(t *testing.T) {
 	if log := gittest.Git(t, repository(), "log", "--all", "-m", "-SSECRET", "--format=%s"); log != "" {
 		t.Errorf("the history has what the new rules ignore: %s", log)
 	}
-	if now := files(t); now["acme/repo/sample/it02/K006/b.py"] != "b" || now["acme/repo/sample/it02/K006/.gitignore"] == "" {
+	if now := files(t); now["projects/sample/it02/K006/b.py"] != "b" || now["projects/sample/it02/K006/.gitignore"] == "" {
 		t.Errorf("the files are %v, want the rest of the new spike", slices.Sorted(maps.Keys(now)))
 	}
 
@@ -695,7 +695,7 @@ func TestWhatGitIgnoresGoesAlongWithASpikeThatIsSavedInAnotherIteration(t *testi
 	checkDone(t, changeFolder(t, workspace, read, saved), "spike 4 of 2 moved")
 
 	checkSecrets(t, workspace, "it02/K004")
-	if now := files(t); now["acme/repo/sample/it02/K004/a.kept"] != "kept" || now["acme/repo/sample/it02/K004/new/.secret"] != "" {
+	if now := files(t); now["projects/sample/it02/K004/a.kept"] != "kept" || now["projects/sample/it02/K004/new/.secret"] != "" {
 		t.Errorf("the files are %v, want what git has and no more", slices.Sorted(maps.Keys(now)))
 	}
 	for file := range files(t) {
@@ -726,7 +726,7 @@ func TestASpikeThatTakesItsNameBackStillHasWhatGitIgnores(t *testing.T) {
 	checkDone(t, changeFolder(t, workspace, read, textsOf(back)), "spike 4 of 1 changed code")
 
 	checkSecrets(t, workspace, "it01/K004")
-	if now := files(t); now["acme/repo/sample/it01/K004/a.kept"] != "changed" {
+	if now := files(t); now["projects/sample/it01/K004/a.kept"] != "changed" {
 		t.Error("what git has against the rule lost its change")
 	}
 }

@@ -25,7 +25,7 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	var project map[string]any
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &project)
 
-	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/sample/feature-a")}
+	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/projects/feature-a")}
 	if !reflect.DeepEqual(project, want) {
 		t.Errorf("create_project returned %+v, want %+v", project, want)
 	}
@@ -277,7 +277,7 @@ func TestTheClientReceivesWhatTheServerKeepsWhereToStartAndThatARefusalIsARule(t
 
 	instructions := session.InitializeResult().Instructions
 
-	for _, want := range []string{"stories, spikes and bugs", "git repository outside the checkout", "read_backlog", "refus", "problems"} {
+	for _, want := range []string{"stories, spikes and bugs", "git repository for each organization, outside the checkout", "read_backlog", "refus", "problems"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("the instructions do not mention %q:\n%s", want, instructions)
 		}

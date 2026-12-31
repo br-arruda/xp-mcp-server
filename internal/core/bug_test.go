@@ -291,7 +291,7 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	t.Setenv("XP_HOST", "desk")
 	start("3")
 	t.Setenv("XP_HOST", "laptop")
-	before := files(t)["acme/repo/sample/it01/S001.md"]
+	before := files(t)["projects/sample/it01/S001.md"]
 
 	started := start("5")
 	done, err := conclude(workspace, t, core.StatusChange{Number: "5", Findings: found, Decisions: "none", Result: "It connects."})
@@ -312,7 +312,7 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	if never := changeStatus(t, workspace, core.StatusChange{Number: "7", Status: "discarded", Reason: "Not one"}); never.ToResume != "" {
 		t.Errorf("discarding a bug that never started says %q, want nothing", never.ToResume)
 	}
-	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/it01/S001.md"] != before {
+	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["projects/sample/it01/S001.md"] != before {
 		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
 	}
 }

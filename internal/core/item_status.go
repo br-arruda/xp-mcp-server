@@ -41,7 +41,7 @@ func (w Workspace) ChangeItemStatus(change StatusChange) (Item, error) {
 		*given = strings.TrimSpace(*given)
 	}
 	if change.Status == statusInProgress {
-		w.BringNow(change.Project)
+		w.BringNow()
 	}
 	takenFrom, toResume := "", ""
 	item, err := w.writeItem(name, named{}, findItem, func(d *draft, held records.Item) error {

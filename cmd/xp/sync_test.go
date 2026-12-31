@@ -37,7 +37,7 @@ func hosts(t *testing.T) (checkout, remote string, on func(name string)) {
 		gittest.UseHome(t, home)
 		t.Setenv("XP_HOST", name)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-		mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("remote = %q\n", webRemote)+gittest.Programs(t))
+		mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[organizations.acme]\nremote = %q\n", webRemote)+gittest.Programs(t))
 	}
 	return checkout, remote, on
 }
@@ -113,7 +113,7 @@ func TestRecordsCreatedBeforeTheRemoteWasNamedJoinItsDefaultBranchOfAnotherName(
 	gittest.Git(t, remote, "symbolic-ref", "HEAD", "refs/heads/main")
 	gittest.Git(t, remote, "branch", "--move", "main", "master")
 	on("here")
-	if _, err := gitstore.New(filepath.Join(gittest.Home(), ".local/share/xp"), "", "").Prepare(); err != nil {
+	if _, err := gitstore.New(filepath.Join(gittest.Home(), ".local/share/xp/acme"), "", "").Prepare(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -239,7 +239,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 // fetchedLongAgo makes the next reading of the host go to the remote.
 func fetchedLongAgo(t *testing.T) {
 	t.Helper()
-	if err := os.Remove(filepath.Join(gittest.Home(), ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(gittest.Home(), ".local/share/xp/acme/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 }

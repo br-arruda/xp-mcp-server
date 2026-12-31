@@ -26,7 +26,7 @@ func TakeAway(t *testing.T, remote string) (back func()) {
 		t.Helper()
 		move(t, away, remote)
 		for home := range homes {
-			endThePause(t, filepath.Join(home, ".local", "share", "xp", ".git", "xp-exchange"))
+			endThePause(t, filepath.Join(home, ".local", "share", "xp", "acme", ".git", "xp-exchange"))
 		}
 	}
 }

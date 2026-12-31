@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -25,6 +26,9 @@ The verb comes first, then the type of record. For a story, a spike or a bug the
 because one number names one story, spike or bug in the whole project: 66, or S066 as its file is named.
 The project of a command is the one of -p or --project, or else the one of the variable XP_PROJECT, the default of the folder, that use sets,
 or the only one of the repository.
+The records of each organization are apart. The one of a command is the one of -o or --organization, or else the one of the variable
+XP_ORGANIZATION, the one that the origin of the repository names, as acme of acme/shop, the default-organization of config.toml,
+or the only one whose records this machine has.
 The label of a project cannot be a word of the command line: a verb, a type, a status or a word of the settings.
 A flag is given only once, except --acceptance-criteria, --uncertainties, --tag and --program.
 What a command reads is printed as markdown. A terminal shows it with style; with NO_COLOR set, in a pipe or in a file
@@ -36,7 +40,7 @@ projects, iterations and items, and a search, with csv or tsv.
   backlog                                print what is open in the project: its iterations and, after them, the items that are in none
   check                                  list what is to correct by hand in the records of the project, open and closed, with exit status 1 when there is something, and what to think about in its priorities and dependencies
   check decisions                        check the form of the files of decisions (ADRs) given, by the table of the decision of the project that says it, with exit status 1 when one departs from it
-  list projects                          list the projects of this repository
+  list projects                          list the projects of the organization
   list iterations                        list the iterations of the project, open and closed
   list items|stories|spikes|bugs         list the stories, spikes and bugs of the project, by iteration, in the order in which they are to be done, or only the sections of each that --only names, in the order in which they were done
   list criteria                          list the acceptance criteria not met of the open stories and bugs, by iteration, and in each first those that hold back the most open items
@@ -46,7 +50,7 @@ projects, iterations and items, and a search, with csv or tsv.
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
   show document                          print one of those documents whole, by its name, or a decision by its number
   show settings                          print where the records and each artifact of the project live, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, their sections, the programs that xp calls and the editor that it opens
-  create project                         create a project in this repository
+  create project                         create a project of this repository, among the records of its organization
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive
   create spike                           create a pending spike in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive
@@ -61,9 +65,9 @@ projects, iterations and items, and a search, with csv or tsv.
   close iteration                        close an iteration whose stories, spikes and bugs are all done or discarded
   delete [story|spike|bug]               take a story, a spike or a bug out of sight, removing nothing
   recover [story|spike|bug]              bring a deleted story, spike or bug back with the status it had
-  sync                                   send and bring the records now; with a conflict, open a merge, and conclude it when it is run again
+  sync                                   send and bring the records of the organization now; with a conflict, open a merge, and conclude it when it is run again
   use                                    say which project the commands in this folder are of, and why; with the label of one, make it the default of the folder, on this machine
-  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; ask about the programs that xp calls and that were not confirmed on this machine; complete the repository of the records with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
+  setup                                  install or update the skill this build carries, which tells the assistant how to use the server, and its agents; ask about the programs that xp calls and that were not confirmed on this machine; clone the records of the organization from their remote, or create them, and complete them with what keeps secrets out and the markdown in order, and ask about its hooks on this machine; --only skill or --only hooks does one part
 
 Run "%[1]s <verb> [type] --help" to see the flags and arguments of a command.
 Run "%[1]s --version" to see which build of %[1]s this is.`
@@ -116,7 +120,7 @@ func main() {
 
 func run(name string, args []string, stdout, stderr io.Writer) int {
 	startedAs, doing = name, strings.Join(append([]string{name}, args[:min(1, len(args))]...), " ")
-	opened, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, false, false, nil
+	opened, givenOrganization, noticesAreTold, answerIsLost, toCorrect = core.Workspace{}, "", false, false, nil
 	program.Use(program.Choice{})
 	core.SetRelease(version)
 	status := runCommand(name, args, stdout, stderr)
@@ -462,7 +466,7 @@ func changeStatus(args []string, stdout io.Writer) error {
 		return err
 	}
 	if positional[1] == inProgress {
-		workspace.BringNow(*project)
+		workspace.BringNow()
 	}
 	read, err := workspace.ReadItem(core.ItemName{Project: *project, Number: positional[0], Type: itemType})
 	if err != nil {
@@ -541,9 +545,32 @@ const (
 	andMore = "..."
 )
 
-const shortOfProject = "p"
+const (
+	shortOfProject      = "p"
+	organizationFlag    = "organization"
+	shortOfOrganization = "o"
+)
+
+var longOf = map[string]string{shortOfProject: projectType, shortOfOrganization: organizationFlag}
+
+// givenOrganization is what the flags of the command said.
+var givenOrganization string
+
+// ofOrganization defines the flags that say whose records the command is of, for openWorkspace.
+func ofOrganization(flags *flag.FlagSet) {
+	keep := func(name string) error {
+		givenOrganization = name
+		if name == "" {
+			return errors.New("the name of the organization is empty")
+		}
+		return nil
+	}
+	flags.Func(organizationFlag, "`name` of the organization whose records are used, as acme of acme/shop; without it, the one of the variable XP_ORGANIZATION, then the one that the origin of the repository names, the default-organization of config.toml, and then the only one whose records this machine has", keep)
+	flags.Func(shortOfOrganization, "the same as --organization", keep)
+}
 
 func projectFlag(flags *flag.FlagSet) *string {
+	ofOrganization(flags)
 	project := flags.String("project", "", "label of the project; without it, the one of the variable XP_PROJECT, then the default of the folder, that xp use sets, and then the only one")
 	flags.StringVar(project, shortOfProject, "", "the same as --project")
 	return project
@@ -589,10 +616,7 @@ func givenTwice(flags *flag.FlagSet, args []string) (name string) {
 	again := flag.NewFlagSet("", flag.ContinueOnError)
 	again.SetOutput(io.Discard)
 	flags.VisitAll(func(each *flag.Flag) {
-		given := each.Name
-		if given == shortOfProject {
-			given = projectType
-		}
+		given := cmp.Or(longOf[each.Name], each.Name)
 		note := func(string) error {
 			if seen[given] && !slices.Contains(repeatableFlags, given) {
 				name = given
@@ -681,7 +705,7 @@ func openWorkspace() (core.Workspace, error) {
 	if err != nil {
 		return core.Workspace{}, err
 	}
-	opened, err = core.OpenWorkspace(workingDir)
+	opened, err = core.OpenWorkspace(workingDir, givenOrganization)
 	opened = opened.Doing(doing)
 	return opened, err
 }
