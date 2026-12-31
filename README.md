@@ -484,6 +484,8 @@ git -C ~/.local/share/xp/acme add --all
 nu scripts/check-passage.nu staged ~/other-records ~/.local/share/xp/acme
 ```
 
+The other files at the root of such a folder, as `.pre-commit-config.yaml` and `.markdownlint.yaml`, are its settings, and do not go with the project: an organization has one set of them, the one of its main folder, which the project now follows. The last check does not compare them. Before the commit, see what differs with `diff -r --brief ~/others-of-model-6/acme ~/.local/share/xp/acme`, where only files at the root matter, and bring by hand to the files of the organization each rule of the old ones that the project still needs, without writing over what the other projects use.
+
 In step 4, take these tables out of `config.toml`, on every machine: `xp` refuses to read the file while one is there. The history of such a project stays in its old remote.
 
 ## Commands
