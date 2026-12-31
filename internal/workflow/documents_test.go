@@ -20,10 +20,11 @@ func TestAChangeIsOfDocumentsAloneOnlyWhenEveryFileOfItIsOne(t *testing.T) {
 		changed []string
 		want    string
 	}{
-		"the documents":                 {[]string{"docs/project.md", "docs/design/a picture.svg", "docs/ação.md"}, "true"},
+		"the documents":                 {[]string{"docs/project.md", "docs/design/a picture.svg", "docs/a.png", "docs/a.jpg", "docs/a.gif", "docs/ação.md"}, "true"},
 		"the markdown at the root":      {[]string{"README.md"}, "true"},
 		"the markdown of GitHub":        {[]string{".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/idea.md"}, "true"},
 		"a document and code":           {[]string{"docs/project.md", "main.go"}, "false"},
+		"code among the documents":      {[]string{"docs/project.md", "docs/sample.go"}, "false"},
 		"the skill":                     {[]string{"skills/xp/SKILL.md"}, "false"},
 		"a script":                      {[]string{"scripts/fuzz.nu"}, "false"},
 		"the data of a test":            {[]string{"internal/workflow/testdata/what-changes-43.md"}, "false"},
@@ -99,6 +100,8 @@ func TestAChangeOfDocumentsAloneBuildsAndTestsNothingAndGivesTheAnswersThatMaste
 		"documents":                       {"pull_request", "true", "false", []string{"answers", "changes", "documents", "full"}, required},
 		"documents, with everything":      {"pull_request", "true", "true", []string{"answers", "changes", "documents", "full"}, required},
 		"documents, on master":            {"push", "true", "true", []string{"changes", "documents", "full"}, nil},
+		"documents that failed":           {"pull_request", "true", "false", []string{"answers", "changes", "documents", "full"}, required},
+		"files that nobody could list":    {"pull_request", "", "false", linux, []string{"check"}},
 		"something else":                  {"pull_request", "false", "false", linux, []string{"check"}},
 		"something else, with everything": {"pull_request", "false", "true", append([]string{"fuzz"}, systems...), required},
 		"something else, on master":       {"push", "false", "true", append([]string{"build", "release"}, systems...), required},
@@ -112,8 +115,10 @@ func TestAChangeOfDocumentsAloneBuildsAndTestsNothingAndGivesTheAnswersThatMaste
 			var starts func(string) bool
 			starts = func(job string) bool {
 				if _, known := runs[job]; !known {
-					// GitHub skips a job when one that it waits for, also through another, was skipped, unless it always runs.
-					waits := strings.Contains(jobs[job].If, "always()") || allStart(jobs[job].Needs, starts)
+					// GitHub skips a job when one that it waits for, also through another, was skipped or failed, unless it always runs.
+					waits := strings.Contains(jobs[job].If, "always()") || !slices.ContainsFunc(namesOf(jobs[job].Needs), func(of string) bool {
+						return !starts(of) || of == "documents" && name == "documents that failed"
+					})
 					runs[job] = waits && (jobs[job].If == "" || evaluate(t, jobs[job].If, values) == "true")
 				}
 				return runs[job]
@@ -154,13 +159,22 @@ func TestAChangeOfDocumentsAloneBuildsAndTestsNothingAndGivesTheAnswersThatMaste
 	}
 }
 
-func allStart(needs any, starts func(string) bool) bool {
-	for _, job := range namesOf(needs) {
-		if !starts(job) {
-			return false
+func TestTheFilesAreListedOnlyAgainstMasterAndAListThatFailedLeavesEverythingToRun(t *testing.T) {
+	steps := read(t, "ci.yml").Jobs["changes"].Steps
+	for _, step := range steps {
+		if !step.ContinueOnError {
+			t.Errorf("the job ends with the step %q%s, and check is skipped", step.Name, step.Uses)
 		}
 	}
-	return true
+	last := steps[len(steps)-1]
+	for of, want := range map[[2]string]string{{"push", ""}: "true", {"pull_request", "master"}: "true", {"pull_request", "feature-a"}: "false"} {
+		if last.If == "" {
+			t.Fatal("the files are listed whatever the base")
+		}
+		if got := evaluate(t, last.If, map[string]string{"github.event_name": of[0], "github.base_ref": of[1]}); got != want {
+			t.Errorf("in a %s to %q the files are listed: %s, want %s", of[0], of[1], got, want)
+		}
+	}
 }
 
 // It knows only the operators that the conditions and the names of the jobs have.
@@ -209,16 +223,34 @@ func TestTheAnswersForDocumentsAloneAreANoWhenTheirChecksDidNotPass(t *testing.T
 	}
 }
 
-func TestTheChecksOfTheDocumentsAreTheOnesBeforeACommitAndBuildNothing(t *testing.T) {
-	var runs strings.Builder
-	for _, step := range read(t, "ci.yml").Jobs["documents"].Steps {
-		if strings.Contains(step.Uses, "setup-go") {
-			t.Errorf("it installs Go")
+func TestADocumentHasTheChecksOfBeforeACommitWithWhateverItComes(t *testing.T) {
+	jobs := read(t, "ci.yml").Jobs
+	const markdown, secrets, inAPullRequest = "pre-commit run rumdl-check --all-files", "go run $\"github.com/zricethezav/gitleaks/v8@", "github.event_name == 'pull_request'"
+	run := map[string]string{}
+	for _, job := range []string{"check", "documents"} {
+		for _, step := range jobs[job].Steps {
+			run[job] += step.Run + "\n"
+			// On `master` it would keep a cache with nothing of the tests, by the key of the one of check.
+			if job == "documents" && strings.Contains(step.Uses, "setup-go") && step.If != inAPullRequest {
+				t.Errorf("documents installs Go when %q", step.If)
+			}
+			if strings.Contains(step.Run, secrets) && step.If != inAPullRequest {
+				t.Errorf("%s looks for secrets when %q", job, step.If)
+			}
 		}
-		runs.WriteString(step.Run + "\n")
+		if job == "check" && fmt.Sprint(jobs[job].Steps[0].With["fetch-depth"]) != "0" {
+			t.Errorf("%s has not the commits of the pull request", job)
+		}
+		contains(t, run[job], markdown, secrets)
 	}
-	contains(t, runs.String(), "pre-commit run rumdl-check --all-files", "xp check decisions ...(glob docs/decisions/ADR-*.md)")
-	if regexp.MustCompile(`\bgo (run|build|test|install)\b|mise run`).MatchString(runs.String()) {
-		t.Errorf("it builds a program:\n%s", runs.String())
+	if got, want := jobs["documents"].Steps[0].With["fetch-depth"], "${{ github.event_name == 'pull_request' && '0' || '1' }}"; got != want {
+		t.Errorf("documents takes %v commits, want %s", got, want)
+	}
+	contains(t, run["documents"], "xp check decisions ...(glob docs/decisions/ADR-*.md)")
+	if strings.Contains(run["check"], "check decisions") {
+		t.Error("check looks at the form of the decisions twice: a test of Go does it too")
+	}
+	if regexp.MustCompile(`\bgo (run|build|test|install)\b|mise run`).MatchString(strings.ReplaceAll(run["documents"], secrets, "")) {
+		t.Errorf("documents builds the program:\n%s", run["documents"])
 	}
 }
