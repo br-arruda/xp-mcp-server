@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-28 ([revisions](#revisions)).
+**Status:** Accepted — it was in ADR-010 until 2026-12-23. Last revised on 2026-12-30 ([revisions](#revisions)).
 
 ## Context
 
@@ -26,9 +26,9 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 
 **Four answers are required.** The first is of the lint and the tests on Linux and, in a pull request, of what the change brings. The second is of the tests on Windows: all of them on amd64, and on arm64, the other processor that it is released for, only the ones that ask something of the system, such as a lock, a process or a terminal, chosen by the words of their names, because the rest is the same code. The third is of the tests on macOS, on one of the two processors that it is released for, arm64. A test that skips itself on Windows or on macOS and not on Linux is a failure, so that nothing goes unproven with no word; only the few tests of what Windows cannot have, as the mode of a file, are not compiled there, and so do not count as skipped. The fourth is of the analysis of the code by SonarQube Cloud, which reads the coverage of the three systems and fails by the limits set there.
 
-**Windows and macOS wait until a code owner asks for them.** Each update of a pull request, whoever made it, gets only the answers of Linux: the lint, the tests, what the change brings, and an analysis with the coverage of Linux alone, which passes over the code that only Windows compiles. When the change is ready, a code owner writes `run full CI` in a comment, and the tests on Windows and on macOS and the analysis with the coverage of the three run on the last commit. The same comment of anybody else is answered that only a code owner may ask, and runs nothing. Until then `master` waits for these answers, and a later commit needs another comment. On `master` everything always runs.
+**Windows and macOS wait until a code owner asks for them.** Each update of a pull request, whoever made it, gets only the answers of Linux: the lint, the tests, what the change brings, and an analysis with the coverage of Linux alone, which passes over the code that only Windows compiles. When the change is ready, a code owner writes `run full CI` in a comment, and the tests on Windows and on macOS and the analysis with the coverage of the three run on the last commit. The same comment of anybody else is answered that only a code owner may ask, and runs nothing. Until then `master` waits for these answers, and a later commit needs another comment. On `master` all of these always run.
 
-**What depends on chance holds the release, and not the change.** The code that reads what xp did not write is also run with inputs that a tool makes, others at each run. This is done when Windows and macOS run, and no pull request is refused for it, because the input that fails may have nothing to do with the change. On `master` it holds the release until the input is corrected ([design](../design/checks.md#the-inputs-that-go-makes)).
+**What depends on chance is tried before the merge, and holds nothing.** The code that reads what xp did not write is also run with inputs that a tool makes, others at each run. This is done in the pull request, when a code owner asks for Windows and macOS, and no pull request is refused for it, because the input that fails may have nothing to do with the change. It is not done on `master`: what is found after the merge needs another pull request and another release to be corrected ([design](../design/checks.md#the-inputs-that-go-makes)).
 
 **An answer that did not come is a no.** GitHub takes a job that was skipped for one that passed, so a job that is required fails when what it waited for did not pass, and one that nobody asked for yet does not answer by the name that `master` requires ([design](../design/checks.md#the-jobs-that-are-never-skipped)).
 
@@ -54,3 +54,4 @@ A change enters `master` by a pull request, and only when GitHub Actions ran the
 - **2026-12-27:** some of the tests run on Windows on arm64 too, before xp is released for it.
 - **2026-12-27:** a pull request runs on Windows and on macOS only when a code owner asks. Until then every update of it, by anybody, ran everything.
 - **2026-12-28:** inputs that a tool makes are tried before each release.
+- **2026-12-30:** those inputs are tried only in a pull request, when a code owner asks for everything, and hold no release.

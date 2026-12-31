@@ -1,5 +1,5 @@
 # Runs every fuzz target of the module with inputs that Go makes, one after another, as go test does no other way. They
-# share the time, so that a new target makes no release wait longer.
+# share the time, so that a new target makes no pull request wait longer.
 # A number of inputs in place of the time is for the test of this script, which has to pass on a slow machine too.
 def main [--time: duration = 3min, --inputs: int] {
   let targets = ls **/*_test.go | get name | each {|file|

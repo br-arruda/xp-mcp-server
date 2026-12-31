@@ -91,9 +91,24 @@ func TestThePartsOfEachSystemRunTheInputsThatAreKeptOfEveryPackage(t *testing.T)
 	}
 }
 
-func TestARunThatFindsAnInputThatBreaksHoldsTheRelease(t *testing.T) {
-	needs, _ := read(t, "ci.yml").Jobs["build"].Needs.([]any)
-	if !slices.Contains(needs, any("fuzz")) {
-		t.Errorf("the job build waits for %v, want fuzz among them", needs)
+func TestTheInputsThatGoMakesAreTriedInTheWholeCIOfAPullRequestAndHoldNoRelease(t *testing.T) {
+	jobs := read(t, "ci.yml").Jobs
+	if got, want := jobs["fuzz"].If, "github.event_name == 'pull_request' && "+wholeCI; got != want {
+		t.Errorf("fuzz runs when %q, want %q", got, want)
+	}
+	// GitHub skips a job when one that it waits for, also through another, was skipped.
+	waits := []string{"release"}
+	for n := 0; n < len(waits); n++ {
+		switch needs := jobs[waits[n]].Needs.(type) {
+		case string:
+			waits = append(waits, needs)
+		case []any:
+			for _, name := range needs {
+				waits = append(waits, name.(string))
+			}
+		}
+	}
+	if !slices.Contains(waits, "build") || slices.Contains(waits, "fuzz") {
+		t.Errorf("the release waits for %v, want build and not fuzz among them", waits)
 	}
 }
