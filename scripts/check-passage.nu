@@ -17,11 +17,12 @@ def main [
       $projects.organization | uniq | each {|organization| {from: $file, to: $"($organization)/($file)"} }
     } else { [{from: $file, to: ($file | destination)}] }
   } | flatten
-  let after = files-of $new */.git/**
+  # A join, because to look for each file in the list of all takes hours in records with a cache beside the code of a spike.
+  let both = $expected | join --outer (files-of $new */.git/** | wrap file) to file
 
-  let missing = $expected | where to not-in $after | each {|it| $"($it.to): it is missing, and was ($it.from)" }
-  let invented = $after | where $it not-in $expected.to | each {|file| $"($file): it was in no place before" }
-  let differ = $expected | where to in $after | par-each --keep-order {|it|
+  let missing = $both | where file == null | each {|it| $"($it.to): it is missing, and was ($it.from)" }
+  let invented = $both | where to == null | each {|it| $"($it.file): it was in no place before" }
+  let differ = $both | where to != null and file != null | par-each --keep-order {|it|
     let said = try { differences $old $new $it $projects } catch {|failed| [$"it cannot be compared: ($failed.msg)"] }
     $said | each {|what| $"($it.to): ($what)" }
   } | flatten
