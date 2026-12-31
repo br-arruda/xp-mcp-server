@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -85,7 +84,7 @@ func (w Workspace) ChangeIteration(change IterationChange) (iteration Iteration,
 			return err
 		}
 		d.says(held.Path, "title changed")
-		return d.edit(held.Path, records.SetField("title", change.Title), records.SetField("updated_at", now()))
+		return d.edit(held.Path, records.SetTitle(change.Title), records.SetField("updated_at", now()))
 	}, func(project records.Project, now newNumbers) error {
 		held, err := findIteration(project, now.ofIteration(number))
 		iteration = w.answerIteration(project.Label, held)
@@ -124,6 +123,23 @@ func refuseNotOpen(project records.Project, iteration int) error {
 	return err
 }
 
+// mayBeOf answers of which files a problem may hide something of the iteration. An item whose iteration cannot be read,
+// or whose file has almost its name, may be of any.
+func mayBeOf(project records.Project, iteration records.Iteration) func(string) bool {
+	others := []string{project.Path}
+	for _, other := range project.Iterations {
+		if other.Number != iteration.Number {
+			others = append(others, other.Path)
+		}
+	}
+	for _, item := range allItems(project) {
+		if item.Iteration != iteration.Number && !item.IsIterationUntold() {
+			others = append(others, item.Path)
+		}
+	}
+	return func(path string) bool { return !slices.Contains(others, path) }
+}
+
 type IterationClosing struct {
 	Project string
 	Number  string
@@ -146,7 +162,7 @@ func (w Workspace) CloseIteration(closing IterationClosing) (iteration Iteration
 			return err
 		}
 		// A record of it that cannot be read may be of an item that is still open.
-		if err := broken(d.project, inFolder(path.Dir(held.Path))); err != nil {
+		if err := broken(d.project, mayBeOf(d.project, held)); err != nil {
 			return err
 		}
 		if err := refuseOpenItems(held); err != nil {

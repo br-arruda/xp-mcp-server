@@ -31,7 +31,7 @@ A person may change the files by hand: "problems" in an answer says what has to 
 	`tell the person both versions, and that restarting the assistant puts the new one in use; or that the skill and its agents are of another version: ` +
 	`tell the person the command that it names, which the next command of xp on the command line also runs by itself. ` +
 	`"setup_notices" says that the repository of the records was created: tell the person about xp setup, ask whether they want its hooks, and never accept for them. ` +
-	`"model_notices" says that the records are of a later model than this server writes, so it only reads them: tell the person which xp to install, and change nothing. ` +
+	`"model_notices" says that the records are of a model that this server does not write, and a refusal says the same, also of a read when the model is an earlier one: tell the person what it says to do, which is to install another xp or to run a script, and change nothing. ` +
 	`When a refusal says that the files at the root of the records are not the ones that the person accepted, run xp setup --only hooks, show them what it says that changed, and ask: ` +
 	`run xp setup --only hooks --accept-hooks only with their yes to that, and xp setup --only hooks --decline-hooks only with their no.`
 
@@ -107,7 +107,7 @@ func New(workingDir, build string) *Server {
 			"With all, done or discarded, the newest iteration comes first; otherwise they are in the order in which they are to be done. What is in the backlog, and so has no iteration, comes last. "+
 			"cut says when there were more, and how to narrow them. Use it to find an item, rather than read the whole backlog. Changes nothing.")
 	addTool(server, found, "read_text", readsOnly, readText,
-		"Read the text of one item or iteration "+projectFound+": all that is below the fields in its file, with the "+
+		"Read the text of one item or iteration "+projectFound+": all that is below the title in its file, with the "+
 			"sections of an item and any other prose, such as the context of an item, or the review and the lessons of an iteration. "+
 			"It answers also the absolute path of the file, and the version that change_text needs. Changes nothing.")
 	addTool(server, found, "change_text", writesEachTime, changeText,
@@ -130,8 +130,8 @@ func New(workingDir, build string) *Server {
 			"change, with its new version. Only what is given changes, and the result follows the rules of the creation. "+
 			"A done or discarded item is never edited. "+staleVersion)
 	addTool(server, found, "change_item_iteration", writesOnce, changeItemIteration,
-		"Take pending items "+projectFound+", one or many, to another open iteration, which plans what is in the backlog, or back to the backlog, each with its file, or with its whole folder "+
-			"when it is a spike, all in one commit. When one cannot move, none does, and the refusal names each that cannot and why. No version is needed, as nothing that an item says changes. "+
+		"Take pending items "+projectFound+", one or many, to another open iteration, which plans what is in the backlog, or back to the backlog, "+
+			"all in one commit: the file of each stays where it is. When one cannot move, none does, and the refusal names each that cannot and why. No version is needed, as nothing that an item says changes. "+
 			"moved has each one that moved, with the iteration that it left, if any, which may be another than the one where you saw it; already_there has the ones that were in that place and stay as they were, and when all were, the call is refused. "+
 			"An item in progress stays in its iteration, and a done or "+
 			"discarded one never moves. An iteration takes only an item with what the creation there asks for, and an insane one stays in one. The place of an "+

@@ -512,7 +512,7 @@ func TestTheFlagAcceptsOnlyHooksThatWereShown(t *testing.T) {
 func TestWhatWasChangedByHandWaitsForTheHooksToBeAcceptedAndIsThenSent(t *testing.T) {
 	checkout, root, _ := withOtherHooks(t)
 	mustRun(t, checkout, "sync")
-	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "title: Story one", "title: Mine")
+	replaceInFile(t, recordPath("feature-a/stories/S001.md"), "# Story one", "# Mine")
 	mustWrite(t, filepath.Join(root, ".gitignore"), "mine\n")
 
 	stdout, stderr, status := runXP(t, checkout, "sync")
@@ -720,7 +720,7 @@ func TestHooksThatArriveInAMergeAreAcceptedBeforeItIsConcluded(t *testing.T) {
 	if output, err := merge.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, output)
 	}
-	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "title: Story one", "title: Mine")
+	replaceInFile(t, recordPath("feature-a/stories/S001.md"), "# Story one", "# Mine")
 	gittest.Git(t, root, "add", "--all")
 
 	_, stderr, status := runXP(t, checkout, "sync")

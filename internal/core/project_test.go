@@ -70,7 +70,6 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 	workspace := newWorkspace(t)
 	left := map[string]string{
 		"acme/repo/old/xp.db": "a database", "acme/repo/old/iterations/3/66.md": "a text", "acme/repo/sample/xp.db": "a database",
-		"acme/repo/sample/iterations/6.md": "a text",
 	}
 	for path, content := range left {
 		writeByHand(t, "../../"+path, content)
@@ -88,7 +87,7 @@ func TestWhatEarlierVersionsLeftIsNoProjectAndIsLeftAlone(t *testing.T) {
 			t.Errorf("%s = %q, want it as it was left", path, now[path])
 		}
 	}
-	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != ".gitignore\nacme/repo/sample/it01/iteration.md\nacme/repo/sample/project.md\n" {
+	if tracked := gittest.Git(t, repository(), "ls-files"); tracked != ".gitignore\nacme/repo/sample/iterations/01.md\nacme/repo/sample/project.md\nxp-model\n" {
 		t.Errorf("files of the repository = %q, want the records and the .gitignore alone", tracked)
 	}
 	checkRefused(t, "ReadBacklog() of a folder without its file", errorOf(workspace.ReadBacklog("old")), `project "old" does not exist`)
@@ -101,7 +100,7 @@ func TestALabelWithAccentsSpacesOrMarksNamesItsOwnFolder(t *testing.T) {
 		if _, err := workspace.CreateIteration(core.NewIteration{Project: label, Title: "First"}); err != nil {
 			t.Errorf("CreateIteration() in %q error = %v", label, err)
 		}
-		if _, err := os.Stat(pathOf(label + "/it01/iteration.md")); err != nil {
+		if _, err := os.Stat(pathOf(label + "/iterations/01.md")); err != nil {
 			t.Error(err)
 		}
 	}
@@ -137,7 +136,7 @@ func TestWithMoreThanOneProjectAndNoLabelTheyAreListedAndOneIsUsedByItsLabel(t *
 	if _, err := workspace.CreateIteration(core.NewIteration{Project: "feature-b", Title: "First"}); err != nil {
 		t.Errorf("CreateIteration() in feature-b error = %v", err)
 	}
-	if _, inB := files(t)["acme/repo/feature-b/it01/iteration.md"]; !inB || len(files(t)) != 3 {
+	if _, inB := files(t)["acme/repo/feature-b/iterations/01.md"]; !inB || len(files(t)) != 4 {
 		t.Errorf("files = %v, want one iteration, in feature-b", files(t))
 	}
 }

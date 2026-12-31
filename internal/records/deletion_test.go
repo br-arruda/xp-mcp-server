@@ -8,12 +8,13 @@ import (
 )
 
 const deletedStory = `---
-title: Retry an upload that was cut
 status: deleted
+iteration: 6
 priority: low
 status_before_deletion: in_progress
 deleted_at: 2026-12-03T10:00:00.000Z
 ---
+# Retry an upload that was cut
 
 ## Acceptance criteria
 

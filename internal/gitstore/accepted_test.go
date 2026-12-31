@@ -13,7 +13,6 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
-	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
@@ -50,14 +49,15 @@ func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing
 			change(t, root)
 			was := commits(t, root)
 
-			// A move has nothing for the hooks to see, and is a write all the same.
-			moved := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-				return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
+			// A removal has nothing for the hooks to see, and is a write all the same.
+			removed := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+				_, err := fs.ReadFile(tree, story)
+				return gitstore.Change{Message: "remove", Removed: []string{story}}, err
 			}, noAnswer)
 			byHand(t, root, story, before+"by hand\n")
-			written := write(store, "more", "sample/it01/S003.md", before)
+			written := write(store, "more", "sample/stories/S003.md", before)
 
-			checkHooksRefuse(t, root, moved, asksForSetup(root)...)
+			checkHooksRefuse(t, root, removed, asksForSetup(root)...)
 			checkHooksRefuse(t, root, written, asksForSetup(root)...)
 			if now := commits(t, root); len(now) != len(was) {
 				t.Errorf("there are commits more: %v", now)
@@ -68,8 +68,8 @@ func TestHooksThatThePersonDidNotAcceptRunForNoWriteAndAReadingGoesOn(t *testing
 			checkHookCalls(t, preCommit)
 
 			gittest.AcceptHooksAsTheyAre(t, root)
-			mustWrite(t, store, "more", "sample/it01/S003.md", before)
-			checkCommits(t, root, "more A sample/it01/S003.md", "sample it01: S001 changed by hand M "+story)
+			mustWrite(t, store, "more", "sample/stories/S003.md", before)
+			checkCommits(t, root, "more A sample/stories/S003.md", "sample it01: S001 changed by hand M "+story)
 		})
 	}
 }
@@ -91,7 +91,7 @@ func TestASyncBringsTheHooksOfAnotherHostAndWhatIsNewAndSendsNothingThatWasNotCh
 	checkHooksRefuse(t, here.root, write(here.Store, "more", story, titled("more")), asksForSetup(here.root)...)
 
 	byHand(t, here.root, story, titled("by hand"))
-	mustWrite(t, there.Store, "there", "sample/it01/S003.md", before)
+	mustWrite(t, there.Store, "there", "sample/stories/S003.md", before)
 	there.mustSync(t)
 	was := gittest.Git(t, remote, "rev-parse", "main")
 	for range 2 {
@@ -101,7 +101,7 @@ func TestASyncBringsTheHooksOfAnotherHostAndWhatIsNewAndSendsNothingThatWasNotCh
 			t.Errorf("Sync() = %+v, want it to tell that what waits was changed by hand", out)
 		}
 	}
-	if !here.has("sample/it01/S003.md") || gittest.Git(t, remote, "rev-parse", "main") != was {
+	if !here.has("sample/stories/S003.md") || gittest.Git(t, remote, "rev-parse", "main") != was {
 		t.Error("what is new is not here, or something was sent")
 	}
 	checkHookCalls(t, preCommit)
@@ -181,7 +181,7 @@ func TestAFileAtTheRootThatChangesDuringAWriteDoesNotGoToTheHooks(t *testing.T) 
 
 func TestTheCodeOfASpikeIsNoConfigurationOfTheHooksAndIsSearchedAllTheSame(t *testing.T) {
 	store, root, preCommit := withHooks(t)
-	spike := "sample/it01/K002/"
+	spike := "sample/spikes/K002/"
 	byHand(t, root, spike+"README.md", spikeText)
 	for _, name := range []string{".markdownlint-cli2.cjs", ".markdownlint.yaml"} {
 		byHand(t, root, spike+name, "run()\n")
@@ -273,6 +273,8 @@ var (
 	hooksOf0130 string
 	//go:embed records.pre-commit-config.0.22.0.yaml
 	hooksOf0220 string
+	//go:embed records.pre-commit-config.0.25.0.yaml
+	hooksOf0250 string
 	//go:embed records.pre-commit-config.yaml
 	currentHooks string
 )
@@ -284,7 +286,8 @@ var earlierHooks = map[string]struct {
 }{
 	"up to 0.11.0": {hooksOf0110, []string{"\n+      - id: check-illegal-windows-names\n", "\n+        language_version: "}},
 	"up to 0.13.0": {hooksOf0130, []string{"\n+        language_version: "}},
-	"up to 0.22.0": {hooksOf0220, []string{"\n+        exclude: &code-of-a-spike /(it\\d+|backlog)/"}},
+	"up to 0.22.0": {hooksOf0220, []string{"\n+        exclude: &code-of-a-spike /spikes/"}},
+	"up to 0.25.0": {hooksOf0250, []string{"\n+        exclude: &code-of-a-spike /spikes/"}},
 }
 
 // withEarlierHooks is withHooks as an earlier release of xp left it, with what it wrote at the root accepted.

@@ -168,26 +168,24 @@ In `~/.local/share/xp/`, an ordinary git repository that `xp` creates at the fir
 ```text
 acme/sample/website/
   project.md            the settings of the project
-  it01/
-    iteration.md
-    S001.md             a story
-    K002/README.md      a spike, whose report and code stay in its folder
-    B004.md             a bug
-  backlog/
-    S005.md             a story in no iteration
+  stories/S001.md
+  spikes/K002/README.md the report of a spike, whose code may stay beside it
+  bugs/B004.md
+  iterations/01.md      an iteration
 ```
 
-The fields are on top of each file, and the prose below:
+The fields are on top of each file, then the title, and the prose below. The iteration of an item is a field of it, and an item of the backlog has none:
 
 ```markdown
 ---
-title: Sign out
 status: pending
+iteration: 1
 depends_on: [1]
 points: 1
 created_at: 2026-12-16T17:54:11.486Z
 updated_at: 2026-12-16T17:54:11.486Z
 ---
+# Sign out
 
 ## Acceptance criteria
 
@@ -196,7 +194,7 @@ updated_at: 2026-12-16T17:54:11.486Z
 
 The dates are in UTC there, and `xp` shows them in the local time of the machine.
 
-Each write of `xp` is a commit, so `git log` there tells what changed and when. The type, the number and the iteration come from the path.
+Each write of `xp` is a commit, so `git log` there tells what changed and when. The type and the number come from the path.
 
 ### The code of a spike
 
@@ -249,7 +247,7 @@ Your yes is for the files at the root of the records as you saw them, the two ab
 With them, what `xp` writes is checked before it is written. A write that they refuse changes nothing, and says the file, the line and the rule, never the secret:
 
 ```text
-/home/ana/.local/share/xp/acme/sample/website/it01/K004/probe.py:3: this line has a secret (gitleaks, rule github-pat); take it out; ...
+/home/ana/.local/share/xp/acme/sample/website/spikes/K004/probe.py:3: this line has a secret (gitleaks, rule github-pat); take it out; ...
 ```
 
 When the line has no secret, write `gitleaks:allow` in it, as in `<!-- gitleaks:allow -->` in a text. A secret in what you changed by hand stops every write of `xp` in that project, and `xp sync`, until it is out of the file; reading goes on. The correction of the markdown goes in the same commit as the write, and in your own file when the change was yours; what the hooks cannot correct refuses nothing. What arrives from another machine is not checked again. A hook that you add to the file refuses the write when it fails, with what it says, even if it says a secret that the others did not find. No hook sees a secret in a binary file, or in the name of a file or of a project. For rules of your own, commit a `.gitleaks.toml` at the root and accept it: in what `xp` writes, one that is not committed, `GITLEAKS_CONFIG` and `GITLEAKS_CONFIG_TOML` do not count. The same names beside the code of a spike are only code.
@@ -258,22 +256,22 @@ When the hooks cannot run, because `pre-commit` is gone or another version of on
 
 ### Editing by hand
 
-Edit, create and move these files with any editor: a story changes iteration when its file goes to another folder, and is in none in `backlog/`. `xp` reads what it finds. What it cannot read it shows at the end of the backlog, with the file, the line and what to write, and the other records work as usual:
+Edit and create these files with any editor. An item changes iteration with its field `iteration`, and goes to the backlog without it. Its title is the first line below the fields, after `# `, with `<br>` where it breaks. `repositories` may list the repositories that it touches, each with its host, such as `[git.example.com/acme/shop]`. `xp` reads what it finds. What it cannot read it shows at the end of the backlog, with the file, the line and what to write, and the other records work as usual:
 
 ```text
 To correct by hand:
 
-• /home/ana/.local/share/xp/acme/sample/website/it01/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
+• /home/ana/.local/share/xp/acme/sample/website/stories/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
 ```
 
 You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only records and the files of `xp setup` at the root, and any other file you put there is yours to commit. It never writes over an `xp-model` that you changed and did not commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is kept in `~/.local/share/xp/.drafts/`. The editor is the one of the table `[editor]` of the configuration (see [Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
-`xp edit iteration 1` opens the folder of an iteration, and `xp edit project` that of the whole project, for an editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and written in one commit, under the rules of `xp edit 1`:
+`xp edit project` opens the folder of the project, and `xp edit iteration 1` a folder with the same places and only the files of that iteration, for an editor with a tree of files, such as `EDITOR=hx` or `EDITOR="codium --wait"`. It is a copy, checked whole and written in one commit, under the rules of `xp edit 1`:
 
-- A new markdown file with a title and the section of its criteria is a new story, such as `it01/sign-up.md`: `---`, `title: A visitor signs up`, `---`, `## Acceptance criteria` and the criteria. With a name such as `B9.md` it is a new bug, which needs `## Evidence`. A new folder with the `README.md` of a spike is a new spike, with its code. `xp` writes the status and the dates, and gives the number when the name has none or one that is taken.
-- A file moved to the folder of another iteration, or to `backlog/`, is the item moved, in `xp edit project`.
+- A new markdown file with a title and the section of its criteria is a new story, such as `stories/sign-up.md`: `---`, `---`, `# A visitor signs up`, `## Acceptance criteria` and the criteria. In `bugs/` it is a new bug, which needs `## Evidence`, and a new folder in `spikes/`, with its `README.md`, is a new spike, with its code. It goes to the iteration of its field `iteration`; with none, to the backlog, or, in `xp edit iteration 1`, to that iteration. `xp` writes the status and the dates, and gives the number when the name has none or one that is taken.
+- Another number in the field `iteration`, or none, is the item moved.
 - When a file is gone or has another name, `xp` asks whether to delete the item or to bring the file back.
 - Any other file is left out, with a warning, and stays in the copy.
 - When another process changed meanwhile a file that you changed too, or when the spike or the iteration that you added something to was deleted or has another number now, `xp` names the file, writes nothing and keeps your copy.
@@ -382,20 +380,20 @@ xp: 1 commit waits here to go to the remote: ...
 **The records say the version of their model**, apart from the releases of `xp` and from how they are numbered, in `xp-model` at their root, `~/.local/share/xp/xp-model`, with the release that raised them to it:
 
 ```text
-2
+6
 xp 0.9.0
 ```
 
-Without the file they are of model 1, the stories and spikes of before 0.5.0. Model 2 has the bugs, the blocks and the tags, and model 3 the priorities `insane` and `lowest`, the agent, the worktree and the branch of an item in progress and the setting `worktrees`, and model 4 the settings `visibility` and `citations`, and model 5 the items in no iteration and the ones marked as needing refinement. The first write that uses one of them, or that finds records that already do, writes `xp-model` in its own commit, and so does the commit of what you changed by hand, which also takes an `xp-model` that you wrote; installing `xp` writes nothing, so machines of different versions work together until then. Update `xp` on every machine before the first `insane`, `lowest`, agent, worktree, branch, setting `worktrees`, `visibility` or `citations`, item in no iteration or item that needs refinement: a machine with an older `xp` then only reads the records, and shows all of these as problems to correct, which they are not: leave them there, for what you take out goes from every machine. Of two machines that raised it apart, the join keeps the later model. `xp --version` and the server say up to which model they write:
+New records have no such file, and the first write that comes after, or the commit of what you changed by hand, writes it in its own commit, and takes an `xp-model` that you wrote. Installing `xp` writes nothing. An `xp` changes only the records of the model that it writes: of a later one it reads all and says which `xp` to install, so update `xp` on every machine; of an earlier one it reads and writes nothing, and every command says to pass them first, by the script `scripts/passage.nu` of the repository of `xp`. `xp --version` and the server say up to which model they write:
 
 ```text
-xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 2
+xp 0.9.0 (commit 1a2b3c4, built 2026-12-20T10:00:00Z), which writes the records up to model 6
 ```
 
 An `xp` older than the records only reads them, and says so once; every write, by the command line and by the server, is refused, and so is the join of what waits on that machine with them, which waits for the newer `xp`:
 
 ```text
-xp status: the records in /home/ana/.local/share/xp are of model 3, and this xp writes only up to model 2, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
+xp status: the records in /home/ana/.local/share/xp are of model 7, and this xp writes only up to model 6, so it reads them and changes nothing; to change them, install xp 0.10.0 or a later release
 ```
 
 Versions 0.4.0 to 0.8.0 do not read the file, and read and write the records as before. Where you accepted the hooks, they take a new or raised `xp-model` for a file at the root that you did not accept, and write nothing until you run `xp setup` and accept it again.

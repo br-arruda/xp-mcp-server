@@ -25,7 +25,7 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 	callTool(t, session, "read_settings", map[string]any{}, &again)
 
 	folder := filepath.Join(home, ".local/share/xp/acme/sample/feature-a")
-	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Resolved: filepath.Join(folder, "itNN/KNNN")}) ||
+	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Resolved: filepath.Join(folder, "spikes/KNNN")}) ||
 		read.Sections["findings"] != "Findings" || read.Version == "" {
 		t.Errorf("read_settings returned %+v, want the four artifacts and the headings of the sections", read)
 	}

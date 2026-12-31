@@ -96,7 +96,7 @@ func TestANewSpikeWithAFileThatStaysOpenIsCreatedOnlyOnceItIsClosed(t *testing.T
 }
 
 func TestAWriteWhoseSecondFileStaysOpenBeforeItTakesItsPlaceIsUndoneWhole(t *testing.T) {
-	const second = "sample/it01/S002.md"
+	const second = "sample/stories/S002.md"
 	store, root := sample(t)
 	mustWrite(t, store, "create story", second, titled("b"))
 	var closeIt func()

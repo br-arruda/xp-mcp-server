@@ -21,7 +21,7 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// The text is what is below the fields; changeBody puts another there as a person does.
+// The text is what is below the title; changeBody puts another there as a person does.
 func changeBody(t *testing.T, path, body string) {
 	t.Helper()
 	fields, _ := splitRecord(t, path)
@@ -35,17 +35,18 @@ func checkBody(t *testing.T, path, want string) {
 	}
 }
 
-func splitRecord(t *testing.T, path string) (fields, body string) {
+func splitRecord(t *testing.T, path string) (above, body string) {
 	t.Helper()
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields, body, found := strings.Cut(string(content), "\n---\n")
-	if !found {
-		t.Fatalf("%s holds %q, want its fields first", path, content)
+	fields, rest, found := strings.Cut(string(content), "\n---\n# ")
+	title, body, isLine := strings.Cut(rest, "\n")
+	if !found || !isLine {
+		t.Fatalf("%s holds %q, want its fields and its title first", path, content)
 	}
-	return fields + "\n---\n", body
+	return fields + "\n---\n# " + title + "\n", body
 }
 
 func versionOfText(t *testing.T, checkout string) string {
@@ -61,7 +62,7 @@ func TestEditTextFromAFileOrTheStandardInputReplacesTheTextOrAppendsToIt(t *test
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story, iteration := recordPath("feature-a/it01/S001.md"), recordPath("feature-a/it01/iteration.md")
+	story, iteration := recordPath("feature-a/stories/S001.md"), recordPath("feature-a/iterations/01.md")
 	source, more := filepath.Join(t.TempDir(), "source.md"), filepath.Join(t.TempDir(), "more.md")
 	writeFile(t, source, "From a file."+storyText)
 	writeFile(t, more, "\n## More\n")
@@ -120,7 +121,7 @@ func TestEditTextFromAFileOfATextChangedMeanwhileWritesNothingAndSaysWhereTheTex
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	version := versionOfText(t, checkout)
 	source, open := heldSource(t)
 	var stdout, stderr strings.Builder

@@ -38,7 +38,7 @@ func TestWhatIsReadToBeWrittenWaitsForTheWriteInCourseAsAWriteDoes(t *testing.T)
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "As it was committed")
 	letGo := holdTheLock(t)
-	replaceByHand(t, "sample/it01/S001.md", "As it was committed", "As it is now")
+	replaceByHand(t, "sample/stories/S001.md", "As it was committed", "As it is now")
 	// What only reads waits for 2 seconds.
 	time.AfterFunc(3*time.Second, letGo)
 	again, err := workspace.Again()
@@ -57,7 +57,7 @@ func TestWhatIsReadToBeWrittenWaitsForTheWriteInCourseAsAWriteDoes(t *testing.T)
 func TestAProjectAndTheCodeOfASpikeWithAnAccentAreReadTheSameWhileAnotherHoldsTheLock(t *testing.T) {
 	workspace := newProject(t)
 	createSpike(t, workspace, "1", "The spike")
-	writeByHand(t, "sample/it01/K001/código.py", "print()\n")
+	writeByHand(t, "sample/spikes/K001/código.py", "print()\n")
 	// It commits what was written by hand.
 	createStory(t, workspace, "1", "Another")
 	createProject(t, workspace, "ação")

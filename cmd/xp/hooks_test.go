@@ -31,7 +31,7 @@ func TestATextWithASecretOpensAgainWithItsLineAndIsWrittenWithoutIt(t *testing.T
 			if want := fmt.Sprintf("# xp: line %d: this line has a secret (gitleaks, rule false-rule); take it out", 1+slices.Index(lines, gittest.Secret)); !strings.HasPrefix(lines[1], want) {
 				t.Errorf("the second opening showed\n%s\nwant %q", seen(2), want)
 			}
-			if strings.Contains(mustRead(t, recordPath("feature-a/it01/S001.md")), gittest.Secret) {
+			if strings.Contains(mustRead(t, recordPath("feature-a/stories/S001.md")), gittest.Secret) {
 				t.Error("the secret was written")
 			}
 			checkDrafts(t)
@@ -43,7 +43,7 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 	checkout := projectToEdit(t)
 	gittest.AcceptHooks(t)
 	before := countCommits(t)
-	standInEditor(t, changeOne(t), adds(t, "K004/probe.py", gittest.Secret+"\n"))
+	standInEditor(t, changeOne(t), adds(t, "spikes/K004/probe.py", gittest.Secret+"\n"))
 
 	_, stderr, status := runXP(t, checkout, "edit", "iteration", "1")
 
@@ -51,7 +51,7 @@ func TestAFolderWithASecretIsKeptWithTheReasonAndNothingOfItIsWritten(t *testing
 	if strings.Contains(stderr, gittest.Secret) || countCommits(t) != before+1 {
 		t.Errorf("it printed\n%s\nand there are %d commits, want no secret and only the configuration of the hooks committed", stderr, countCommits(t)-before)
 	}
-	if kept := mustRead(t, filepath.Join(keptCopy(t, stderr), "S001.md")); !strings.Contains(kept, "Edited") {
+	if kept := mustRead(t, filepath.Join(keptCopy(t, stderr), "stories/S001.md")); !strings.Contains(kept, "Edited") {
 		t.Errorf("the copy has\n%s\nwant what was saved", kept)
 	}
 }

@@ -15,7 +15,7 @@ import (
 
 // Git writes these answers, and only the names and the contents in them are of somebody else.
 func FuzzTheNamesAndTheContentsThatGitAnswers(f *testing.F) {
-	f.Add("acme/repo/sample/it01/S001.md", "acme/repo/sample/a\tb\nc é.md", "---\ntitle: a\n---\n", "")
+	f.Add("acme/repo/sample/stories/S001.md", "acme/repo/sample/a\tb\nc é.md", "---\n---\n# a\n", "")
 	f.Add(" a", "\"b\\", "100644 blob 1\n", "\x00\n")
 	f.Fuzz(func(t *testing.T, one, other, text, more string) {
 		fuzztest.Limit(t)

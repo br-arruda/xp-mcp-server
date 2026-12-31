@@ -2,7 +2,6 @@ package gitstore_test
 
 import (
 	"maps"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,8 +31,8 @@ func withNamesThatGitQuotes(t *testing.T, test func(t *testing.T, here, there ho
 func (h host) makeProject(t *testing.T, name string) {
 	t.Helper()
 	byHand(t, h.root, name+"/project.md", "---\n---\n")
-	byHand(t, h.root, name+"/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
-	byHand(t, h.root, name+"/it01/S001.md", before)
+	byHand(t, h.root, name+"/iterations/01.md", "---\nstatus: open\n---\n# a\n")
+	byHand(t, h.root, name+"/stories/S001.md", before)
 }
 
 func (h host) atRoot(t *testing.T) string {
@@ -43,7 +42,7 @@ func (h host) atRoot(t *testing.T) string {
 
 func TestWhatHasANameThatGitQuotesStaysInItsPlaceWhenBothHostsHaveSomethingToJoin(t *testing.T) {
 	withNamesThatGitQuotes(t, func(t *testing.T, here, there host, name string) {
-		const spike = "sample/it01/K003/"
+		const spike = "sample/spikes/K003/"
 		byHand(t, here.root, spike+"README.md", spikeText)
 		for _, side := range []string{"here", "there"} {
 			byHand(t, here.root, spike+name+"/of "+side+".py", "old")
@@ -64,7 +63,7 @@ func TestWhatHasANameThatGitQuotesStaysInItsPlaceWhenBothHostsHaveSomethingToJoi
 		checkSame(t, here, there)
 		for _, h := range []host{here, there} {
 			for _, side := range []string{"here", "there"} {
-				checkContent(t, h.root, side+" "+name+"/it01/S001.md", before)
+				checkContent(t, h.root, side+" "+name+"/stories/S001.md", before)
 				checkContent(t, h.root, spike+name+"/of "+side+".py", "changed "+side)
 				checkContent(t, h.root, spike+"new "+side+" "+name+".py", "new "+side)
 			}
@@ -81,10 +80,10 @@ func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotesAndSaysWhoHasTheN
 		here.mustSync(t)
 		there.mustSync(t)
 		for side, h := range map[string]host{"here": here, "there": there} {
-			byHand(t, h.root, name+"/it01/K002/README.md", spikeText)
-			byHand(t, h.root, name+"/it01/K002/"+name+".py", side)
+			byHand(t, h.root, name+"/spikes/K002/README.md", spikeText)
+			byHand(t, h.root, name+"/spikes/K002/"+name+".py", side)
 		}
-		byHand(t, here.root, name+"/it01/S003.md", dependingOn("after the spike", "[2]"))
+		byHand(t, here.root, name+"/stories/S003.md", dependingOn("after the spike", "[2]"))
 		there.mustSync(t)
 
 		out := here.mustSync(t)
@@ -97,49 +96,10 @@ func TestARecordThatTakesAnotherNumberKeepsItsNameThatGitQuotesAndSaysWhoHasTheN
 		}
 		there.mustSync(t)
 		checkSame(t, here, there)
-		checkContent(t, there.root, name+"/it01/K002/"+name+".py", "there")
-		checkContent(t, there.root, name+"/it01/K004/"+name+".py", "here")
-		checkContent(t, there.root, name+"/it01/S003.md", dependingOn("after the spike", "[4]"))
+		checkContent(t, there.root, name+"/spikes/K002/"+name+".py", "there")
+		checkContent(t, there.root, name+"/spikes/K004/"+name+".py", "here")
+		checkContent(t, there.root, name+"/stories/S003.md", dependingOn("after the spike", "[4]"))
 	})
-}
-
-func TestWhatGitIgnoresFollowsASpikeOfAProjectWithAnAccent(t *testing.T) {
-	const name = "ação"
-	for does, changed := range map[string]string{
-		"has nothing to send":     "",
-		"has a change to join":    name + "/it01/S001.md",
-		"has a conflict to solve": story,
-	} {
-		t.Run(does, func(t *testing.T) {
-			here, there, _ := twoHosts(t)
-			here.makeProject(t, name)
-			byHand(t, here.root, name+"/it02/iteration.md", newIteration)
-			byHand(t, here.root, name+"/it01/K002/README.md", spikeText)
-			byHand(t, here.root, name+"/it01/K002/.gitignore", ".secret\n")
-			byHand(t, here.root, name+"/it01/K002/.secret", "SECRET")
-			here.mustSync(t)
-			there.mustSync(t)
-			if err := os.Rename(there.Path(name+"/it01/K002"), there.Path(name+"/it02/K002")); err != nil {
-				t.Fatal(err)
-			}
-			byHand(t, there.root, story, titled("there"))
-			there.mustSync(t)
-			if changed != "" {
-				byHand(t, here.root, changed, titled("here"))
-			}
-
-			if out := here.Sync(); len(out.Conflicts) > 0 {
-				byHand(t, here.root, story, titled("both"))
-				here.mustSync(t)
-			}
-
-			checkContent(t, here.root, name+"/it02/K002/.secret", "SECRET")
-			if here.has(name + "/it01/K002") {
-				t.Error("the old folder of the spike is still there")
-			}
-			checkStatus(t, here.root, "")
-		})
-	}
 }
 
 func TestAStartThatAnotherHostConcludedIsToldAlsoInAProjectWithANameThatGitQuotes(t *testing.T) {
@@ -147,7 +107,7 @@ func TestAStartThatAnotherHostConcludedIsToldAlsoInAProjectWithANameThatGitQuote
 		here.makeProject(t, name)
 		here.mustSync(t)
 		there.mustSync(t)
-		file := name + "/it01/S001.md"
+		file := name + "/stories/S001.md"
 		byHand(t, here.root, file, started(before, "laptop"))
 		here.mustSync(t)
 		byHand(t, there.root, file, strings.Replace(before, "status: pending", "status: done", 1))
@@ -163,15 +123,15 @@ func TestAStartThatAnotherHostConcludedIsToldAlsoInAProjectWithANameThatGitQuote
 
 func TestASecretAlreadyCommittedInAFileWithAnAccentRefusesNoOtherChangeByHand(t *testing.T) {
 	store, root, _ := withHooks(t)
-	const code = "sample/it01/K002/código.py"
+	const code = "sample/spikes/K002/código.py"
 	text := gittest.Secret + "\n"
-	mustWrite(t, store.WithHooks(false), "spike", "sample/it01/K002/README.md", spikeText)
+	mustWrite(t, store.WithHooks(false), "spike", "sample/spikes/K002/README.md", spikeText)
 	mustWrite(t, store.WithHooks(false), "old", code, text)
 	byHand(t, root, code, text+"more\n")
 
-	mustWrite(t, store, "other", "sample/it01/S003.md", titled("other"))
+	mustWrite(t, store, "other", "sample/stories/S003.md", titled("other"))
 
-	checkCommits(t, root, "other A sample/it01/S003.md")
+	checkCommits(t, root, "other A sample/stories/S003.md")
 	checkStatus(t, root, "")
 }
 
@@ -179,11 +139,11 @@ func TestWhatOnlyReadsHasTheSameFilesWithANameThatGitQuotesWhileAnotherHoldsTheL
 	gitstore.ReadAfter(t, 50*time.Millisecond)
 	withNamesThatGitQuotes(t, func(t *testing.T, here, _ host, name string) {
 		here.makeProject(t, name)
-		byHand(t, here.root, name+"/it01/K002/README.md", spikeText)
-		byHand(t, here.root, name+"/it01/K002/"+name+".py", "the code")
+		byHand(t, here.root, name+"/spikes/K002/README.md", spikeText)
+		byHand(t, here.root, name+"/spikes/K002/"+name+".py", "the code")
 		here.git(t, "add", ".")
 		here.git(t, "commit", "--quiet", "--message", "the project")
-		files := []string{name + "/project.md", name + "/it01/S001.md", name + "/it01/K002/README.md", name + "/it01/K002/" + name + ".py"}
+		files := []string{name + "/project.md", name + "/stories/S001.md", name + "/spikes/K002/README.md", name + "/spikes/K002/" + name + ".py"}
 		want := readFiles(t, here.Store, files...)
 		if len(want) != len(files) {
 			t.Fatalf("with the lock free the files read are %q, want %q", want, files)

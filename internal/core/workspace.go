@@ -158,7 +158,7 @@ func (w Workspace) write(label string, names named, plan func(*draft) error, ans
 		if err := d.refuseBrokenPlaces(); err != nil {
 			return gitstore.Change{}, w.withWholePaths(err)
 		}
-		d.change.Model = modelOf(project, d.change)
+		d.change.Model = records.ModelMark{Version: records.LastModel, Release: release}
 		return d.change, nil
 	}, func(tree fs.FS) error {
 		project, err := records.Read(tree, chosen)

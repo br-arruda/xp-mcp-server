@@ -22,7 +22,7 @@ func writeBoth(store gitstore.Store) error {
 		_, _ = fs.ReadFile(tree, "sample/project.md")
 		_, _ = fs.ReadFile(tree, story)
 		return gitstore.Change{Message: "edit both", Files: []records.File{
-			{Path: "sample/project.md", Content: []byte("---\ntitle: changed\n---\n")},
+			{Path: "sample/project.md", Content: []byte("---\n---\n# changed\n")},
 			{Path: story, Content: []byte(before + "\nchanged\n")},
 		}}, nil
 	}, noAnswer)
@@ -50,7 +50,7 @@ func TestARecordThatAnotherProgramKeepsOpenOnWindowsLeavesEveryFileAsItWasUntilI
 			}
 			checkContent(t, root, "sample/project.md", "---\n---\n")
 			checkContent(t, root, story, before)
-			checkCommits(t, root, "create story A sample/it01/S001.md")
+			checkCommits(t, root, "create story A sample/stories/S001.md")
 			checkStatus(t, root, "")
 			noFileWrittenFor(t, root)
 
@@ -59,7 +59,7 @@ func TestARecordThatAnotherProgramKeepsOpenOnWindowsLeavesEveryFileAsItWasUntilI
 				t.Fatalf("Write() once the record is closed error = %v", err)
 			}
 			checkContent(t, root, story, before+"\nchanged\n")
-			checkCommits(t, root, "edit both M sample/it01/S001.md M sample/project.md")
+			checkCommits(t, root, "edit both M sample/project.md M sample/stories/S001.md")
 		})
 	}
 }
@@ -89,7 +89,7 @@ func TestARecordThatAnotherProgramKeepsOpenOnWindowsHoldsBackTheJoinUntilItIsClo
 func TestAJoinThatAKilledCommandLeftAndAnOpenRecordStopsAgainIsSaidAndFinishedByTheNextCommand(t *testing.T) {
 	here, there, remote := twoHosts(t)
 	mustWrite(t, there.Store, "change", story, titled("from there"))
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("three from there"))
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("three from there"))
 	there.mustExchange(t)
 	t.Run("killed", func(t *testing.T) {
 		gittest.BeforeGit(t, "read-tree -i -m", standin.KillTheCaller)
@@ -97,7 +97,7 @@ func TestAJoinThatAKilledCommandLeftAndAnOpenRecordStopsAgainIsSaidAndFinishedBy
 			t.Fatal("the command was not killed")
 		}
 	})
-	if !here.has("sample/it01/S003.md") {
+	if !here.has("sample/stories/S003.md") {
 		t.Fatal("the command was killed before the folder changed")
 	}
 	// What the killed command wrote of the join is back as it was, so the next one has it to do.
@@ -119,29 +119,24 @@ func TestAJoinThatAKilledCommandLeftAndAnOpenRecordStopsAgainIsSaidAndFinishedBy
 		t.Fatal(err)
 	}
 	checkContent(t, here.root, story, titled("from there"))
-	checkContent(t, here.root, "sample/it01/S003.md", titled("three from there"))
+	checkContent(t, here.root, "sample/stories/S003.md", titled("three from there"))
 	checkStatus(t, here.root, "")
 }
 
-func TestARecordThatAnotherProgramOpensForAMomentOnWindowsIsRemovedAndMoved(t *testing.T) {
+func TestARecordThatAnotherProgramOpensForAMomentOnWindowsIsRemoved(t *testing.T) {
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
 	t.Cleanup(inuse.Hold(store.Path(story), 3))
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
-	t.Cleanup(inuse.Hold(store.Path("sample/it01/S002.md"), 3))
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		_, _ = fs.ReadFile(tree, story)
-		_, _ = fs.ReadFile(tree, "sample/it01/S002.md")
-		return gitstore.Change{Message: "remove and move", Removed: []string{story},
-			Moves: []records.Move{{From: "sample/it01/S002.md", To: "sample/it01/S003.md"}}}, nil
+		return gitstore.Change{Message: "remove", Removed: []string{story}}, nil
 	}, noAnswer)
 
 	if err != nil {
 		t.Fatalf("Write() error = %v", err)
 	}
-	checkContent(t, root, "sample/it01/S003.md", before)
-	checkCommits(t, root, "remove and move D sample/it01/S001.md D sample/it01/S002.md A sample/it01/S003.md")
+	checkCommits(t, root, "remove D "+story)
 }
 
 // saves is what a person does to a file while xp waits for it.
@@ -166,12 +161,6 @@ func TestWhatAPersonSavesWhileARecordIsWaitedForIsCommittedApartAndTheWriteIsMad
 		"removed": {func([]byte) gitstore.Change {
 			return gitstore.Change{Removed: []string{story}}
 		}, "again D " + story, ""},
-		"moved": {func(content []byte) gitstore.Change {
-			return gitstore.Change{
-				Moves: []records.Move{{From: story, To: "sample/it01/S009.md"}},
-				Files: []records.File{{Path: "sample/it01/S009.md", Content: append(content, "by xp\n"...)}},
-			}
-		}, "again D " + story + " A sample/it01/S009.md", "sample/it01/S009.md"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
@@ -201,42 +190,20 @@ func TestWhatAPersonSavesWhileARecordIsWaitedForIsCommittedApartAndTheWriteIsMad
 	}
 }
 
-func TestARecordThatAPersonPutsWhereAnotherIsWaitedForToMoveIsNotOverwritten(t *testing.T) {
-	const there = "sample/it01/S009.md"
-	store, root := sample(t)
-	t.Cleanup(system.Pretend(true))
-	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, saves(t, store.Path(there), titled("by hand"))))
-	refusal, asked := errors.New("asked again"), 0
-
-	err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-		if asked++; asked == 2 {
-			return gitstore.Change{}, refusal
-		}
-		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: there}}}, nil
-	}, noAnswer)
-
-	if !errors.Is(err, refusal) {
-		t.Errorf("Write() error = %v, want it to ask again", err)
-	}
-	checkContent(t, root, story, before)
-	checkContent(t, root, there, titled("by hand"))
-}
-
 func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *testing.T) {
-	const created, moved, back = "sample/it02/iteration.md", "sample/it01/S009.md", "sample/it01/S002.md"
+	const created = "sample/iterations/02.md"
 	store, root := sample(t)
-	mustWrite(t, store, "create story", back, titled("b"))
 	t.Cleanup(system.Pretend(true))
 	beforeTheCommitOfXP(t, func(*standin.Call) standin.Then {
-		for file, saved := range map[string]string{story: story, created: created, moved: back} {
-			t.Cleanup(inuse.HoldWhile(store.Path(file), 1, saves(t, store.Path(saved), "mine\n")))
+		for _, file := range []string{story, created} {
+			t.Cleanup(inuse.HoldWhile(store.Path(file), 1, saves(t, store.Path(file), "mine\n")))
 		}
 		return standin.Exit(1)
 	})
 
 	err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
 		_, err := fs.ReadFile(tree, story)
-		return gitstore.Change{Message: "refused", Moves: []records.Move{{From: back, To: moved}}, Files: []records.File{
+		return gitstore.Change{Message: "refused", Files: []records.File{
 			{Path: story, Content: []byte("by xp")}, {Path: created, Content: []byte("by xp")},
 		}}, err
 	}, noAnswer)
@@ -244,10 +211,9 @@ func TestTheUndoOfAWriteThatWaitsForARecordLeavesWhatAPersonSavesMeanwhile(t *te
 	if err == nil {
 		t.Error("Write() error = nil, want the failure of git")
 	}
-	for _, file := range []string{story, created, back} {
+	for _, file := range []string{story, created} {
 		checkContent(t, root, file, "mine\n")
 	}
-	checkContent(t, root, moved, titled("b"))
 }
 
 func TestWhatAPersonSavesWhileAJoinWaitsForARecordIsJoinedAndNotOverwritten(t *testing.T) {
@@ -269,38 +235,21 @@ func TestWhatAPersonSavesWhileAJoinWaitsForARecordIsJoinedAndNotOverwritten(t *t
 
 func TestARecordThatAPersonPutsWhereAJoinWaitsToMoveAnotherIsNotOverwritten(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("three from there"))
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("three from there"))
 	there.mustExchange(t)
-	mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("three from here"))
+	mustWrite(t, here.Store, "create", "sample/stories/S003.md", titled("three from here"))
 	t.Cleanup(system.Pretend(true))
-	t.Cleanup(inuse.HoldWhile(here.Path("sample/it01/S003.md"), 1, saves(t, here.Path("sample/it01/S004.md"), titled("by hand"))))
+	t.Cleanup(inuse.HoldWhile(here.Path("sample/stories/S003.md"), 1, saves(t, here.Path("sample/stories/S004.md"), titled("by hand"))))
 
 	here.mustSync(t)
 
-	checkContent(t, here.root, "sample/it01/S003.md", titled("three from there"))
-	checkContent(t, here.root, "sample/it01/S004.md", titled("by hand"))
-	checkContent(t, here.root, "sample/it01/S005.md", titled("three from here"))
-}
-
-func TestWhatAPersonPutsWhereAJoinWaitsToTakeWhatGitIgnoresIsNotOverwritten(t *testing.T) {
-	here, there := hostsWithSecret(t)
-	moveTo("it02")(t, there)
-	there.mustSync(t)
-	byHand(t, here.root, "sample/.gitignore", ".secret\n")
-	t.Cleanup(system.Pretend(true))
-	t.Cleanup(inuse.HoldWhile(here.Path("sample/it01/K003/.secret"), 1, saves(t, here.Path("sample/it02/K003/.secret"), "another")))
-
-	out := here.Sync()
-
-	if !strings.Contains(out.Reason, here.Path("sample/it02/K003/.secret")) || !strings.Contains(out.Reason, "run xp sync") {
-		t.Errorf("Sync() = %+v, want it to name what is in the way", out)
-	}
-	checkContent(t, here.root, "sample/it01/K003/.secret", "SECRET")
-	checkContent(t, here.root, "sample/it02/K003/.secret", "another")
+	checkContent(t, here.root, "sample/stories/S003.md", titled("three from there"))
+	checkContent(t, here.root, "sample/stories/S004.md", titled("by hand"))
+	checkContent(t, here.root, "sample/stories/S005.md", titled("three from here"))
 }
 
 func TestWhatAPersonSavesWhileAJoinThatAKilledCommandLeftWaitsIsNotOverwritten(t *testing.T) {
-	const three, four = "sample/it01/S003.md", "sample/it01/S004.md"
+	const three, four = "sample/stories/S003.md", "sample/stories/S004.md"
 	for name, test := range map[string]struct{ held, saved, three string }{
 		"in the record that arrives":           {story, story, titled("three from there")},
 		"where a record goes to be renumbered": {three, four, titled("three from here")},
@@ -362,7 +311,7 @@ func TestARecordThatIsSavedAgainAtEachTryWhileItIsWaitedForIsNamedAfterOneMoreWa
 
 func TestOnWindowsANewRecordWithAFolderThatAnotherProgramHoldsForAMomentIsCreated(t *testing.T) {
 	for name, created := range map[string]string{
-		"spike": "sample/it01/K002/spike.md", "iteration": "sample/it02/iteration.md", "project": "another/project.md",
+		"spike": "sample/spikes/K002/spike.md", "project": "another/project.md",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
@@ -407,10 +356,10 @@ func TestOnWindowsANewRecordWithAFolderThatStaysHeldIsRefusedLeavesNothingAndIsC
 	checkContent(t, root, created, titled("new"))
 }
 
-const newSpike = "sample/it01/K002/spike.md"
+const newSpike = "sample/spikes/K002/spike.md"
 
 func TestAWriteOfManyFilesWhoseNewFolderStaysHeldIsUndoneWholeAndIsMadeOnceItIsFree(t *testing.T) {
-	const removed = "sample/it01/S003.md"
+	const removed = "sample/stories/S003.md"
 	store, root := sample(t)
 	mustWrite(t, store, "create story", removed, titled("c"))
 	t.Cleanup(system.Pretend(true))
@@ -459,7 +408,7 @@ func TestAWriteOfManyFilesWhoseNewFolderStaysHeldIsUndoneWholeAndIsMadeOnceItIsF
 }
 
 func TestANewSpikeWhoseCodeStaysHeldTwoFoldersDownLeavesNoFolder(t *testing.T) {
-	const readme, code = "sample/it01/K002/README.md", "sample/it01/K002/a/b/x.py"
+	const readme, code = "sample/spikes/K002/README.md", "sample/spikes/K002/a/b/x.py"
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
 	release := func() {}
@@ -482,7 +431,7 @@ func TestANewSpikeWhoseCodeStaysHeldTwoFoldersDownLeavesNoFolder(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "xp-new is in use by another program, so nothing was written") {
 		t.Errorf("Write() error = %v, want one that names the new folder", err)
 	}
-	if _, err := os.Lstat(store.Path("sample/it01/K002")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(store.Path("sample/spikes/K002")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the folder of the spike: %v, want none", err)
 	}
 	checkContent(t, root, story, before)
@@ -520,7 +469,7 @@ func TestWhatAnAttemptLeftAndIsStillHeldStopsNoWriteAndNoJoinAndGoesAwayOnceItIs
 }
 
 func TestAFolderThatAPersonCreatesWhileTheNewOneIsWaitedForIsKept(t *testing.T) {
-	const created, note = "sample/it01/K002/spike.md", "sample/it01/K002/note.md"
+	const created, note = "sample/spikes/K002/spike.md", "sample/spikes/K002/note.md"
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
 	t.Cleanup(inuse.HoldWhile(filepath.Join(root, ".git", "xp-new"), 1, func() { byHand(t, root, note, "mine\n") }))
@@ -532,7 +481,7 @@ func TestAFolderThatAPersonCreatesWhileTheNewOneIsWaitedForIsKept(t *testing.T) 
 	noFileWrittenFor(t, root)
 }
 
-const newCode = "sample/it01/K002/data/b/x.py"
+const newCode = "sample/spikes/K002/data/b/x.py"
 
 func writeInOrder(store gitstore.Store, files ...string) error {
 	return store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
@@ -565,13 +514,13 @@ func TestAnEmptyFolderThatWasThereBeforeARefusedWriteStays(t *testing.T) {
 		files []string
 	}{
 		"when the new folder in it stays held":                 {".git/xp-new", []string{newCode}},
-		"when a later file stays held after one right in it":   {ofRepository + story, []string{"sample/it01/K002/data/x.py", story}},
-		"when a later file stays held after two folders in it": {ofRepository + story, []string{newCode, "sample/it01/K002/data/c/d/y.py", story}},
+		"when a later file stays held after one right in it":   {ofRepository + story, []string{"sample/spikes/K002/data/x.py", story}},
+		"when a later file stays held after two folders in it": {ofRepository + story, []string{newCode, "sample/spikes/K002/data/c/d/y.py", story}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
 			mustWrite(t, store, "create spike", newSpike, titled("spike"))
-			folder := store.Path("sample/it01/K002/data")
+			folder := store.Path("sample/spikes/K002/data")
 			if err := os.Mkdir(folder, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -605,7 +554,7 @@ func TestTheEmptyFolderOfARepositoryThatWasThereBeforeARefusedFirstProjectStays(
 }
 
 func TestAFileThatAPersonSavesWhereARefusedWriteWantsAFolderStays(t *testing.T) {
-	const data = "sample/it01/K002/data"
+	const data = "sample/spikes/K002/data"
 	for name, test := range map[string]struct {
 		held  string
 		tries int
@@ -654,7 +603,7 @@ func refuseNewCode(t *testing.T, store gitstore.Store) (release func(), err erro
 func TestAFolderOfARefusedWriteThatAnotherProgramHoldsForAMomentIsRemoved(t *testing.T) {
 	store, _ := sample(t)
 	refused := 0
-	t.Cleanup(inuse.HoldWhile(store.Path("sample/it01/K002/data/b"), 3, func() { refused++ }))
+	t.Cleanup(inuse.HoldWhile(store.Path("sample/spikes/K002/data/b"), 3, func() { refused++ }))
 
 	_, err := refuseNewCode(t, store)
 
@@ -662,14 +611,14 @@ func TestAFolderOfARefusedWriteThatAnotherProgramHoldsForAMomentIsRemoved(t *tes
 	if refused != 3 {
 		t.Errorf("the removal of the folder was refused %d times, want the 3 that another program holds it", refused)
 	}
-	if _, err := os.Lstat(store.Path("sample/it01/K002/data")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(store.Path("sample/spikes/K002/data")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the folder of the code: %v, want none", err)
 	}
 }
 
 func TestAFolderOfARefusedWriteThatStaysHeldIsNamedAndStopsNoLaterWrite(t *testing.T) {
 	store, root := sample(t)
-	folder := store.Path("sample/it01/K002/data/b")
+	folder := store.Path("sample/spikes/K002/data/b")
 	t.Cleanup(inuse.Hold(folder, math.MaxInt))
 
 	release, err := refuseNewCode(t, store)
@@ -687,7 +636,7 @@ func TestAFolderOfARefusedWriteThatStaysHeldIsNamedAndStopsNoLaterWrite(t *testi
 }
 
 func TestWhatAPersonSavesWhileTheFolderOfARefusedWriteIsWaitedForStaysAndEndsTheWait(t *testing.T) {
-	const folder = "sample/it01/K002/data/b"
+	const folder = "sample/spikes/K002/data/b"
 	for name, saved := range map[string]string{"in it": folder + "/mine.txt", "in its place": folder} {
 		t.Run(name, func(t *testing.T) {
 			store, root := sample(t)
@@ -732,7 +681,7 @@ func TestTheNoticesThatAnotherProgramKeepsOpenOnWindowsLeaveTheJoinToTheNextComm
 	if out.Reason != want {
 		t.Errorf("Sync() = %+v, want %q", out, want)
 	}
-	checkContent(t, here.root, "sample/it01/S003.md", titled("from desk"))
+	checkContent(t, here.root, "sample/stories/S003.md", titled("from desk"))
 
 	release()
 	here.mustSync(t)
@@ -768,7 +717,7 @@ func TestOnWindowsARecordThatCannotBeReadForAMomentBeforeTheFirstTryIsWrittenOnc
 }
 
 func TestOnWindowsTheUndoOfANewRecordThatCannotBeReadForAMomentRemovesItOnceItCan(t *testing.T) {
-	const created = "sample/it01/S002.md"
+	const created = "sample/stories/S002.md"
 	store, root := sample(t)
 	t.Cleanup(system.Pretend(true))
 	denied := func() bool { return false }

@@ -62,15 +62,14 @@ func (r ItemRules) Check(set func(*NewItem)) (Item, error) {
 
 // Preview answers the item as it would be, with no number and no file yet.
 func (r ItemRules) Preview(request NewItem) (Item, error) {
-	iteration, _, err := request.numbers(r.itemType)
-	if err != nil {
+	if _, _, err := request.numbers(r.itemType); err != nil {
 		return Item{}, err
 	}
 	file, err := request.file(r.project, r.itemType)
 	if err != nil {
 		return Item{}, err
 	}
-	held := r.project.ItemWith(records.Item{Path: file.Path, Type: r.itemType, Iteration: iteration}, file.Content)
+	held := r.project.ItemWith(records.Item{Path: file.Path, Type: r.itemType}, file.Content)
 	item, err := r.workspace.answerItem(r.project, held)
 	item.Sections, item.IsUnreadable = sectionsIn(r.project, file.Path, file.Content)
 	item.Path, item.Version, item.Code = "", "", nil

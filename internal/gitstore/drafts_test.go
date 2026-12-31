@@ -14,7 +14,7 @@ func TestADraftIsInNoCommitNoExchangeAndNoStatus(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	draft := writeDraft(t, here)
 	checkStatus(t, here.root, "")
-	mustWrite(t, there.Store, "change 2", "sample/it01/S002.md", titled("theirs"))
+	mustWrite(t, there.Store, "change 2", "sample/stories/S002.md", titled("theirs"))
 	there.mustExchange(t)
 	mustWrite(t, here.Store, "change 1", story, titled("mine"))
 

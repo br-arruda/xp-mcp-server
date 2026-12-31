@@ -1,6 +1,6 @@
 # Records — what lives where, and how to use the server
 
-The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/it06/` holds `iteration.md`, a story as `S066.md`, a bug as `B112.md` and a spike as `K074/README.md`; `backlog/`, beside it, holds the items of no iteration. Fields on top, prose below. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
+The xp MCP server keeps the work in progress as markdown files in a git repository of its own, outside the checkout: `<organization>/<repository>/<project>/` holds a story as `stories/S066.md`, a bug as `bugs/B112.md`, a spike as `spikes/K074/README.md` and an iteration as `iterations/06.md`. Fields on top, the title as the first heading, prose below; the iteration of an item is its field `iteration`, which an item of the backlog does not have. You read and change one record at a time through its tools; each change is a commit. Nothing about the progress of the work goes into the repository of the code.
 
 ## Vocabulary
 
@@ -31,7 +31,7 @@ After creating a project, before any other decision, follow "Whether the project
 
 **`setup_notices`** in an answer says that the repository of the records was just created. Tell the user that `xp setup` prepares it to keep secrets out and the markdown in order, and ask whether they want it. With their yes, run `xp setup`, which also prints the programs that nobody confirmed on this machine, with the command to run only with the yes of the user to those paths, and what its hooks do and download: show that, and run `xp setup --only hooks --accept-hooks` only after a yes to it, or `xp setup --only hooks --decline-hooks` after a no. Never accept for them.
 
-**`model_notices`** in an answer, or a refusal that says that the records are of a later model, means that another machine raised them with a later `xp`, and this one only reads them. Tell the user which `xp` to install, and change nothing until then.
+**`model_notices`** in an answer, or a refusal that says the same, means that the records are of a model that this `xp` does not write: a later one, which another machine wrote and this `xp` only reads, or an earlier one, which it refuses to read too. Tell the user what it says to do, which is to install another `xp` or to run a script, and change nothing until then.
 
 **`reading_notices`** in an answer says that another `xp` was writing, and which process it is, so the answer is what was last committed. Go on with it, and read again before you change what it says. A write that is refused because another holds the lock is tried again later. Tell the user which process it is when it lasts; the lock goes away by itself, and there is no file to remove.
 

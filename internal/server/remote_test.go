@@ -108,7 +108,7 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	if err != nil {
 		t.Fatal(err)
 	}
-	solved := strings.Replace(strings.Replace(string(content), "<<<<<<< this host\ntitle: there\n=======\n", "", 1), ">>>>>>> another host\n", "", 1)
+	solved := strings.Replace(strings.Replace(string(content), "<<<<<<< this host\n# there\n=======\n", "", 1), ">>>>>>> another host\n", "", 1)
 	if err := os.WriteFile(synced.Conflicts[0], []byte(solved), 0o600); err != nil {
 		t.Fatal(err)
 	}

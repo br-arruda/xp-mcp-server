@@ -46,7 +46,7 @@ func TestAProjectWithNothingSetAnswersTheDefaultSettingsWritingNothing(t *testin
 				{Artifact: "project_document", Storage: "repository", Path: "docs/project.md", Resolved: "docs/project.md"},
 				{Artifact: "decisions", Storage: "repository", Path: "docs/decisions/", Resolved: "docs/decisions/"},
 				{Artifact: "contracts", Storage: "repository", Path: "docs/", Resolved: "docs/"},
-				{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
+				{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/spikes/KNNN")},
 			},
 		}
 		if !reflect.DeepEqual(settings, want) || settings.Version == "" {
@@ -77,7 +77,7 @@ func TestTheCodeOfTheSpikesLivesInTheRepositoryOfTheCodeOrInTheFolderOfEachOne(t
 	workspace := newProject(t)
 	for _, want := range []core.Destination{
 		{Artifact: "spikes", Storage: "repository", Path: "lab/", Resolved: "lab/"},
-		{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/itNN/KNNN")},
+		{Artifact: "spikes", Storage: "local", Resolved: pathOf("sample/spikes/KNNN")},
 	} {
 		settings, err := workspace.ChangeSettings(core.SettingsChange{
 			Artifact: "spikes", Storage: want.Storage, Path: want.Path, Version: readSettings(t, workspace).Version,

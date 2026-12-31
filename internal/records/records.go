@@ -127,7 +127,9 @@ type Item struct {
 	DeletedAt            string
 	Origin               string
 	// In lower case, each once.
-	Tags               []string
+	Tags []string
+	// Those that the item touches, each as the host, the organization and the name, such as git.example.com/acme/shop.
+	Repositories       []string
 	AcceptanceCriteria string
 	Evidence           string
 	Uncertainties      string
@@ -136,21 +138,20 @@ type Item struct {
 	Decisions string
 	Result    string
 
-	closedAtIsWrong bool
+	closedAtIsWrong   bool
+	iterationIsUntold bool
 	// As contents has it.
 	repeated int
 }
 
 // IsUnplanned answers whether the item is in the backlog, and so in no iteration.
-func (i Item) IsUnplanned() bool { return isInBacklog(i.Path) }
+func (i Item) IsUnplanned() bool { return i.Iteration == 0 }
+
+// IsIterationUntold answers whether the file, which cannot be read whole, may be of an item of any iteration.
+func (i Item) IsIterationUntold() bool { return i.iterationIsUntold }
 
 // IsToRefine is of what is open alone: an item discarded with the mark keeps it, because it may lack what the others need.
 func (i Item) IsToRefine() bool { return i.IsOpen() && i.NeedsRefinement }
-
-func isInBacklog(file string) bool {
-	folder, _ := Place(file)
-	return folder == Backlog
-}
 
 type Problem struct {
 	Path string

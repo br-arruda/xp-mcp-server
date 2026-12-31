@@ -44,11 +44,11 @@ func TestARefusalSaysTheDateInTheLocalTime(t *testing.T) {
 	}
 	const atNight, local = "2026-12-17T01:32:10.000Z", "2026-12-16 22:32"
 	done := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
-	replaceByHand(t, "sample/it01/S001.md", "closed_at: "+done.ClosedAt, "closed_at: "+atNight)
+	replaceByHand(t, "sample/stories/S001.md", "closed_at: "+done.ClosedAt, "closed_at: "+atNight)
 	pending := readItem(t, workspace, "2")
-	replaceByHand(t, "sample/it01/S002.md", "updated_at: "+pending.UpdatedAt, "updated_at: "+atNight)
+	replaceByHand(t, "sample/stories/S002.md", "updated_at: "+pending.UpdatedAt, "updated_at: "+atNight)
 	deleted := deleteItem(t, workspace, "3")
-	replaceByHand(t, "sample/it01/S003.md", "deleted_at: "+deleted.DeletedAt, "deleted_at: "+atNight)
+	replaceByHand(t, "sample/stories/S003.md", "deleted_at: "+deleted.DeletedAt, "deleted_at: "+atNight)
 
 	checkRefused(t, "a change of a done story", errorOf(workspace.ChangeItemStatus(core.StatusChange{
 		Number: "1", Version: readItem(t, workspace, "1").Version, Status: "pending"})), "story 1 is done since "+local+";")
@@ -60,12 +60,12 @@ func TestARefusalSaysTheDateInTheLocalTime(t *testing.T) {
 	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "discarded", Reason: "Obsolete"})
 	deleteItem(t, workspace, "4")
 	closed := closeIteration(t, workspace, core.IterationClosing{Number: "1"})
-	replaceByHand(t, "sample/it01/iteration.md", "closed_at: "+closed.ClosedAt, "closed_at: "+atNight)
+	replaceByHand(t, "sample/iterations/01.md", "closed_at: "+closed.ClosedAt, "closed_at: "+atNight)
 
 	checkRefused(t, "a second closing", errorOf(workspace.CloseIteration(core.IterationClosing{Number: "1"})), "iteration 1 is closed since "+local+";")
 	checkRefused(t, "a recovery into a finished iteration", errorOf(workspace.RecoverItem(core.ItemRecovery{Number: "4", Status: "discarded"})),
 		"iteration 1 closed as finished on "+local+";")
 	read, saved := readFolder(t, workspace, "")
-	saved["it01/iteration.md"] = strings.Replace(saved["it01/iteration.md"], "title: First", "title: Other", 1)
+	saved["iterations/01.md"] = strings.Replace(saved["iterations/01.md"], "# First", "# Other", 1)
 	checkRefused(t, "another title", errorOf(workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))), "iteration 1 is closed since "+local+",")
 }

@@ -67,7 +67,7 @@ func readStory(store gitstore.Store) (content string, err error) {
 func twoStories(t *testing.T) (gitstore.Store, string) {
 	t.Helper()
 	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	mustWrite(t, store, "create story", "sample/stories/S002.md", before)
 	return store, root
 }
 
@@ -175,11 +175,11 @@ func readFiles(t *testing.T, store gitstore.Store, files ...string) map[string]s
 func TestWhatOnlyReadsHasEachFileAsItWasCommittedWhateverTheAttributesOfASpikeSayWhileAnotherHoldsTheLock(t *testing.T) {
 	store, root := sample(t)
 	want := map[string]string{
-		"sample/it01/K002/README.md":      spikeText,
-		"sample/it01/K002/.gitattributes": "README.md export-ignore\nversion.txt export-subst\nrun.cmd eol=crlf\n",
-		"sample/it01/K002/version.txt":    "$Format:%H$\n",
-		"sample/it01/K002/run.cmd":        "echo\n",
-		"sample/it01/K002/empty.txt":      "",
+		"sample/spikes/K002/README.md":      spikeText,
+		"sample/spikes/K002/.gitattributes": "README.md export-ignore\nversion.txt export-subst\nrun.cmd eol=crlf\n",
+		"sample/spikes/K002/version.txt":    "$Format:%H$\n",
+		"sample/spikes/K002/run.cmd":        "echo\n",
+		"sample/spikes/K002/empty.txt":      "",
 	}
 	for file, content := range want {
 		byHand(t, root, file, content)
@@ -291,7 +291,7 @@ func TestTheExchangeOfWhatOnlyReadsIsPassedOverWhileAnotherHoldsTheLockAndTheRea
 		t.Errorf("the exchange and the reading took %v, want one short wait for both", took)
 	}
 	letGo()
-	mustWrite(t, here.Store, "change", "sample/it01/S002.md", titled("here"))
+	mustWrite(t, here.Store, "change", "sample/stories/S002.md", titled("here"))
 	defer hold(t, here, "xp-lock")()
 	gitstore.ReadAfter(t, 50*time.Millisecond)
 	checkSays(t, here.Briefly(&gitstore.Met{}).Exchange(), 1, "another command of xp is writing in the records now")

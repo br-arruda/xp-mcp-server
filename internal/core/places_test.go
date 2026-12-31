@@ -55,7 +55,7 @@ func TestAProjectPointedAtAnotherRepositoryIsCreatedReadAndWrittenThereAndTheOth
 		t.Fatal(err)
 	}
 	story, err := workspace.CreateStory(core.NewItem{Project: "moves", Iteration: "1", Title: "a", AcceptanceCriteria: "- [x] It works."})
-	if want := filepath.Join(team, "acme/repo/moves/it01/S001.md"); err != nil || story.Path != want {
+	if want := filepath.Join(team, "acme/repo/moves/stories/S001.md"); err != nil || story.Path != want {
 		t.Errorf("CreateStory() = %+v, %v, want it in %s", story, err, want)
 	}
 	text, err := workspace.ReadText(core.ItemName{Project: "moves", Number: "1"})

@@ -8,10 +8,10 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
-func TestTheBodyOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
+func TestTheBodyOfARecordIsAllThatIsBelowItsTitle(t *testing.T) {
 	project := read(t, sampleTree())
 	for content, want := range map[string]string{
-		storyFile: storyFile[strings.LastIndex(storyFile, "---\n")+4:],
+		storyFile: storyFile[strings.Index(storyFile, "cut\n")+4:],
 		string(withWindowsLineEnds(storyTop)) + "One\r\n\r\nTwo": "One\r\n\r\nTwo",
 		iterationFile:                           "",
 		strings.TrimSuffix(iterationFile, "\n"): "",
@@ -32,7 +32,7 @@ func TestReplacingTheBodyChangesNoByteOfTheFields(t *testing.T) {
 	if got := change(t, storyPath, storyByHand, records.SetBody(body)); got != fields+body {
 		t.Errorf("changed file =\n%q\nwant\n%q", got, fields+body)
 	}
-	if got := change(t, "sample/it06/iteration.md", strings.TrimSuffix(iterationFile, "\n"), records.SetBody("Review.")); got != iterationFile+"Review." {
+	if got := change(t, "sample/iterations/06.md", strings.TrimSuffix(iterationFile, "\n"), records.SetBody("Review.")); got != iterationFile+"Review." {
 		t.Errorf("changed file =\n%q\nwant\n%q", got, iterationFile+"Review.")
 	}
 }

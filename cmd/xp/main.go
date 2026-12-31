@@ -53,8 +53,8 @@ projects, iterations and items, and a search, with csv or tsv.
   create bug                             create a pending bug in an iteration, where it comes before every story and spike that is not insane, or, with only its title, in the backlog, asking in the same way
   edit [story|spike|bug]                 change the title or the fields of a story, a spike or a bug, with flags or in your editor
   edit text [story|spike|bug|iteration]  replace the text of a story, a spike, a bug or an iteration in your editor, or write it from a file
-  edit iteration                         open in your editor the folder of an iteration, with all its stories, spikes and bugs, and write what was saved in one commit; or change its title
-  edit project                           open in your editor the folder of the project, with all its iterations and its backlog; a file moved to another one is the item moved
+  edit iteration                         open in your editor a folder with an iteration, and all its stories, spikes and bugs, and write what was saved in one commit; or change its title
+  edit project                           open in your editor the folder of the project, with all its iterations and its backlog; another iteration in the field of an item moves it
   edit settings                          change where one artifact of the project lives, moving no file, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, or a heading; or confirm the programs that xp calls
   move [story|spike|bug]                 move pending stories, spikes or bugs, one or many in one commit, to another open iteration, or to the backlog; when one cannot move, none does
   status [story|spike|bug]               change the status of a story, a spike or a bug

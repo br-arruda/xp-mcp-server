@@ -29,7 +29,7 @@ func TestABugIsAnItemWithTheNextNumberItsEvidenceAndTheFieldsOfAStoryButThePoint
 
 	want := core.Item{
 		Project: "sample", Type: "bug", Number: 2, Iteration: 1, Title: "It does not connect", Status: "pending", Priority: "high", DependsOn: []int{1}, Needs: []int{1},
-		Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/it01/B002.md"),
+		Origin: "Another project", Evidence: seen, CreatedAt: bug.CreatedAt, UpdatedAt: bug.CreatedAt, Version: bug.Version, Path: pathOf("sample/bugs/B002.md"),
 	}
 	if got := fieldsOf(bug); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(fieldsOf(readItem(t, workspace, "B002")), want) {
 		t.Errorf("CreateBug() = %+v, want %+v", got, want)
@@ -98,15 +98,15 @@ func TestTheCriteriaOfABugFollowTheRulesOfTheOnesOfAStoryAndItNeedsNone(t *testi
 	}
 }
 
-func TestANewFileOfAFolderWithTheLetterOfABugIsABugAndNeedsItsEvidence(t *testing.T) {
+func TestANewFileInTheFolderOfTheBugsIsABugAndNeedsItsEvidence(t *testing.T) {
 	workspace := projectToEdit(t)
 	read, saved := readFolder(t, workspace, "1")
-	saved["B9.md"] = "---\ntitle: It stops\n---\n\n## Evidence\n\nIt stops.\n"
+	saved["bugs/B9.md"] = "---\n---\n# It stops\n\n## Evidence\n\nIt stops.\n"
 
-	checkDone(t, changeFolder(t, workspace, read, saved), "bug 9 of 1 created B9.md")
+	checkDone(t, changeFolder(t, workspace, read, saved), "bug 9 of 1 created bugs/B9.md")
 
 	read, saved = readFolder(t, workspace, "1")
-	saved["B10.md"] = "---\ntitle: It stops\n---\n"
+	saved["bugs/new.md"] = "---\n---\n# It stops\n"
 	_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 	checkRefused(t, "ChangeFolder()", err, `the section "## Evidence" is missing`)
 }
@@ -291,7 +291,7 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	t.Setenv("XP_HOST", "desk")
 	start("3")
 	t.Setenv("XP_HOST", "laptop")
-	before := files(t)["acme/repo/sample/it01/S001.md"]
+	before := files(t)["acme/repo/sample/stories/S001.md"]
 
 	started := start("5")
 	done, err := conclude(workspace, t, core.StatusChange{Number: "5", Findings: found, Decisions: "none", Result: "It connects."})
@@ -312,7 +312,7 @@ func TestWhatABugInterruptsIsToldWhenItStartsAndToBeResumedWhenItIsClosed(t *tes
 	if never := changeStatus(t, workspace, core.StatusChange{Number: "7", Status: "discarded", Reason: "Not one"}); never.ToResume != "" {
 		t.Errorf("discarding a bug that never started says %q, want nothing", never.ToResume)
 	}
-	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/it01/S001.md"] != before {
+	if read := readItem(t, workspace, "5"); read.ToResume != "" || read.Version != done.Version || files(t)["acme/repo/sample/stories/S001.md"] != before {
 		t.Errorf("read = %+v, want nothing of it in the records, nor in the version", read)
 	}
 }

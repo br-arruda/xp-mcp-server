@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	second = "sample/it01/S002.md"
-	third  = "sample/it01/S003.md"
-	fourth = "sample/it01/S004.md"
+	second = "sample/stories/S002.md"
+	third  = "sample/stories/S003.md"
+	fourth = "sample/stories/S004.md"
 	// The last that xp asks of git in a join before the branch moves, and, in a merge that moves none, before its files.
 	beforeTheBranch = "update-index -q --unmerged"
 )
@@ -174,7 +174,7 @@ func TestAJoinThatFailsAfterTheBranchHasItStaysAndIsFinishedByTheNextCommand(t *
 	}{
 		"the notices":                                   {ordinary, "xp-notices"},
 		"what was kept of the join":                     {ordinary, "xp-joining"},
-		"the sides of a merge":                          {merge, "xp-merging"},
+		"the sides of a merge":                          {merge, "MERGE_MSG"},
 		"the message of a merge":                        {merge, "MERGE_MSG"},
 		"the mode of a merge":                           {merge, "MERGE_MODE"},
 		"the merge":                                     {merge, "MERGE_HEAD"},
@@ -236,7 +236,7 @@ func TestAJoinWhoseBranchMovedStaysAlsoWhenGitSaysThatItFailed(t *testing.T) {
 // Nothing of the other host is in the branch until the merge is open, so there is nothing to go on with.
 func TestAMergeThatMovesNoBranchAndCannotBeOpenedLeavesEverythingAsItWas(t *testing.T) {
 	join := joinOf{conflicts: true}
-	for _, file := range []string{"xp-merging", "MERGE_MSG", "MERGE_MODE", "MERGE_HEAD"} {
+	for _, file := range []string{"MERGE_MSG", "MERGE_MODE", "MERGE_HEAD"} {
 		t.Run(file, func(t *testing.T) {
 			here, there := join.hosts(t)
 
@@ -493,7 +493,7 @@ func TestAConflictThatAPersonMeetsInPlaceOfAJoinThatWasKilledStaysAsItIsAndTells
 			here, there := test.hosts(t)
 			// One commit with what conflicts and what does not, so that the person gets a part of the join.
 			byHand(t, there.root, second, titled("two again from desk"))
-			byHand(t, there.root, "sample/it01/S009.md", titled("nine from desk"))
+			byHand(t, there.root, "sample/stories/S009.md", titled("nine from desk"))
 			there.git(t, "add", "--all")
 			there.git(t, "commit", "--quiet", "--message", "both")
 			there.mustSync(t)
