@@ -74,7 +74,7 @@ func TestTheDateOfAChangeIsTheLaterOne(t *testing.T) {
 
 func TestAJoinKeepsTheEndOfAFileWithNoLastLineEnd(t *testing.T) {
 	const base = "---\ntitle: a\n---\n\nText"
-	for _, text := range []string{"---\r\ntitle: a\n---\n\nMore", "---\ntitle: a\n---\n\nMore\r"} {
+	for _, text := range []string{"---\r\ntitle: a\n---\n\nMore", "---\ntitle: a\n---\n\nMore\r", "---\r\ntitle: a\n---\n\nMore\r"} {
 		for name, sides := range map[string][3]string{"both sides": {base, text, text}, "ours": {base, text, base}, "theirs": {base, base, text}} {
 			got, clean, err := records.Join([]byte(sides[0]), []byte(sides[1]), []byte(sides[2]), marked)
 			if err != nil || !clean || string(got) != text {

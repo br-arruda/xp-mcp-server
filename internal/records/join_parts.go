@@ -33,6 +33,9 @@ func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
 type style struct {
 	end      string
 	lastEnds bool
+	// A \r that ends the file with no \n is of the text, and no half of a line end.
+	lastReturn bool
+	isMixed    bool
 }
 
 func inOneStyle(base, ours, theirs string) ([3]string, style) {
@@ -41,7 +44,7 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 	mixed := false
 	for n, text := range texts {
 		windows := strings.Count(text, "\r\n")
-		styles[n] = style{end: "\n", lastEnds: strings.HasSuffix(text, "\n")}
+		styles[n] = style{end: "\n", lastEnds: strings.HasSuffix(text, "\n"), lastReturn: strings.HasSuffix(text, "\r")}
 		if windows > 0 {
 			styles[n].end = "\r\n"
 			mixed = mixed || windows != strings.Count(text, "\n")
@@ -54,8 +57,11 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 	if base != "" && styles[0].lastEnds == styles[1].lastEnds {
 		chosen.lastEnds = styles[2].lastEnds
 	}
+	if base != "" && styles[0].lastReturn == styles[1].lastReturn {
+		chosen.lastReturn = styles[2].lastReturn
+	}
 	if mixed {
-		chosen.end = "\n"
+		chosen.end, chosen.isMixed = "\n", true
 	}
 	for n, text := range texts {
 		if !mixed {
@@ -71,6 +77,9 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 func (s style) put(text string, clean bool) string {
 	if clean && !s.lastEnds {
 		text = strings.TrimSuffix(text, "\n")
+		if s.isMixed && !s.lastReturn {
+			text = strings.TrimSuffix(text, "\r")
+		}
 	}
 	return withLineEnds(text, s.end)
 }

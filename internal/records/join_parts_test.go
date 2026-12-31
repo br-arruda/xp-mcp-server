@@ -180,6 +180,17 @@ func TestLineEndsOfTwoKindsInOneFileStayEachAsItIs(t *testing.T) {
 	}
 }
 
+func TestAFileOfTwoKindsOfLineEndsLosesTheLastOneWhole(t *testing.T) {
+	mixed := strings.Replace(whole, "old\n", "old\r\n", 1)
+	ours, theirs := mixed+"\r\n## Result\r\n\r\ngood\r\n", strings.TrimSuffix(mixed, "\r\n")
+
+	got, clean, err := records.Join([]byte(mixed), []byte(ours), []byte(theirs), marked)
+
+	if want := theirs + "\n\r\n## Result\r\n\r\ngood"; err != nil || !clean || string(got) != want {
+		t.Errorf("Join() = %v, %v, %q, want %q", clean, err, got, want)
+	}
+}
+
 // pieces are the fields and the sections of a record, by their names, in the order that they come.
 type pieces struct {
 	names []string
