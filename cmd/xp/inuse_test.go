@@ -254,7 +254,7 @@ func TestOnWindowsTheUpdateOfTheNextCommandStoppedByAnOpenSkillSaysWhatItUpdated
 	asTheNextRelease(t)
 	copied := filepath.Join(home, ".claude", "skills", "xp")
 	// The copies are of the earlier build too, as it wrote them.
-	for _, place := range []string{copied, copied + "-backlog", copied + "-contract"} {
+	for _, place := range []string{copied, copied + "-backlog", copied + "-contract", copied + "-wave"} {
 		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
 	}
 	release := inuse.Hold(copied, math.MaxInt)

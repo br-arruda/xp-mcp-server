@@ -343,7 +343,7 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
 		{[]string{"setup", "--skill-name", "a b"},
-			`xp setup: --skill-name "a b" is not the name of a skill: up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in -backlog or -contract`},
+			`xp setup: --skill-name "a b" is not the name of a skill: up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in -backlog, -contract or -wave`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 

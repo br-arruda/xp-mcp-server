@@ -15,13 +15,16 @@ import (
 
 const skillFolder = "../../skills/xp"
 
-// smallSkills are the skills beside the skill xp, with what the description of each names and the tools that it needs.
+// smallSkills are the skills beside the skill xp, with what the description of each names, the tools that it needs and
+// whether it hands the work to other agents.
 var smallSkills = map[string]struct {
 	described string
 	tools     []string
+	delegates bool
 }{
-	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}},
-	"xp-contract": {"contract", []string{"read_settings"}},
+	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}, false},
+	"xp-contract": {"contract", []string{"read_settings"}, false},
+	"xp-wave":     {"only when the person calls it", []string{"read_backlog"}, true},
 }
 
 func smallSkillFolder(name string) string { return filepath.Join("../../skills", name) }
@@ -197,12 +200,18 @@ func listItems(t *testing.T, folder string) func(func(string, string) bool) {
 	}
 }
 
-func TestNoSmallSkillDelegatesAndEachPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
-	for name := range smallSkills {
+func TestASmallSkillDelegatesOnlyWhenItIsForThatAndPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
+	for name, small := range smallSkills {
 		for file, paragraph := range paragraphs(t, smallSkillFolder(name)) {
-			if subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) || strings.Contains(paragraph, "`xp-writer`") ||
-				strings.Contains(paragraph, "`xp-reviewer`") {
+			if !small.delegates && subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) {
 				t.Errorf("%s of %s hands the work to another agent:\n%s", file, name, paragraph)
+			}
+			if speaksOfAnUnnamedSubagent(paragraph) {
+				t.Errorf("%s of %s speaks of a subagent without pointing to \"Which subagent\":\n%s", file, name, paragraph)
+			}
+			// An install under another name renames the agents only in the skill xp.
+			if strings.Contains(paragraph, "`xp-writer`") || strings.Contains(paragraph, "`xp-reviewer`") {
+				t.Errorf("%s of %s names an agent, which may be installed under another name:\n%s", file, name, paragraph)
 			}
 			for _, link := range markdownLink.FindAllStringSubmatch(paragraph, -1) {
 				target, found := strings.CutPrefix(link[1], "../xp/")

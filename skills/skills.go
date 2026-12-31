@@ -16,5 +16,5 @@ var Agents embed.FS
 
 // Small holds the small skills, each a SKILL.md alone, installed beside the skill and named after it.
 //
-//go:embed xp-backlog xp-contract
+//go:embed xp-backlog xp-contract xp-wave
 var Small embed.FS

@@ -199,7 +199,7 @@ func TestWithoutATerminalSetupInstallsNothingUntilTheFlagAndTheProgramAreGiven(t
 		Done    []string
 		InPlace []string `json:"in_place"`
 	}
-	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 14 {
+	if err := json.Unmarshal([]byte(printed), &record); err != nil || record.Folder != root || len(record.Done) != 1 || len(record.InPlace) != 16 {
 		t.Errorf("xp setup --output json printed %s (%v)", printed, err)
 	}
 	checkCalls(t, calls, root+downloadsShown, root+" install")

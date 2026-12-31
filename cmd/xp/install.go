@@ -28,12 +28,13 @@ const (
 	// The small skills are installed beside the skill, each under its name with one of these endings.
 	backlogSuffix  = "-backlog"
 	contractSuffix = "-contract"
+	waveSuffix     = "-wave"
 
 	skillNameRule = "up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in " +
-		backlogSuffix + " or " + contractSuffix
+		backlogSuffix + ", " + contractSuffix + " or " + waveSuffix
 )
 
-var smallSuffixes = []string{backlogSuffix, contractSuffix}
+var smallSuffixes = []string{backlogSuffix, contractSuffix, waveSuffix}
 
 // What the assistants accept as the name of a skill, which has at most 64 characters, less the longest ending of the
 // small skills, whose names have to be one too.

@@ -46,7 +46,7 @@ func setUpTheMachine(args []string, stdout io.Writer) error {
 			reached = "copied into"
 		}
 		asked.note = "Installs or updates the skill this build carries in ~/.agents/skills/<name>, " + reached + " ~/.claude/skills/<name>, " +
-			"with two small skills beside it, <name>-backlog, which sends one idea to the backlog, and <name>-contract, which proposes rules for the contract, " +
+			"with three small skills beside it, <name>-backlog, which sends one idea to the backlog, <name>-contract, which proposes rules for the contract, and <name>-wave, which runs several fronts of work in parallel, " +
 			"and its agents <name>-writer and <name>-reviewer in ~/.claude/agents and ~/.codex/agents; a folder, a link or an agent that xp did not write is never replaced. " +
 			"Then it asks about the programs that xp calls and that you did not confirm on this machine yet, clones the records of the organization from the remote that ~/.config/xp/config.toml names, or creates them, or completes the ones that are here, and asks about its hooks on this machine. " +
 			"Run again, it says what was already in place and what it changed. " +
