@@ -49,7 +49,7 @@ func skillLines(home, name, verb string) string {
 }
 
 // smallSkills are the endings of the names of the skills that go beside the skill.
-var smallSkills = []string{"-backlog", "-contract"}
+var smallSkills = []string{"-backlog", "-contract", "-wave"}
 
 // smallSkillLines is skillLines of each small skill beside the skill named skill.
 func smallSkillLines(home, skill, verb string) string {
@@ -82,6 +82,13 @@ func assertTheSmallSkillsAreInstalled(t *testing.T, home, program, skill string)
 		}
 		if marker, err := os.ReadFile(filepath.Join(installed, ".installed-by-xp")); err != nil || !strings.Contains(string(marker), "development build") {
 			t.Errorf("the marker of the installed %s holds %q (%v), want the description of the build", name, marker, err)
+		}
+		if policy, err := fs.ReadFile(skills.Small, "xp"+ending+"/agents/openai.yaml"); err == nil {
+			if got, err := os.ReadFile(filepath.Join(installed, "agents", "openai.yaml")); err != nil || !bytes.Equal(got, policy) {
+				t.Errorf("the installed %s/agents/openai.yaml (%v) is\n%s\nwant\n%s", name, err, got, policy)
+			}
+		} else if ending == "-wave" {
+			t.Errorf("the binary carries no agents/openai.yaml for xp%s: %v", ending, err)
 		}
 		assertTheSkillIsAlsoAt(t, installed, link)
 	}
@@ -229,9 +236,11 @@ func TestOnWindowsSetupCopiesTheSkillIntoBothFoldersAndAnUpdateReplacesBoth(t *t
 
 	want := "Installed the skill \"xp-backlog\" of xp development build in " + copied + "-backlog\n" +
 		"Installed the skill \"xp-contract\" of xp development build in " + copied + "-contract\n" +
+		"Installed the skill \"xp-wave\" of xp development build in " + copied + "-wave\n" +
 		"Updated the skill \"xp\" of xp development build in " + copied + "\n" + agentLines(home, "xp", "Already there:") +
 		"Already there: the skill \"xp-backlog\" of xp development build in " + installed + "-backlog\n" +
 		"Already there: the skill \"xp-contract\" of xp development build in " + installed + "-contract\n" +
+		"Already there: the skill \"xp-wave\" of xp development build in " + installed + "-wave\n" +
 		"Already there: the skill \"xp\" of xp development build in " + installed + "\n"
 	if stdout != want || stderr != "" || status != 0 {
 		t.Errorf("xp setup --only skill: printed %q, error output %q, exit status %d; want %q, nothing and 0", stdout, stderr, status, want)
@@ -311,6 +320,9 @@ func TestSetupOfTheSkillRefusesWhatXPDidNotInstallWritingNothingAndSaysWhatIsThe
 		{"a folder of the contract skill without the marker", func(t *testing.T, installed, _ string) {
 			mustWrite(t, filepath.Join(installed+"-contract", "SKILL.md"), "---\nname: xp-contract\n---\nAnother skill.\n")
 		}, "%[1]s-contract is a folder that xp did not install"},
+		{"a folder of the wave skill without the marker", func(t *testing.T, installed, _ string) {
+			mustWrite(t, filepath.Join(installed+"-wave", "SKILL.md"), "---\nname: xp-wave\n---\nAnother skill.\n")
+		}, "%[1]s-wave is a folder that xp did not install"},
 		{"a link at the destination to another skill xp installed", func(t *testing.T, installed, _ string) {
 			mustInstall(t, "setup", "--only", "skill", "--skill-name", "other")
 			if err := os.Symlink(filepath.Join(filepath.Dir(installed), "other"), installed); err != nil {
@@ -444,12 +456,12 @@ func TestTheSmallSkillsNameTheServerAsTheProgramWasStartedWhateverTheNameOfTheSk
 
 func TestSetupOfTheSkillWithANameAnAssistantWouldNotAcceptAsASkillNameIsAWrongUseThatWritesNothing(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "skills/xp", "../xp", "/xp", "x p", "x\ndescription: y", "a: b", "#x", "[x]",
-		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 56), "xp-backlog", "records-backlog", "records-contract"} {
+		"Xp", "-xp", "x_p", ".xp", strings.Repeat("x", 56), "xp-backlog", "records-backlog", "records-contract", "records-wave"} {
 		home := gittest.IsolateOnANewHost(t)
 
 		stdout, stderr, status := runXP(t, t.TempDir(), "setup", "--only", "skill", "--skill-name", name)
 
-		if stdout != "" || status != 2 || !strings.Contains(stderr, "up to 55 lower-case letters, digits and hyphens") || !strings.Contains(stderr, "-backlog or -contract") {
+		if stdout != "" || status != 2 || !strings.Contains(stderr, "up to 55 lower-case letters, digits and hyphens") || !strings.Contains(stderr, "-backlog, -contract or -wave") {
 			t.Errorf("xp setup --only skill --skill-name %q: printed %q, error output %q, exit status %d; want nothing, a wrong use and 2",
 				name, stdout, stderr, status)
 		}

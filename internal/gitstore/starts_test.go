@@ -36,7 +36,7 @@ func TestAWriteStartsGitFiveTimes(t *testing.T) {
 	store, _ := sample(t)
 	starts := startsOfGit(t)
 
-	mustWrite(t, store, "change story", story, strings.Replace(before, "title: a", "title: b", 1))
+	mustWrite(t, store, "change story", story, strings.Replace(before, "# a", "# b", 1))
 
 	if got := starts(); len(got) != 5 {
 		t.Errorf("the write started git %d times, want 5:\n%s", len(got), strings.Join(got, "\n"))

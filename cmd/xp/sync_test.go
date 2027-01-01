@@ -37,7 +37,7 @@ func hosts(t *testing.T) (checkout, remote string, on func(name string)) {
 		gittest.UseHome(t, home)
 		t.Setenv("XP_HOST", name)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-		mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("remote = %q\n", webRemote)+gittest.Programs(t))
+		mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[organizations.acme]\nremote = %q\n", webRemote)+gittest.Programs(t))
 	}
 	return checkout, remote, on
 }
@@ -113,7 +113,7 @@ func TestRecordsCreatedBeforeTheRemoteWasNamedJoinItsDefaultBranchOfAnotherName(
 	gittest.Git(t, remote, "symbolic-ref", "HEAD", "refs/heads/main")
 	gittest.Git(t, remote, "branch", "--move", "main", "master")
 	on("here")
-	if _, err := gitstore.New(filepath.Join(gittest.Home(), ".local/share/xp"), "", "").Prepare(); err != nil {
+	if _, err := gitstore.New(filepath.Join(gittest.Home(), ".local/share/xp/acme"), "", "").Prepare(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,7 +215,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 	if status != 0 || !strings.Contains(stderr, "story 1 of feature-a changed here and on another host") || !strings.Contains(stderr, "run xp sync") {
 		t.Errorf("xp backlog with a conflict: exit status %d, %q", status, stderr)
 	}
-	file := recordPath("feature-a/it01/S001.md")
+	file := recordPath("feature-a/stories/S001.md")
 	opened, stderr, status := runBuiltXP(t, checkout, "sync")
 	if status != 1 || !strings.Contains(opened, "a merge was opened") || !strings.HasSuffix(opened, "\n"+file+"\n") || stderr != "" {
 		t.Errorf("xp sync that opened a merge: exit status %d, %q and %q, want 1 and the file to correct", status, opened, stderr)
@@ -239,7 +239,7 @@ func TestAConflictIsSolvedInTheFilesBetweenTwoRunsOfSync(t *testing.T) {
 // fetchedLongAgo makes the next reading of the host go to the remote.
 func fetchedLongAgo(t *testing.T) {
 	t.Helper()
-	if err := os.Remove(filepath.Join(gittest.Home(), ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(gittest.Home(), ".local/share/xp/acme/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -275,7 +275,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			mustRun(t, checkout, "create", "project", "feature-a")
 			mustRun(t, checkout, "create", "iteration", "First")
 			createStory(t, checkout, "One")
-			_, text := splitRecord(t, recordPath("feature-a/it01/S001.md"))
+			_, text := splitRecord(t, recordPath("feature-a/stories/S001.md"))
 			mustWrite(t, filepath.Join(checkout, "mine.md"), strings.Replace(text, "It works.", "It works.\n\nBy a.", 1))
 			mustWrite(t, filepath.Join(checkout, "theirs.md"), notes)
 			on("b")
@@ -293,7 +293,7 @@ func TestAnEditIsMadeOverWhatThisHostHadAndKeepsWhatAnotherSentMeanwhile(t *test
 			if _, _, status := runBuiltXP(t, checkout, "sync"); (status == 1) != test.conflict {
 				t.Errorf("xp sync: exit status %d, with a conflict: %v", status, test.conflict)
 			}
-			content := mustRead(t, recordPath("feature-a/it01/S001.md"))
+			content := mustRead(t, recordPath("feature-a/stories/S001.md"))
 			for _, part := range test.kept {
 				if !strings.Contains(content, part) {
 					t.Errorf("the story is\n%s\nwant %q in it", content, part)

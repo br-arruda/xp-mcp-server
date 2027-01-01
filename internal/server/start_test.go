@@ -40,7 +40,7 @@ func TestTheAnswerToAStartThatAnotherHostAlreadyMadeSaysSoInAFieldOfItsOwn(t *te
 	}
 
 	on("desk")
-	if err := os.Remove(filepath.Join(folder, "desk", ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(folder, "desk", ".local/share/xp/acme/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 	answer.Started = nil

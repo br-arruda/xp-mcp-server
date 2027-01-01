@@ -19,11 +19,11 @@ func TestTheTextOfARecordIsAllThatIsBelowItsFields(t *testing.T) {
 	story := readText(t, workspace, core.ItemName{Number: "S001"})
 	iteration := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
 
-	want := core.Text{Project: "sample", Type: "story", Number: 1, Path: pathOf("sample/it01/S001.md"), Text: storyText, Version: story.Version}
+	want := core.Text{Project: "sample", Type: "story", Number: 1, Path: pathOf("sample/stories/S001.md"), Text: storyText, Version: story.Version}
 	if story != want || len(story.Version) != 16 {
 		t.Errorf("ReadText() = %+v, want %+v", story, want)
 	}
-	if iteration.Type != "iteration" || iteration.Text != "" || iteration.Path != pathOf("sample/it01/iteration.md") || iteration.Version == "" {
+	if iteration.Type != "iteration" || iteration.Text != "" || iteration.Path != pathOf("sample/iterations/01.md") || iteration.Version == "" {
 		t.Errorf("ReadText() of the iteration = %+v, want it empty with its path and version", iteration)
 	}
 	for says, name := range map[string]core.ItemName{
@@ -38,11 +38,11 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	item := readItem(t, workspace, "1")
-	fields := strings.TrimSuffix(files(t)["acme/repo/sample/it01/S001.md"], storyText)
+	fields := strings.TrimSuffix(files(t)["projects/sample/stories/S001.md"], storyText)
 	replaced := "Why.\r\n" + storyText + "\n## Notes\n\tç \U0001F680"
 
 	text, err := workspace.ChangeText(core.TextChange{Number: "1", Version: readText(t, workspace, core.ItemName{Number: "1"}).Version, Text: replaced})
-	if err != nil || text.Text != replaced || files(t)["acme/repo/sample/it01/S001.md"] != fields+replaced {
+	if err != nil || text.Text != replaced || files(t)["projects/sample/stories/S001.md"] != fields+replaced {
 		t.Errorf("ChangeText() = %+v, %v, want %q below the same fields", text, err, replaced)
 	}
 	added, err := workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n\n## More\n"})
@@ -60,7 +60,7 @@ func TestATextIsReplacedOrAddedToByteForByteWithoutChangingTheFields(t *testing.
 func TestATextChangedSinceItWasReadIsNotReplacedAndTheRefusalCarriesIt(t *testing.T) {
 	workspace := newProject(t)
 	read := readText(t, workspace, core.ItemName{Number: "1", Type: "iteration"})
-	replaceByHand(t, "sample/it01/iteration.md", "\n---\n", "\n---\nBy hand.\n")
+	replaceByHand(t, "sample/iterations/01.md", "# First\n", "# First\nBy hand.\n")
 
 	_, err := workspace.ChangeText(core.TextChange{Number: "1", Type: "iteration", Version: read.Version, Text: "Mine."})
 
@@ -145,11 +145,11 @@ func TestWhatIsAddedToTheEndWithNoVersionNeverChangesASectionOfAnOpenItem(t *tes
 func TestAFileThatIsNotUTF8IsNeitherAnsweredNorWrittenAndItsPathIsKnown(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
-	replaceByHand(t, "sample/it01/S001.md", "It works.", "caf\xe9")
+	replaceByHand(t, "sample/stories/S001.md", "It works.", "caf\xe9")
 
-	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:10: ", "not UTF-8")
+	checkRefused(t, "ReadText()", errorOf(workspace.ReadText(core.ItemName{Number: "1"})), "S001.md:11: ", "not UTF-8")
 	checkRefused(t, "ChangeText()", errorOf(workspace.ChangeText(core.TextChange{Number: "1", Append: true, Text: "a"})), "not UTF-8")
-	if path := readItem(t, workspace, "1").Path; path != pathOf("sample/it01/S001.md") {
+	if path := readItem(t, workspace, "1").Path; path != pathOf("sample/stories/S001.md") {
 		t.Errorf("the path of the item = %q", path)
 	}
 }
@@ -158,9 +158,9 @@ func TestATextWithACopyOfItsFileBesideItKeepsInACommitWhatAPersonAdded(t *testin
 	workspace := newProject(t)
 	createIteration(t, workspace, "First")
 	createStory(t, workspace, "1", "a")
-	content := files(t)["acme/repo/sample/it01/S001.md"]
-	writeByHand(t, "sample/it01/S001 copy.md", content)
-	writeByHand(t, "sample/it01/S001.md", content+"\nadded by hand\n")
+	content := files(t)["projects/sample/stories/S001.md"]
+	writeByHand(t, "sample/stories/S001 copy.md", content)
+	writeByHand(t, "sample/stories/S001.md", content+"\nadded by hand\n")
 	read := readText(t, workspace, core.ItemName{Number: "1"})
 
 	_, err := workspace.ChangeText(core.TextChange{Number: "1", Version: read.Version, Text: strings.Replace(read.Text, "added by hand", "by xp", 1)})

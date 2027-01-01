@@ -6,7 +6,7 @@ import (
 
 // pre-commit hands on what a hook printed as it is, and a hook in Python ends each line with CRLF on Windows.
 func TestWhatAHookSaysWithTheLineEndsOfWindowsNamesTheSameFilesAsWithThoseOfLinux(t *testing.T) {
-	story, other := "acme/repo/sample/it01/S001.md", "acme/repo/sample/it01/S002.md"
+	story, other := "projects/sample/stories/S001.md", "projects/sample/stories/S002.md"
 	said := "detect private key...Failed\n- hook id: detect-private-key\n- exit code: 1\n\n" +
 		"Private key found: " + story + "\r\nPrivate key found: " + other + "\r\n\n" +
 		"check for added large files...Failed\n- hook id: check-added-large-files\n- exit code: 1\n\n" +

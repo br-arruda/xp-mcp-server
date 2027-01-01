@@ -85,13 +85,13 @@ func TestSecretsAndWhatIsGeneratedBesideASpikeStayOutByDefault(t *testing.T) {
 	}
 }
 
-func TestNoRecordIsLeftOutByTheDefaultAlsoWhenItsRepositoryAndProjectAreNamedAsASecret(t *testing.T) {
+func TestNoRecordIsLeftOutByTheDefaultAlsoWhenItsProjectIsNamedAsASecret(t *testing.T) {
 	root := filepath.Join(gittest.IsolateFromTheUser(t), "records")
-	files := []string{"project.md", "it01/iteration.md", "it01/S001.md", "it01/K002/README.md"}
+	files := []string{"project.md", "iterations/01.md", "stories/S001.md", "spikes/K002/README.md"}
 	for _, name := range []string{"kubeconfig", "credentials", "env", "cache", "npmrc"} {
-		store := gitstore.New(root, name+"/"+name, "")
+		store := gitstore.New(root, "projects", "")
 		for file, content := range map[string]string{
-			files[0]: "---\n---\n", files[1]: "---\ntitle: a\nstatus: open\n---\n", files[2]: before, files[3]: spikeText, "it01/K002/main.go": "x",
+			files[0]: "---\n---\n", files[1]: "---\nstatus: open\n---\n# a\n", files[2]: before, files[3]: spikeText, "spikes/K002/main.go": "x",
 		} {
 			gittest.WriteFile(t, store.Path(name, file), content)
 		}
@@ -110,19 +110,19 @@ func TestARepositoryWithNoRulesGetsThemInACommitOfTheirOwnBeforeWhatWasChangedBy
 	store, root := twoIterationsWithASpike(t)
 	byHand(t, root, spikeFolder+"/held.key", "held")
 	withoutRules(t, root)
-	gittest.Git(t, root, "add", "--force", "acme/repo/"+spikeFolder+"/held.key")
-	commitByPerson(t, root, "acme/repo/"+spikeFolder+"/held.key")
+	gittest.Git(t, root, "add", "--force", "projects/"+spikeFolder+"/held.key")
+	commitByPerson(t, root, "projects/"+spikeFolder+"/held.key")
 	byHand(t, root, spikeFolder+"/.env", "SECRET")
 	byHand(t, root, spikeFolder+"/probe.py", "x")
 	byHand(t, root, "mine.txt", "mine")
-	gittest.Git(t, root, "add", "acme/repo/mine.txt")
+	gittest.Git(t, root, "add", "projects/mine.txt")
 
 	mustWrite(t, store, "more", story, before+"more\n")
 	mustWrite(t, store, "more", story, before)
 
 	checkCommits(t, root, "more M "+story, "more M "+story, "sample it01: K002 changed by hand A "+spikeFolder+"/probe.py", rulesCommit, "by a person A "+spikeFolder+"/held.key")
 	checkNotCommitted(t, root, "SECRET")
-	checkStatus(t, root, "A  acme/repo/mine.txt\n")
+	checkStatus(t, root, "A  projects/mine.txt\n")
 	if held := heldIn(t, root, spikeFolder); !slices.Contains(held, "held.key") {
 		t.Errorf("git has %v, want also what it had", held)
 	}
@@ -132,11 +132,11 @@ func TestTheRulesOfThePersonAreCommittedAsTheyAreAndNeverChanged(t *testing.T) {
 	for _, rules := range []string{"", "*.mine\n"} {
 		store, root := sample(t)
 		writeRules(t, root, rules)
-		byHand(t, root, "sample/it01/K002/README.md", spikeText)
+		byHand(t, root, "sample/spikes/K002/README.md", spikeText)
 
 		mustWrite(t, store, "more", story, before+"more\n")
 
-		checkCommits(t, root, "more M "+story, "sample it01: K002 changed by hand A sample/it01/K002/README.md", "The .gitignore of the records changed by hand M .gitignore", "create story A "+story)
+		checkCommits(t, root, "more M "+story, "sample it01: K002 changed by hand A sample/spikes/K002/README.md", "The .gitignore of the records changed by hand M .gitignore", "create story A "+story)
 		if now := rulesIn(t, root); now != rules {
 			t.Errorf("the rules are %q, want them as they were, %q", now, rules)
 		}
@@ -211,15 +211,15 @@ func TestWhatWasChangedByHandIsCommittedByASynchronizationOnlyAfterTheRules(t *t
 	here, there, _ := twoHosts(t)
 	mustWrite(t, here.Store, "create spike", spikeFile, spikeText)
 	withoutRules(t, here.root)
-	byHand(t, here.root, "sample/it01/K003/.env", "SECRET")
-	byHand(t, here.root, "sample/it01/K003/probe.py", "x")
+	byHand(t, here.root, "sample/spikes/K003/.env", "SECRET")
+	byHand(t, here.root, "sample/spikes/K003/probe.py", "x")
 
 	here.mustSync(t)
 	there.mustSync(t)
 
 	checkNotCommitted(t, there.root, "SECRET")
 	checkSame(t, here, there)
-	checkCommits(t, there.root, "sample it01: K003 changed by hand A sample/it01/K003/probe.py", rulesCommit)
+	checkCommits(t, there.root, "sample it01: K003 changed by hand A sample/spikes/K003/probe.py", rulesCommit)
 }
 
 func TestAHostUsesTheRulesThatTheRemoteAlreadyHas(t *testing.T) {
@@ -255,7 +255,7 @@ func TestTwoHostsThatGetTheRulesAtTheSameTimeJoinAndTheOnesOfAPersonStay(t *test
 					commitByPerson(t, person.root, ".gitignore")
 				}
 				mustWrite(t, person.Store, "more", story, titled("more"))
-				mustWrite(t, other.Store, "more", "sample/it01/S002.md", titled("more"))
+				mustWrite(t, other.Store, "more", "sample/stories/S002.md", titled("more"))
 
 				here.mustExchange(t)
 				there.mustExchange(t)
@@ -298,7 +298,7 @@ func withASecretOfThePerson(t *testing.T) (person, other host, remote string) {
 	person.mustExchange(t)
 	other.mustExchange(t)
 	writeRules(t, person.root, rulesOfAPerson)
-	byHand(t, person.root, "sample/it01/K003/password.txt", "SECRET")
+	byHand(t, person.root, "sample/spikes/K003/password.txt", "SECRET")
 	return person, other, remote
 }
 
@@ -314,7 +314,7 @@ func checkRulesOfThePersonWon(t *testing.T, person, other host, remote, rules st
 	if strings.Contains(gittest.Git(t, remote, "cat-file", "--batch-all-objects", "--batch"), "SECRET") {
 		t.Error("the remote has the secret")
 	}
-	checkContent(t, person.root, "sample/it01/K003/password.txt", "SECRET")
+	checkContent(t, person.root, "sample/spikes/K003/password.txt", "SECRET")
 }
 
 func TestRulesThatAPersonDidNotCommitHoldWhenTheDefaultArrives(t *testing.T) {
@@ -325,7 +325,7 @@ func TestRulesThatAPersonDidNotCommitHoldWhenTheDefaultArrives(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			person, other, remote := withASecretOfThePerson(t)
-			mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+			mustWrite(t, other.Store, "upgraded", "sample/stories/S002.md", titled("upgraded"))
 			other.mustSync(t)
 
 			next(t, person)
@@ -337,7 +337,7 @@ func TestRulesThatAPersonDidNotCommitHoldWhenTheDefaultArrives(t *testing.T) {
 
 func TestRulesThatAPersonDidNotCommitTakeThePlaceOfTheDefaultOfAnotherHost(t *testing.T) {
 	person, other, remote := withASecretOfThePerson(t)
-	mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+	mustWrite(t, other.Store, "upgraded", "sample/stories/S002.md", titled("upgraded"))
 	person.mustSync(t)
 
 	other.mustSync(t)
@@ -408,7 +408,7 @@ func TestRulesThatAreIgnoredThemselvesHoldWhenTheDefaultArrives(t *testing.T) {
 				person, other, remote := withASecretOfThePerson(t)
 				writeRules(t, person.root, test.rules)
 				gittest.WriteFile(t, filepath.Join(person.root, ".git/info/exclude"), test.ofThisHost)
-				mustWrite(t, other.Store, "upgraded", "sample/it01/S002.md", titled("upgraded"))
+				mustWrite(t, other.Store, "upgraded", "sample/stories/S002.md", titled("upgraded"))
 				other.mustSync(t)
 				if writes {
 					mustWrite(t, person.Store, "more", story, titled("more"))

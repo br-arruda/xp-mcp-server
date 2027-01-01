@@ -125,11 +125,11 @@ func (w Workspace) ReadSettings(label string) (settings Settings, err error) {
 func (w Workspace) FoldersOfDecisions() []string {
 	var folders []string
 	for _, project := range w.projectsNow() {
-		if w.checkBelongs(project) != nil {
+		if !w.belongs(project) {
 			continue
 		}
 		for _, destination := range destinationsOf(project) {
-			if destination.Artifact == decisionsArtifact {
+			if destination.Artifact == decisionsArtifact && (destination.Storage == storageLocal || project.Settings.Repository == w.identity()) {
 				folders = append(folders, w.resolve(project.Label, destination))
 			}
 		}
@@ -190,7 +190,7 @@ func destinationsOf(project records.Project) []Destination {
 func (w Workspace) resolve(label string, destination Destination) string {
 	switch {
 	case isBesideItsReport(destination.Artifact, destination.Storage):
-		return w.pathOf(path.Join(label, "itNN", "KNNN"))
+		return w.pathOf(path.Join(label, "spikes", "KNNN"))
 	case destination.Storage == storageLocal:
 		return w.pathOf(path.Join(label, destination.Path))
 	default:

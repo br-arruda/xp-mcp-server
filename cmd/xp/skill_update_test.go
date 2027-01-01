@@ -79,17 +79,19 @@ func TestTheFirstCommandOfAnotherBuildInstallsAgainTheSkillAndItsAgentsWithTheir
 		t.Run(earlier.update, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)
 			installedByAnEarlierBuild(t, home, earlier.name, earlierBuild, earlier.update)
-			// The builds before the contract skill installed none.
+			// The builds before the contract skill and the wave skill installed neither.
 			for _, folder := range []string{".agents", ".claude"} {
-				if err := os.RemoveAll(filepath.Join(home, folder, "skills", earlier.name+"-contract")); err != nil {
-					t.Fatal(err)
+				for _, ending := range []string{"-contract", "-wave"} {
+					if err := os.RemoveAll(filepath.Join(home, folder, "skills", earlier.name+ending)); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			asTheNextRelease(t)
 
 			_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-			line := "xp: Updated the skill \"" + earlier.name + "\", the small skills \"" + earlier.name + "-backlog\" and \"" + earlier.name + "-contract\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
+			line := "xp: Updated the skill \"" + earlier.name + "\", the small skills \"" + earlier.name + "-backlog\", \"" + earlier.name + "-contract\" and \"" + earlier.name + "-wave\" and its agents, which were of xp " + earlierBuild + ", to xp " + thisBuild + "\n"
 			if strings.Count(stderr, line) != 1 {
 				t.Errorf("xp list projects after an update: error output %q, want the line %q once", stderr, line)
 			}
@@ -204,7 +206,7 @@ func TestASkillOfAnotherBuildWhoseLinkXPDidNotMakeIsLeftWithItsAgentsAndTheLineS
 
 	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	line := "xp: the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
+	line := "xp: the skill \"xp\", the small skills \"xp-backlog\", \"xp-contract\" and \"xp-wave\" and its agents are of xp " + earlierBuild + ", and were not installed again: " + link + " is a folder that xp did not install"
 	if !strings.Contains(stderr, line) || !strings.Contains(stderr, "--skill-name <name> installs the skill under another name\n") {
 		t.Errorf("xp list projects: error output %q, want %q and how to install it under another name", stderr, line)
 	}
@@ -281,7 +283,7 @@ func TestAfterAnUpdateTheServerOnlySaysThatTheSkillIsOfAnotherVersionAndTheNextC
 
 	_, stderr, _ := runBuiltXPAt(t, newer, "backlog")
 
-	line := "xp: Updated the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
+	line := "xp: Updated the skill \"xp\", the small skills \"xp-backlog\", \"xp-contract\" and \"xp-wave\" and its agents, which were of xp 0.8.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), " +
 		"to xp 0.9.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)\n"
 	if !strings.Contains(stderr, line) {
 		t.Errorf("xp 0.9.0 backlog: error output %q, want %q", stderr, line)
@@ -314,14 +316,14 @@ func TestOnWindowsTheNextCommandReplacesACopyOfTheSkillThatIsBehindTheOneOfTheAg
 	t.Cleanup(system.Pretend(true))
 	installed, copied := filepath.Join(home, ".agents", "skills", "xp"), filepath.Join(home, ".claude", "skills", "xp")
 	mustInstall(t, "setup", "--only", "skill")
-	for _, place := range []string{copied, copied + "-backlog", copied + "-contract"} {
+	for _, place := range []string{copied, copied + "-backlog", copied + "-contract", copied + "-wave"} {
 		mustWrite(t, filepath.Join(place, ".installed-by-xp"), earlierBuild+"\n")
 	}
 	mustWrite(t, filepath.Join(copied, "references", "left-the-skill.md"), "a reference an earlier build carried\n")
 
 	_, stderr, _ := runXP(t, t.TempDir(), "list", "projects")
 
-	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", the small skills \"xp-backlog\" and \"xp-contract\" and its agents, which were of xp "+earlierBuild) {
+	if !strings.Contains(stderr, "xp: Updated the skill \"xp\", the small skills \"xp-backlog\", \"xp-contract\" and \"xp-wave\" and its agents, which were of xp "+earlierBuild) {
 		t.Errorf("xp list projects: error output %q, want the copy of the skill updated", stderr)
 	}
 	assertTheSkillIsAlsoAt(t, installed, copied)

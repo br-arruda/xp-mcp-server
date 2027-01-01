@@ -18,7 +18,7 @@ const origin = "https://example.com/acme/repo.git"
 
 func openWorkspace(t *testing.T, checkout string) core.Workspace {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,11 +141,11 @@ func readText(t *testing.T, workspace core.Workspace, name core.ItemName) core.T
 }
 
 func repository() string {
-	return filepath.Join(gittest.Home(), ".local", "share", "xp")
+	return filepath.Join(gittest.Home(), ".local", "share", "xp", "acme")
 }
 
 func pathOf(path string) string {
-	return filepath.Join(repository(), "acme", "repo", filepath.FromSlash(path))
+	return filepath.Join(repository(), "projects", filepath.FromSlash(path))
 }
 
 func writeByHand(t *testing.T, path, content string) {

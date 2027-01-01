@@ -17,8 +17,8 @@ func folderFlags(flags *flag.FlagSet) (project *string, output *outputFormat) {
 }
 
 const folderNote = "It opens your editor on a copy of the folder, with the names that the files have among the records, and writes all that was saved " +
-	"in one commit, or nothing; with --title it changes only the title of the iteration, and opens no editor. A new markdown file with a title and the sections of a story is a new story, one with the evidence of a bug and a name such as B9.md a new bug, and a new folder with such a README.md a new spike; " +
-	"xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
+	"in one commit, or nothing; with --title it changes only the title of the iteration, and opens no editor. A new markdown file in stories, with a title and the sections of a story, is a new story, one in bugs, with its evidence, a new bug, and a new folder in spikes, with its README.md, a new spike; " +
+	"the field iteration says where an item is, and with none it is in the backlog, but for a new one when an iteration is open; xp gives the number when the name has none, or one that is taken. Of a file that is gone or has another name, it asks whether to delete the item or to bring the file back. " + draftNote
 
 // The title is in what was given only when it was, since an empty title is refused rather than taken as no title.
 func editIterationFlags(flags *flag.FlagSet) (project *string, output *outputFormat, given map[string]any) {

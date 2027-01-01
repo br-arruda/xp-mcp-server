@@ -13,11 +13,12 @@ import (
 const storyByHand = `---
 # asked by the support team
 points: 3   # was 5
-title:   'Retry an upload'
+origin:   'Retry an upload'
 
 status: in_progress  # since Monday
+iteration: 6
 reviewers: [ana,   rui]
-origin:
+started_on:
 blocked: >-
   Uploads
   and downloads
@@ -28,6 +29,8 @@ started_by:
   # she knows it
   ana
 ---
+
+#  Retry it 
 Some text.
 
 ## acceptance criteria ##
@@ -70,12 +73,13 @@ func TestChangingAFieldChangesOnlyItsLines(t *testing.T) {
 	}{
 		{"keeping the comment beside it", records.SetField("status", "pending"), "status: in_progress  #", "status: pending  #"},
 		{"a number", records.SetField("points", 8), "points: 3   #", "points: 8   #"},
-		{"a text in quotes", records.SetField("title", "Send it"), "title:   'Retry an upload'", "title:   Send it"},
-		{"to a text that needs quotes", records.SetField("title", "a: b"), "'Retry an upload'", "'a: b'"},
-		{"an empty one", records.SetField("origin", "K074"), "origin:\n", "origin: K074\n"},
+		{"a text in quotes", records.SetField("origin", "Send it"), "origin:   'Retry an upload'", "origin:   Send it"},
+		{"to a text that needs quotes", records.SetField("origin", "a: b"), "'Retry an upload'", "'a: b'"},
+		{"an empty one", records.SetField("started_on", "K074"), "started_on:\n", "started_on: K074\n"},
 		{"a block of lines", records.SetField("blocked", "Uploads"), ">-\n  Uploads\n  and downloads\n", "Uploads\n"},
 		{"below a comment of its own", records.SetField("started_by", "rui"), "\n  ana\n", "\n  rui\n"},
 		{"adding one", records.SetField("closed_at", "2026-12-16"), "  ana\n---\n", "  ana\nclosed_at: 2026-12-16\n---\n"},
+		{"the title", records.SetTitle("Send\nit #1"), "#  Retry it \n", "# Send<br>it #1\n"},
 		{"removing one", records.RemoveField("points"), "points: 3   # was 5\n", ""},
 		{"removing a block of lines", records.RemoveField("blocked"), "blocked: >-\n  Uploads\n  and downloads\n", ""},
 		{"removing the last", records.RemoveField("started_by"), "started_by:\n  # she knows it\n  ana\n", ""},
@@ -154,10 +158,10 @@ func TestATextThatACommentCutIsReplacedWhole(t *testing.T) {
 func TestAChangedTitleOfAnyCharactersSurvives(t *testing.T) {
 	for _, title := range hostileTitles {
 		tree := sampleTree()
-		tree[storyPath] = &fstest.MapFile{Data: []byte(change(t, storyPath, storyFile, records.SetField("title", title)))}
+		tree[storyPath] = &fstest.MapFile{Data: []byte(change(t, storyPath, storyFile, records.SetTitle(title)))}
 
-		if got := readWithoutProblems(t, tree).Iterations[0].Items[0].Title; got != title {
-			t.Errorf("title = %q, want %q", got, title)
+		if got := readWithoutProblems(t, tree).Iterations[0].Items[0].Title; got != asATitle(title) {
+			t.Errorf("title = %q, want %q", got, asATitle(title))
 		}
 	}
 }
@@ -199,7 +203,7 @@ func TestChangingASectionChangesOnlyItsText(t *testing.T) {
 			"## Uncertainties\n\n", "## Uncertainties\n\nOne\n\n",
 		},
 		{
-			"that is absent", spikePath, "---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\n---\n## Uncertainties\nOne", "findings", "Yes.",
+			"that is absent", spikePath, "---\nstatus: pending\npriority: high\ntime_box: 2h\n---\n# a\n## Uncertainties\nOne", "findings", "Yes.",
 			"\nOne", "\nOne\n\n## Findings\n\nYes.\n",
 		},
 	}
@@ -237,13 +241,13 @@ func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
 		says         string
 	}{
 		{"a status that does not exist", storyFile, records.SetField("status", "doing"), "pending, in_progress, done, discarded or deleted"},
-		{"an empty title", storyFile, records.SetField("title", ""), `"title" is empty`},
-		{"a needed field removed", storyFile, records.RemoveField("title"), `"title" is missing`},
+		{"an empty title", storyFile, records.SetTitle(""), "the story has no title"},
+		{"a needed field removed", storyFile, records.RemoveField("status"), `"status" is missing`},
 		{"a field that a story does not have", storyFile, records.SetField("time_box", "2h"), `no field "time_box"`},
 		{"a heading in a section", storyFile, records.SetSection("acceptance_criteria", "a\n## b"), "heading of level 2"},
 		{"a fence that does not close", storyFile, records.SetSection("acceptance_criteria", "a\n```\nb"), "does not close"},
 		{"a section that a story does not have", storyFile, records.SetSection("findings", "a"), `no section "findings"`},
-		{"a file that does not parse", "---\ntitle: a: b\n---\n", records.SetField("title", "a"), storyPath + ":2: "},
+		{"a file that does not parse", "---\norigin: a: b\n---\n# a\n", records.SetTitle("a"), storyPath + ":2: "},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -256,22 +260,22 @@ func TestAChangeThatWouldBreakTheRecordIsRefused(t *testing.T) {
 	}
 }
 
-func TestATextGoesBelowAClosingLineThatEndsInACarriageReturnAlone(t *testing.T) {
-	const fields = "---\ntitle: a\nstatus: pending\n---\r"
+func TestATextGoesBelowATitleThatEndsInACarriageReturnAlone(t *testing.T) {
+	const fields = "---\nstatus: pending\n---\n# a\r"
 
-	if got, want := change(t, "sample/backlog/S067.md", fields, records.SetBody("Some text.\n")), fields+"\nSome text.\n"; got != want {
+	if got, want := change(t, "sample/stories/S067.md", fields, records.SetBody("Some text.\n")), fields+"\nSome text.\n"; got != want {
 		t.Errorf("the file is %q, want %q", got, want)
 	}
 }
 
 func TestAFieldWrittenAsAQuestionWithNoAnswerIsReplacedAndTakenOut(t *testing.T) {
-	const before = "---\ntitle: a\nstatus: pending\n"
-	content := before + "tags:\n  ? cli\n# mine\n---\n"
+	const before = "---\nstatus: pending\n"
+	content := before + "tags:\n  ? cli\n# mine\n---\n# a\n"
 
-	if got, want := change(t, "sample/backlog/S067.md", content, records.SetField("tags", []string{"docs"})), before+"tags: [docs]\n# mine\n---\n"; got != want {
+	if got, want := change(t, "sample/stories/S067.md", content, records.SetField("tags", []string{"docs"})), before+"tags: [docs]\n# mine\n---\n# a\n"; got != want {
 		t.Errorf("the file is %q, want %q", got, want)
 	}
-	if got, want := change(t, "sample/backlog/S067.md", content, records.RemoveField("tags")), before+"# mine\n---\n"; got != want {
+	if got, want := change(t, "sample/stories/S067.md", content, records.RemoveField("tags")), before+"# mine\n---\n# a\n"; got != want {
 		t.Errorf("the file is %q, want %q", got, want)
 	}
 }
@@ -286,13 +290,13 @@ func TestAChangeKeepsTheCommentsBelowABlockOfText(t *testing.T) {
 		"origin: &a |2\n    old\n  more\n # one\n":       "origin: new\n # one\n",
 		"origin: !!str >2-\n    old\n  more\n":           "origin: new\n",
 	} {
-		before := "---\ntitle: a\n" + given + "priority: low\n---\n"
-		got := change(t, "sample/backlog/S067.md", before, records.SetField("origin", "new"))
-		if want := "---\ntitle: a\n" + want + "priority: low\n---\n"; got != want {
+		before := "---\n" + given + "priority: low\n---\n# a\n"
+		got := change(t, "sample/stories/S067.md", before, records.SetField("origin", "new"))
+		if want := "---\n" + want + "priority: low\n---\n# a\n"; got != want {
 			t.Errorf("%q with another origin is %q, want %q", before, got, want)
 		}
-		without := strings.NewReplacer("origin: new\n", "", "origin:\n new\n", "").Replace("---\ntitle: a\n" + want + "priority: low\n---\n")
-		if got := change(t, "sample/backlog/S067.md", before, records.RemoveField("origin")); got != without {
+		without := strings.NewReplacer("origin: new\n", "", "origin:\n new\n", "").Replace("---\n" + want + "priority: low\n---\n# a\n")
+		if got := change(t, "sample/stories/S067.md", before, records.RemoveField("origin")); got != without {
 			t.Errorf("%q with no origin is %q, want %q", before, got, without)
 		}
 	}
@@ -332,8 +336,8 @@ func TestATextThatIsNotUTF8IsRefusedAndNotWrittenAsAnotherText(t *testing.T) {
 	project := read(t, sampleTree())
 
 	for _, title := range []string{"caf\xe9", "caf\xe9\nand more"} {
-		changed, err := project.Change("sample/it06/S066.md", []byte(storyFile), records.SetField("title", title))
-		if err == nil || !strings.Contains(err.Error(), `"title"`) || !strings.Contains(err.Error(), "UTF-8") {
+		changed, err := project.Change("sample/stories/S066.md", []byte(storyFile), records.SetTitle(title))
+		if err == nil || !strings.Contains(err.Error(), "the title") || !strings.Contains(err.Error(), "UTF-8") {
 			t.Errorf("Change() to %q = %q, %v, want a refusal that names the field", title, changed, err)
 		}
 	}

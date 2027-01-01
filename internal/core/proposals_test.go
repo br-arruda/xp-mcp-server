@@ -48,9 +48,9 @@ func TestWhatIsNotOpenJudgesNoPriority(t *testing.T) {
 
 func TestNothingIsJudgedWhileAFileOfTheProjectHasAProblem(t *testing.T) {
 	for name, breakByHand := range map[string]func(*testing.T){
-		"a status that cannot be read": func(t *testing.T) { replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: Pending") },
-		"a name that is wrong":         func(t *testing.T) { renameByHand(t, "sample/it01/S001.md", "sample/it01/s001.md") },
-		"a file of another iteration":  func(t *testing.T) { replaceByHand(t, "sample/it02/iteration.md", "status: open", "status: opened") },
+		"a status that cannot be read": func(t *testing.T) { replaceByHand(t, "sample/stories/S002.md", "status: pending", "status: Pending") },
+		"a name that is wrong":         func(t *testing.T) { renameByHand(t, "sample/stories/S001.md", "sample/stories/s001.md") },
+		"a file of another iteration":  func(t *testing.T) { replaceByHand(t, "sample/iterations/02.md", "status: open", "status: opened") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			workspace := newProject(t)
@@ -70,7 +70,7 @@ func TestAnOpenItemOfAClosedIterationIsNotJudgedAndHoldsBackNoOther(t *testing.T
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "low", "high 3 40")
 	createStories(t, workspace, "2", "low")
-	replaceByHand(t, "sample/it01/iteration.md", "status: open", "status: closed\nending: finished")
+	replaceByHand(t, "sample/iterations/01.md", "status: open", "status: closed\nending: finished")
 
 	checkProposals(t, workspace, "3 is low, and nothing open depends on it; it may leave iteration 2")
 }

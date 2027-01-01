@@ -13,15 +13,15 @@ import (
 
 // Setup is what was done to the repository of the records, what was already there, and what is left for the person.
 type Setup struct {
-	Folder  string   `json:"folder,omitempty"`
-	Done    []string `json:"done,omitempty"`
-	InPlace []string `json:"in_place,omitempty"`
-	Left    []string `json:"left,omitempty"`
+	Organization string   `json:"organization,omitempty"`
+	Folder       string   `json:"folder,omitempty"`
+	Done         []string `json:"done,omitempty"`
+	InPlace      []string `json:"in_place,omitempty"`
+	Left         []string `json:"left,omitempty"`
 	// ForThePerson is what xp never does by itself, as registering its server in an assistant.
 	ForThePerson []handover.Step `json:"for_the_person,omitempty"`
 
 	workspace Workspace
-	place     config.Place
 	store     gitstore.Store
 	shown     gitstore.Shown
 	// The files wait for the answer of the person about hooks that are others now.
@@ -31,37 +31,29 @@ type Setup struct {
 
 const hooksOnThisMachine = "the hooks on this machine"
 
-// SetUp creates the repository of the records when there is none, and completes it with the files that are missing.
-// The hooks wait for the answer of the person.
-func (w Workspace) SetUp(label string) (Setup, error) {
-	if w.repository == (Repository{}) {
+// SetUp leaves the hooks out: they wait for the answer of the person.
+func (w Workspace) SetUp() (Setup, error) {
+	if w.organization == "" {
 		return Setup{}, errNotOpened
 	}
-	// To look for the project may bring the records of another host, and so create the repository.
-	places, existed := w.config.AllOf(w.name()), map[string]bool{}
-	for _, place := range places {
-		existed[place.Folder] = w.storeIn(place).Exists()
-	}
-	if label != "" || len(places) > 1 {
-		var err error
-		if label, err = w.chooseHere(label); err != nil {
-			return Setup{}, err
-		}
-	}
-	place := w.config.Of(w.name(), label)
-	setup := Setup{Folder: place.Folder, workspace: w, place: place, store: w.storeIn(place)}
+	setup := Setup{Organization: w.organization, Folder: w.place().Folder, workspace: w, store: w.store()}
+	existed := setup.store.Exists()
 	// What is changed by hand goes through the hooks, so they come first when there are files that say which.
 	downloaded, err := setup.downloadHooks()
 	if err != nil {
 		return Setup{}, err
 	}
-	if repository := "the repository of the records in " + place.Folder; existed[place.Folder] {
-		setup.InPlace = append(setup.InPlace, repository)
-	} else {
-		setup.Done = append(setup.Done, "Created "+repository)
-	}
 	// Another host may have the files already.
-	w.keep(place, setup.store.ExchangeNow())
+	brought := w.keep(setup.store.ExchangeNow())
+	about := fmt.Sprintf("the records of the organization %q in %s", w.organization, setup.Folder)
+	switch {
+	case existed:
+		setup.InPlace = append(setup.InPlace, about)
+	case brought.Arrived > 0:
+		setup.Done = append(setup.Done, "Cloned from their remote "+about)
+	default:
+		setup.Done = append(setup.Done, "Created "+about)
+	}
 	if err := setup.complete(); err != nil {
 		return Setup{}, err
 	}
@@ -101,7 +93,7 @@ func (s *Setup) complete() error {
 		}
 	}
 	if len(prepared.Written)+len(prepared.UpToDate) > 0 {
-		s.workspace.exchange(s.place)
+		s.workspace.exchange()
 	}
 	return nil
 }
@@ -117,14 +109,14 @@ func (s *Setup) answered(accepted bool, done string) error {
 	}
 	s.Done = append(s.Done, done+" "+hooksOnThisMachine)
 	s.workspace.config.Answer(s.Folder, accepted)
-	s.store = s.workspace.storeIn(s.place)
+	s.store = s.workspace.store()
 	if !s.waits {
 		return nil
 	}
 	if err := s.complete(); err != nil {
 		return err
 	}
-	s.workspace.keep(s.place, s.store.ExchangeNow())
+	s.workspace.keep(s.store.ExchangeNow())
 	return nil
 }
 
@@ -244,25 +236,16 @@ func (s *Setup) DeclineHooks() error {
 	return nil
 }
 
-// SetupNotices tell of each repository of records that was created, unless the person already answered about it.
 func (w Workspace) SetupNotices() []string {
-	if w.exchanges == nil {
+	if w.exchanges == nil || !w.exchanges.isLookedAt {
 		return nil
 	}
-	var notices []string
-	for _, place := range w.exchanges.places {
-		untold, _ := w.storeIn(place).Untold()
-		given := w.exchanges.given[place]
-		given.Created = untold.Created
-		w.exchanges.given[place] = given
-		if _, answered := w.config.AnswerAbout(place.Folder); untold.Created && !answered {
-			notices = append(notices, setupNotice(place.Folder))
-		}
+	untold, _ := w.store().Untold()
+	w.exchanges.given.Created = untold.Created
+	folder := w.place().Folder
+	if _, answered := w.config.AnswerAbout(folder); !untold.Created || answered {
+		return nil
 	}
-	return notices
-}
-
-func setupNotice(folder string) string {
-	return fmt.Sprintf("the repository of the records was created in %s; to have it look for secrets and correct the markdown, "+
-		"run xp setup, which asks the person before it installs anything", folder)
+	return []string{fmt.Sprintf("the repository of the records of the organization %q was created in %s; to have it look for secrets and correct the markdown, "+
+		"run xp setup --organization %[1]s, which asks the person before it installs anything", w.organization, folder)}
 }

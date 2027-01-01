@@ -3,6 +3,7 @@ package records
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,12 +19,14 @@ const (
 	decisions = "decisions"
 	result    = "result"
 
-	sectionsField   = "sections"
-	dependsOn       = "depends_on"
-	tagsField       = "tags"
-	blocked         = "blocked"
-	needsRefinement = "needs_refinement"
-	isTrue          = "true"
+	sectionsField     = "sections"
+	dependsOn         = "depends_on"
+	tagsField         = "tags"
+	iterationField    = "iteration"
+	repositoriesField = "repositories"
+	blocked           = "blocked"
+	needsRefinement   = "needs_refinement"
+	isTrue            = "true"
 
 	insane = "insane"
 	lowest = "lowest"
@@ -43,7 +46,9 @@ var englishSections = map[string]string{
 const NoDecisions = "none"
 
 type schema struct {
-	record   string
+	record string
+	// Its title is the first line of its text.
+	isTitled bool
 	fields   []field
 	sections []neededSection
 }
@@ -59,9 +64,11 @@ type field struct {
 	numbers bool
 	// A list of tags, in place of one value.
 	words bool
+	// A list of repositories, each with its host, in place of one value.
+	repositories bool
 }
 
-func (f field) isList() bool { return f.numbers || f.words }
+func (f field) isList() bool { return f.numbers || f.words || f.repositories }
 
 type neededSection struct {
 	id     string
@@ -85,8 +92,8 @@ func (n need) holds(values map[string]string, prefix string) bool {
 }
 
 var itemFields = []field{
-	{name: "title", needed: always},
 	{name: "status", needed: always, correct: oneOf("pending", "in_progress", "done", "discarded", "deleted")},
+	{name: iterationField, correct: aNumber},
 	{name: "priority", correct: oneOf(insane, "high", "normal", "low", lowest)},
 	{name: dependsOn, numbers: true},
 	{name: needsRefinement, correct: onlyTrue},
@@ -106,6 +113,7 @@ var itemFields = []field{
 	{name: "deleted_at", needed: when("status", "deleted"), correct: aDate},
 	{name: "origin"},
 	{name: tagsField, words: true},
+	{name: repositoriesField, repositories: true},
 	{name: decisions, correct: noDecisions},
 }
 
@@ -114,26 +122,29 @@ var outcomeSections = []neededSection{{id: decisions}, {id: result}}
 
 var storySchema = schema{
 	record:   "story",
+	isTitled: true,
 	fields:   append(slices.Clone(itemFields), field{name: "points", correct: oneOf("1", "2", "3", "5", "8", "13", "21")}),
 	sections: append([]neededSection{{acceptanceCriteria, always}}, outcomeSections...),
 }
 
 var spikeSchema = schema{
 	record:   "spike",
+	isTitled: true,
 	fields:   append(slices.Clone(itemFields), field{name: "time_box", needed: always}, field{name: code, correct: aCode}),
 	sections: append([]neededSection{{uncertainties, always}, {findings, when("status", "done")}}, outcomeSections...),
 }
 
 var bugSchema = schema{
 	record:   "bug",
+	isTitled: true,
 	fields:   itemFields,
 	sections: append([]neededSection{{evidence, always}, {id: acceptanceCriteria}, {findings, when("status", "done")}}, outcomeSections...),
 }
 
 var iterationSchema = schema{
-	record: "iteration",
+	record:   "iteration",
+	isTitled: true,
 	fields: []field{
-		{name: "title", needed: always},
 		{name: "status", needed: always, correct: oneOf("open", "closed")},
 		{name: "created_at", correct: aDate},
 		{name: "updated_at", correct: aDate},
@@ -176,18 +187,10 @@ var projectSchema = schema{
 	},
 }
 
-func schemaOf(file string) schema {
-	accepted := schemaIn(file)
-	if isInBacklog(file) {
-		return accepted.withOnlyATitle()
-	}
-	return accepted
-}
-
-// schemaOf answers also what the fields of the file say of what it needs.
+// What a file needs is also of what its fields say.
 func (d *document) schemaOf(file string) schema {
 	accepted := schemaOf(file)
-	if d.valueOf(needsRefinement).Value == isTrue {
+	if d.valueOf(iterationField).Value == "" || d.valueOf(needsRefinement).Value == isTrue {
 		return accepted.withOnlyATitle()
 	}
 	return accepted
@@ -197,7 +200,7 @@ func (d *document) schemaOf(file string) schema {
 func (s schema) withOnlyATitle() schema {
 	s.fields, s.sections = slices.Clone(s.fields), slices.Clone(s.sections)
 	for n, f := range s.fields {
-		if f.needed == always && f.name != "title" && f.name != "status" {
+		if f.needed == always && f.name != "status" {
 			s.fields[n].needed = need{}
 		}
 	}
@@ -209,16 +212,17 @@ func (s schema) withOnlyATitle() schema {
 	return s
 }
 
-func schemaIn(file string) schema {
-	switch path.Base(file) {
-	case projectFile:
+func schemaOf(file string) schema {
+	if path.Base(file) == projectFile {
 		return projectSchema
-	case iterationFile:
-		return iterationSchema
-	case spikeFile:
-		return spikeSchema
 	}
-	if TypeAt(file) == bug {
+	if isIteration(file) {
+		return iterationSchema
+	}
+	switch TypeIn(file) {
+	case spike:
+		return spikeSchema
+	case bug:
 		return bugSchema
 	}
 	return storySchema
@@ -263,6 +267,13 @@ func noDecisions(value string) string {
 		return ""
 	}
 	return NoDecisions + ", or take the field out and write the decisions in their section"
+}
+
+func aNumber(value string) string {
+	if number, err := strconv.Atoi(value); err == nil && number > 0 && strconv.Itoa(number) == value {
+		return ""
+	}
+	return "the number of an iteration, such as 6, or take the field out for the backlog"
 }
 
 func aDate(value string) string {

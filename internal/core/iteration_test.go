@@ -14,7 +14,7 @@ func TestAnIterationIsCreatedOpenWithTheNextNumberAndATitle(t *testing.T) {
 
 	third := createIteration(t, workspace, "Third")
 
-	want := core.Iteration{Project: "sample", Number: 3, Title: "Third", Status: "open", CreatedAt: third.CreatedAt, Path: pathOf("sample/it03/iteration.md")}
+	want := core.Iteration{Project: "sample", Number: 3, Title: "Third", Status: "open", CreatedAt: third.CreatedAt, Path: pathOf("sample/iterations/03.md")}
 	if third != want || third.CreatedAt == "" {
 		t.Errorf("CreateIteration() = %+v, want %+v", third, want)
 	}
@@ -109,7 +109,7 @@ func TestTheIterationsAreListedWithHowManyItemsEachHasInEachStatus(t *testing.T)
 	all, err := workspace.ReadIterations(core.IterationFilter{})
 
 	second.Project = ""
-	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/it01/iteration.md")}
+	first := core.Iteration{Number: 1, Title: "First", Status: "open", CreatedAt: all.Iterations[0].CreatedAt, Path: pathOf("sample/iterations/01.md")}
 	want := core.Iterations{Project: "sample", Iterations: []core.ListedIteration{
 		{Iteration: first, IterationPoints: core.IterationPoints{ItemsWithoutEstimate: 3}, PendingItems: 1, ReadyItems: 1, InProgressItems: 1, StartedItems: 1, DoneItems: 1, DiscardedItems: 1}, {Iteration: second},
 	}}
@@ -172,7 +172,7 @@ func TestTheItemsAreListedInTheOrderOfTheBacklogAndNarrowedByTheFilters(t *testi
 func TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Kept in sight")
-	replaceByHand(t, "sample/it01/iteration.md", "status: open", "status: begun")
+	replaceByHand(t, "sample/iterations/01.md", "status: open", "status: begun")
 
 	backlog := readBacklog(t, workspace)
 
@@ -180,7 +180,7 @@ func TestAnIterationThatCannotBeReadIsInTheBacklogWithItsItemsAndTakesNoOther(t 
 		t.Errorf("ReadBacklog() = %+v, want the broken iteration with its story and its problem", backlog)
 	}
 	_, err := workspace.CreateStory(core.NewItem{Iteration: "1", Title: "a", AcceptanceCriteria: "a"})
-	checkRefused(t, "CreateStory()", err, "corrected by hand first", filepath.FromSlash("it01/iteration.md:3: "))
+	checkRefused(t, "CreateStory()", err, "corrected by hand first", filepath.FromSlash("iterations/01.md:2: "))
 	whole, err := workspace.ReadIteration("", "2", "")
 	if err != nil || len(whole.Problems) != 0 {
 		t.Errorf("ReadIteration(2) = %+v, %v, want no problem of the other", whole, err)

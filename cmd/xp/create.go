@@ -42,11 +42,13 @@ func byType(types map[string]subcommand, names string) subcommand {
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	separate := flags.Bool("separate", false, "create it also beside the records of a repository of the same name under another host, which is not this one")
+	ofOrganization(flags)
 	output := outputFlag(flags)
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "A label cannot be a word of the command line; the refusal lists them."
+		asked.note = "It is of the repository of this checkout, and becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created. " +
+			"A label cannot be a word of the command line; the refusal lists them."
 		return asked
 	}
 	if err != nil {
@@ -63,7 +65,11 @@ func createProject(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(stdout, *output, project, printf(stdout, "Project %q created.\n", project.Label))
+	of := ""
+	if organization := workspace.OrganizationToTell(); organization != "" {
+		of = fmt.Sprintf(" of the organization %q", organization)
+	}
+	return writeRecord(stdout, *output, project, printf(stdout, "Project %q%s created; it is now the default of %s.\n", project.Label, of, project.DefaultOf))
 }
 
 func createIteration(args []string, stdout io.Writer) error {

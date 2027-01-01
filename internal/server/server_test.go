@@ -25,7 +25,7 @@ func TestCreateProjectCreatesTheProjectAndReturnsIt(t *testing.T) {
 	var project map[string]any
 	callTool(t, session, "create_project", map[string]any{"label": "feature-a"}, &project)
 
-	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/sample/feature-a")}
+	want := map[string]any{"label": "feature-a", "path": filepath.Join(home, ".local/share/xp/acme/projects/feature-a"), "default_of": project["default_of"]}
 	if !reflect.DeepEqual(project, want) {
 		t.Errorf("create_project returned %+v, want %+v", project, want)
 	}
@@ -85,7 +85,7 @@ func TestCreateIterationCreatesAnOpenIterationInTheOnlyProjectOrInTheOneGivenByI
 	if first.Number != 1 || first.Title != "Walking skeleton" || first.Status != "open" || first.CreatedAt == "" {
 		t.Errorf("create_iteration returned %+v, want the open iteration 1 with its creation date", first)
 	}
-	if second.Number != 1 || second.Title != "Other" || !strings.Contains(second.Path, filepath.FromSlash("/feature-b/it01/")) {
+	if second.Number != 1 || second.Title != "Other" || !strings.Contains(second.Path, filepath.FromSlash("/feature-b/iterations/01.md")) {
 		t.Errorf("create_iteration in the project given by its label returned %+v", second)
 	}
 }
@@ -166,7 +166,7 @@ func TestTheServerAnnouncesTheBuildItWasGivenAndSaysItInItsInstructions(t *testi
 	if info.Name != "xp" || info.Version != "0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z)" {
 		t.Errorf("the server announced %+v, want xp with the build it was given", info)
 	}
-	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 5. "
+	instructions, want := session.InitializeResult().Instructions, "Version of this server: 0.3.0 (commit 1a2b3c4, built 2026-12-15T17:04:44Z), which writes the records up to model 6. "
 	if !strings.HasPrefix(instructions, want) {
 		t.Errorf("the instructions are %q, want them to start with %q", instructions, want)
 	}
@@ -277,7 +277,7 @@ func TestTheClientReceivesWhatTheServerKeepsWhereToStartAndThatARefusalIsARule(t
 
 	instructions := session.InitializeResult().Instructions
 
-	for _, want := range []string{"stories, spikes and bugs", "git repository outside the checkout", "read_backlog", "refus", "problems"} {
+	for _, want := range []string{"stories, spikes and bugs", "git repository for each organization, outside the checkout", "read_backlog", "refus", "problems"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("the instructions do not mention %q:\n%s", want, instructions)
 		}

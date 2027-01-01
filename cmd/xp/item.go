@@ -47,6 +47,7 @@ func writeItem(w io.Writer, item core.Item) error {
 	out.field("Time box", item.TimeBox)
 	out.field("Tags", strings.Join(item.Tags, ", "))
 	out.field("Origin", item.Origin)
+	out.field("Repositories", strings.Join(item.Repositories, ", "))
 	out.field("Discard reason", item.DiscardReason)
 	out.field("File", item.Path)
 	if item.Code != nil {

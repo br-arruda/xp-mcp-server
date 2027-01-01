@@ -33,12 +33,12 @@ func TestTheFileOfAProjectIsReadAloneWithItsProblems(t *testing.T) {
 
 func TestAFileOfTheLayoutSaysTheRecordItBelongsTo(t *testing.T) {
 	for path, want := range map[string]string{
-		"sample/project.md": "sample/project.md", "sample/it06/iteration.md": "sample/it06/iteration.md",
-		"sample/it06/S066.md": "S066.md", "sample/it07/S066.md": "S066.md",
-		"sample/it06/K074/README.md": "K074", "sample/it06/K074/main.go": "K074", "sample/it06/K074/lib/S066.md": "K074",
-		"sample": "", "project.md": "", "sample/xp.db": "", "sample/it6/iteration.md": "", "sample/it06/S66.md": "",
-		"sample/it06/K074": "", "sample/it06/S066.md/README.md": "", "sample/iterations/6/66.md": "", "sample/it06/notes.md": "",
-		"other/sample/it06/S066.md": "", "sample/it06/K074.md": "", "sample/it06/K074/code/": "",
+		"sample/project.md": "sample/project.md", "sample/iterations/06.md": "sample/iterations/06.md",
+		"sample/stories/S066.md": "S066.md", "sample/bugs/B067.md": "B067.md",
+		"sample/spikes/K074/README.md": "K074", "sample/spikes/K074/main.go": "K074", "sample/spikes/K074/lib/S066.md": "K074",
+		"sample": "", "project.md": "", "sample/xp.db": "", "sample/iterations/6.md": "", "sample/it06/S066.md": "", "sample/bugs/S066.md": "", "sample/stories/B067.md": "", "sample/stories/S66.md": "",
+		"sample/spikes/K074": "", "sample/stories/S066.md/README.md": "", "sample/iterations/6/66.md": "", "sample/stories/notes.md": "",
+		"other/sample/stories/S066.md": "", "sample/spikes/K074.md": "", "sample/spikes/K074/code/": "",
 	} {
 		if got := records.RecordOf(path); got != want {
 			t.Errorf("RecordOf(%q) = %q, want %q", path, got, want)

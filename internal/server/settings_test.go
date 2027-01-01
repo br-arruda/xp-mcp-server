@@ -24,8 +24,8 @@ func TestReadSettingsAnswersWhereEachArtifactLivesAndChangeSettingsChangesOneSay
 	}, &changed)
 	callTool(t, session, "read_settings", map[string]any{}, &again)
 
-	folder := filepath.Join(home, ".local/share/xp/acme/sample/feature-a")
-	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Resolved: filepath.Join(folder, "itNN/KNNN")}) ||
+	folder := filepath.Join(home, ".local/share/xp/acme/projects/feature-a")
+	if len(read.Storage) != 4 || read.Storage[3] != (core.Destination{Artifact: "spikes", Storage: "local", Resolved: filepath.Join(folder, "spikes/KNNN")}) ||
 		read.Sections["findings"] != "Findings" || read.Version == "" {
 		t.Errorf("read_settings returned %+v, want the four artifacts and the headings of the sections", read)
 	}
@@ -69,7 +69,7 @@ func TestAServerFollowsTheConfigurationThatChangesWhileItRuns(t *testing.T) {
 	if !strings.HasPrefix(refused, config+":1: ") {
 		t.Errorf("create_project with a broken configuration error = %q, want the file and the line", refused)
 	}
-	if want := filepath.Join(home, "records/acme/sample/feature-a"); created.Path != want {
+	if want := filepath.Join(home, "records/acme/projects/feature-a"); created.Path != want {
 		t.Errorf("create_project returned %+v, want it in %s", created, want)
 	}
 }

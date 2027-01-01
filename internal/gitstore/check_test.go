@@ -20,12 +20,17 @@ import (
 	"github.com/br-arruda/xp-mcp-server/internal/standin"
 )
 
-const ofRepository = "acme/repo/"
+const ofRepository = "projects/"
 
 // withHooks is sample with the hooks accepted.
 func withHooks(t *testing.T) (store gitstore.Store, root, preCommit string) {
 	t.Helper()
-	store, root = sample(t)
+	return withHooksOf(t, records.LastModel)
+}
+
+func withHooksOf(t *testing.T, model int) (store gitstore.Store, root, preCommit string) {
+	t.Helper()
+	store, root = sampleOf(t, model)
 	prepare(t, store, hooksFile, markdownFile)
 	gittest.AcceptHooksAsTheyAre(t, root)
 	return store.WithHooks(true), root, gittest.FalsePreCommit(t)
@@ -75,9 +80,9 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 		text string
 		says []string
 	}{
-		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{filepath.FromSlash(story) + ":10: ", "rule false-rule", "take it out", "gitleaks:allow"}},
-		"a private key":        {"\n" + key(), []string{filepath.FromSlash(story) + ":10: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
-		"a large file":         {strings.Repeat("a\n", 300*1024), []string{filepath.FromSlash("sample/it01/S002.md") + ": the file has 600 KB, more than the 500 KB"}},
+		"a secret":             {"\nkey: " + gittest.Secret + "\n", []string{filepath.FromSlash(story) + ":11: ", "rule false-rule", "take it out", "gitleaks:allow"}},
+		"a private key":        {"\n" + key(), []string{filepath.FromSlash(story) + ":11: ", "detect-private-key", "take it out", "add the file to an exclude of that hook in .pre-commit-config.yaml, and run xp setup --only hooks,"}},
+		"a large file":         {strings.Repeat("a\n", 300*1024), []string{filepath.FromSlash("sample/stories/S002.md") + ": the file has 600 KB, more than the 500 KB"}},
 		"a hook of the person": {"\nFOREIGN\n", []string{"the hook of-the-person says:\n" + ofRepository + story + " is foreign"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -86,7 +91,7 @@ func TestAWriteThatAHookRefusesChangesNothingAndNamesTheFileTheLineAndTheRule(t 
 			file := story
 			if name == "a large file" {
 				// Only a new one is refused.
-				file = "sample/it01/S002.md"
+				file = "sample/stories/S002.md"
 			}
 
 			err := write(store, "more", file, before+test.text)
@@ -150,7 +155,7 @@ func TestTheConfigurationOfGitAndOfGitleaksOfThePersonChangesNothingInTheCheck(t
 			store, root, _ := withHooks(t)
 			set(t)
 
-			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), filepath.FromSlash(story)+":9: ", "false-rule")
+			checkHooksRefuse(t, root, write(store, "more", story, before+gittest.Secret+"\n"), filepath.FromSlash(story)+":10: ", "false-rule")
 		})
 	}
 }
@@ -178,7 +183,7 @@ func TestWhatIsCommittedWasSeenByEverySearch(t *testing.T) {
 func TestACorrectionOfAHookOfThePersonThatChangesWhatXPReadsRefusesTheWrite(t *testing.T) {
 	store, root, _ := withHooks(t)
 
-	err := write(store, "more", story, strings.Replace(before, "title: a", "title: aTIDY", 1))
+	err := write(store, "more", story, strings.Replace(before, "# a", "# aTIDY", 1))
 
 	checkHooksRefuse(t, root, err, "changes in "+ofRepository+story+" what xp reads there; correct it in .pre-commit-config.yaml, and run xp setup --only hooks,", "nothing was written")
 	checkContent(t, root, story, before)
@@ -217,28 +222,28 @@ func TestWhatACheckThatWasKilledLeftIsTakenOutAlsoWithNoHooks(t *testing.T) {
 
 func TestTheTextIsWrittenUncorrectedWhenTheCorrectionWouldChangeWhatXPReads(t *testing.T) {
 	store, root, _ := withHooks(t)
-	text := strings.Replace(before, "title: a\n", "title: |\n  a\n   \n  b\n", 1)
+	text := strings.Replace(before, "status: pending\n", "status: pending\norigin: |\n  a\n   \n  b\n", 1)
 
 	mustWrite(t, store, "more", story, text)
 
 	checkContent(t, root, story, text)
 }
 
-func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatOnlyChangesPlace(t *testing.T) {
+func TestOnlyTheFilesOfTheWriteAreCheckedAndNotWhatIsRemoved(t *testing.T) {
 	store, root, preCommit := withHooks(t)
-	byHand(t, root, "sample/it01/notes.md", gittest.Secret)
+	byHand(t, root, "sample/stories/notes.md", gittest.Secret)
 	gittest.WriteFile(t, filepath.Join(root, "notes.txt"), gittest.Secret)
 
-	if err := store.Write("sample", func(fs.FS) (gitstore.Change, error) {
-		return gitstore.Change{Message: "move", Moves: []records.Move{{From: story, To: "sample/it01/S002.md"}}}, nil
+	if err := store.Write("sample", func(tree fs.FS) (gitstore.Change, error) {
+		_, err := fs.ReadFile(tree, story)
+		return gitstore.Change{Message: "remove", Removed: []string{story}}, err
 	}, noAnswer); err != nil {
 		t.Fatal(err)
 	}
 
 	checkHookCalls(t, preCommit)
-	gittest.Git(t, root, "mv", ofRepository+"sample/it01/S002.md", ofRepository+story)
-	mustWrite(t, store, "more", "sample/it01/S003.md", before)
-	checkHookCalls(t, preCommit, "run "+ofRepository+"sample/it01/S003.md")
+	mustWrite(t, store, "more", "sample/stories/S003.md", before)
+	checkHookCalls(t, preCommit, "run "+ofRepository+"sample/stories/S003.md")
 }
 
 func TestASecretThatWasAlreadyCommittedRefusesNoOtherChangeOfItsFile(t *testing.T) {
@@ -252,9 +257,9 @@ func TestASecretThatWasAlreadyCommittedRefusesNoOtherChangeOfItsFile(t *testing.
 func TestWhatWasChangedByHandIsCheckedBeforeXPCommitsIt(t *testing.T) {
 	store, root, _ := withHooks(t)
 	byHand(t, root, story, before+"\nby hand "+gittest.Secret+"\n")
-	other := "sample/it01/S002.md"
+	other := "sample/stories/S002.md"
 
-	checkHooksRefuse(t, root, write(store, "other", other, before), filepath.Join(root, ofRepository, story)+":10: ", "changed by hand", "take it out")
+	checkHooksRefuse(t, root, write(store, "other", other, before), filepath.Join(root, ofRepository, story)+":11: ", "changed by hand", "take it out")
 	if err := store.Read(func(tree fs.FS) error { _, err := fs.ReadFile(tree, story); return err }); err != nil {
 		t.Errorf("Read() error = %v", err)
 	}
@@ -273,7 +278,7 @@ func TestWhatThePersonSavesWhileTheHooksRunIsNotLostNorCommittedUnseen(t *testin
 	var once sync.Once
 	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) { once.Do(func() { addByHand(t, file, "later  \n") }) })
 
-	mustWrite(t, store, "other", "sample/it01/S002.md", before)
+	mustWrite(t, store, "other", "sample/stories/S002.md", before)
 
 	checkContent(t, root, story, before+"by hand\nlater\n")
 	checkStatus(t, root, "")
@@ -401,7 +406,7 @@ func TestTheLimitOfTheHooksCountsOnlyTheTimeThatTheyRun(t *testing.T) {
 }
 
 func TestTheLimitOfTheHooksIsOneForAllThatIsCheckedUnderTheLockOfTheRecordsAndNoLonger(t *testing.T) {
-	const other = "sample/it01/S002.md"
+	const other = "sample/stories/S002.md"
 	change := func(fs.FS) (gitstore.Change, error) {
 		return gitstore.Change{Message: "other", Files: []records.File{{Path: other, Content: []byte(before)}}}, nil
 	}
@@ -570,7 +575,7 @@ func TestASyncSendsNothingWhileASecretIsInAFileChangedByHandAndTheNextWriteSends
 
 	out := here.Sync()
 
-	checkHooksRefuse(t, here.root, errors.New(out.Reason), filepath.FromSlash(story)+":10: ", "false-rule")
+	checkHooksRefuse(t, here.root, errors.New(out.Reason), filepath.FromSlash(story)+":11: ", "false-rule")
 	if now := gittest.Git(t, remote, "rev-parse", "main"); now != was {
 		t.Error("something was sent")
 	}

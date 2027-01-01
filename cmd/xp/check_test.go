@@ -17,11 +17,11 @@ func projectToCorrect(t *testing.T, checkout string) (problems string) {
 	mustRun(t, checkout, "create", "iteration", "Second")
 	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story two")
 	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
-	replaceInFile(t, recordPath("feature-a/it01/iteration.md"), "status: open", "status: closed\nending: finished")
-	replaceInFile(t, recordPath("feature-a/it02/S003.md"), "status: pending", "status: waiting")
+	replaceInFile(t, recordPath("feature-a/iterations/01.md"), "status: open", "status: closed\nending: finished")
+	replaceInFile(t, recordPath("feature-a/stories/S003.md"), "status: pending", "status: waiting")
 	return "\n**To correct by hand:**\n\n- " +
-		xp.Inline(recordPath("feature-a/it02/S003.md")+`:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted`) + "\n" +
-		"- " + xp.Inline(recordPath("feature-a/it01/S001.md")+": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, "+
+		xp.Inline(recordPath("feature-a/stories/S003.md")+`:2: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted`) + "\n" +
+		"- " + xp.Inline(recordPath("feature-a/stories/S001.md")+": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, "+
 		"or open the iteration again in its file") + "\n"
 }
 
@@ -111,7 +111,7 @@ func TestCheckSaysWhatToThinkAboutBelowWhatIsToCorrectAndDoesNotFailForIt(t *tes
 	iteration := mustRun(t, checkout, "show", "iteration", "1")
 	mustRun(t, checkout, "create", "iteration", "Second")
 	mustRun(t, checkout, "create", "story", "--iteration", "2", "--acceptance-criteria", "- [x] It works.", "Story three")
-	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: closed\nending: finished")
+	replaceInFile(t, recordPath("feature-a/iterations/02.md"), "status: open", "status: closed\nending: finished")
 	both, _, status := runXP(t, checkout, "check")
 
 	if want := "There is nothing to correct in the records of project feature-a.\n" + toThinkAbout; alone != want {
@@ -134,7 +134,7 @@ func TestWhileAFileHasAProblemOneLineBelowItIsInPlaceOfWhatToThinkAbout(t *testi
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "edit", "--priority", "low", "1")
 	mustRun(t, checkout, "create", "iteration", "Second")
-	replaceInFile(t, recordPath("feature-a/it02/iteration.md"), "status: open", "status: opened")
+	replaceInFile(t, recordPath("feature-a/iterations/02.md"), "status: open", "status: opened")
 	unjudged := "\nThe priorities and the dependencies are judged once the files above are right.\n"
 
 	check, _, status := runXP(t, checkout, "check")
@@ -281,10 +281,10 @@ func TestEachAdviceForAnOpenItemInAClosedIterationCorrectsIt(t *testing.T) {
 				if state != "pending" {
 					mustRun(t, checkout, "status", "1", state)
 				}
-				iteration := recordPath("feature-a/it01/iteration.md")
+				iteration := recordPath("feature-a/iterations/01.md")
 				replaceInFile(t, iteration, "status: open", "status: closed\nending: ended\nreason: Not wanted")
 
-				says := xp.Inline(recordPath("feature-a/it01/S001.md")+": the story is "+state+", but iteration 1 is closed; "+c.says) + "\n"
+				says := xp.Inline(recordPath("feature-a/stories/S001.md")+": the story is "+state+", but iteration 1 is closed; "+c.says) + "\n"
 				if found, _, _ := runXP(t, checkout, "check"); !strings.Contains(found, says) {
 					t.Errorf("xp check printed\n%s\nwant it to say %q", found, says)
 				}
@@ -305,13 +305,13 @@ func TestAnItemDiscardedInAFinishedIterationIsCorrectedInTheFileOfTheIteration(t
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	iteration := recordPath("feature-a/it01/iteration.md")
+	iteration := recordPath("feature-a/iterations/01.md")
 	replaceInFile(t, iteration, "status: open", "status: closed\nending: finished")
 	mustRun(t, checkout, "status", "--reason", "Not wanted", "1", "discarded")
 
 	found, _, status := runXP(t, checkout, "check")
 
-	want := "# Project feature-a\n\n**To correct by hand:**\n\n- " + xp.Inline(recordPath("feature-a/it01/S001.md")+
+	want := "# Project feature-a\n\n**To correct by hand:**\n\n- " + xp.Inline(recordPath("feature-a/stories/S001.md")+
 		": the story is discarded, but iteration 1 ended as finished; write ending: ended, and a reason, in the file of the iteration") + "\n"
 	if found != want || status != 1 {
 		t.Errorf("xp check: printed\n%s\nexit status %d; want\n%s\nand 1", found, status, want)

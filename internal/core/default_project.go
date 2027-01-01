@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/inuse"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -32,10 +31,13 @@ const (
 )
 
 type UsedProject struct {
+	Organization string `json:"organization,omitempty"`
 	Project      string `json:"project,omitempty"`
 	From         string `json:"from,omitempty"`
 	Folder       string `json:"folder"`
 	OverriddenBy string `json:"variable,omitempty"`
+	// The variable of the organization gives another, so what names no organization here passes over the default.
+	PassedOverBy string `json:"organization_variable,omitempty"`
 }
 
 // The person may correct the choice while a server runs, so a server that gets this refusal looks at the default again.
@@ -43,28 +45,43 @@ type NotChosen struct{ error }
 
 func (n NotChosen) Unwrap() error { return n.error }
 
-// What happens while a server runs, as another default or another project, must not take its next calls to another project.
+// What happens while a server runs, as another default or another project, must not take its next calls to another project,
+// nor to another organization.
 type Session struct {
-	mutex sync.Mutex
-	label string
+	mutex               sync.Mutex
+	organization, label string
 }
 
-func (s *Session) project() string {
+func (s *Session) Organization() string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.organization
+}
+
+func (s *Session) project(organization string) string {
 	if s == nil {
 		return ""
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+	if s.organization != organization {
+		return ""
+	}
 	return s.label
 }
 
-func (s *Session) keep(label string) (held string) {
+func (s *Session) keep(organization, label string) (held string) {
 	if s == nil {
 		return label
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	s.label = cmp.Or(s.label, label)
+	if s.label == "" {
+		s.organization, s.label = organization, label
+	}
+	if s.organization != organization {
+		return label
+	}
 	return s.label
 }
 
@@ -79,17 +96,18 @@ func (u unknownProject) Unwrap() error { return u.error }
 
 // The error waits for who needs the default, because a command that names its project does not.
 type folderDefault struct {
-	folder string
-	mark   string
-	label  string
-	err    error
+	folder              string
+	mark                string
+	organization, label string
+	err                 error
 }
 
 type keptDefault struct {
 	// The name of the file is a digest, which does not tell a person the folder.
-	Folder  string `json:"folder"`
-	Project string `json:"project"`
-	Mark    string `json:"mark"`
+	Folder       string `json:"folder"`
+	Organization string `json:"organization"`
+	Project      string `json:"project"`
+	Mark         string `json:"mark"`
 }
 
 // fileOfDefault does not follow XDG_STATE_HOME, because Codex does not hand it to the server, which would then use
@@ -142,8 +160,8 @@ func readDefault(here checkout) folderDefault {
 	if err == nil {
 		err = json.Unmarshal(content, &kept)
 	}
-	if err == nil && kept.Project == "" {
-		err = errors.New("it names no project")
+	if err == nil && (kept.Organization == "" || kept.Project == "") {
+		err = errors.New("it does not name both the organization and the project")
 	}
 	if err != nil {
 		found.err = NotChosen{fmt.Errorf("the default project of %s cannot be read from %s: %w; run xp use <project> to set it again", folder, file, err)}
@@ -151,7 +169,7 @@ func readDefault(here checkout) folderDefault {
 	if err == nil && kept.Mark != found.mark {
 		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was not set for the checkout that is there now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
 	}
-	found.label = kept.Project
+	found.organization, found.label = kept.Organization, kept.Project
 	return found
 }
 
@@ -160,7 +178,7 @@ func (d folderDefault) keep() (err error) {
 	if err != nil {
 		return err
 	}
-	content, err := json.Marshal(keptDefault{Folder: d.folder, Project: d.label, Mark: d.mark})
+	content, err := json.Marshal(keptDefault{Folder: d.folder, Organization: d.organization, Project: d.label, Mark: d.mark})
 	if err != nil {
 		return err
 	}
@@ -191,8 +209,12 @@ func (w Workspace) nameProject(given string) (naming, error) {
 	if label := os.Getenv(projectVariable); label != "" {
 		return naming{label, FromVariable}, nil
 	}
-	if label := w.session.project(); label != "" {
+	if label := w.session.project(w.organization); label != "" {
 		return naming{label, fromSession}, nil
+	}
+	// A default that cannot be read may not say its organization, and is then of the one of the checkout.
+	if kept := cmp.Or(w.byDefault.organization, w.repository.Organization); w.isNamed && kept != "" && kept != w.organization {
+		return naming{from: FromOnlyProject}, nil
 	}
 	if w.byDefault.err != nil {
 		return naming{}, w.byDefault.err
@@ -210,10 +232,11 @@ func (w Workspace) explain(named naming, err error) error {
 	who := map[string]string{
 		FromVariable: "the variable " + projectVariable + " names", FromFolder: "the default of " + w.byDefault.folder + " names", fromSession: "until now this session was of",
 	}[named.from]
-	labels, failed := w.labels()
+	projects, failed := w.projects("")
 	if failed != nil {
 		return failed
 	}
+	labels := labelsOf(projects, w.belongs)
 	if len(labels) == 0 {
 		_, none := w.chooseProject("")
 		return NotChosen{fmt.Errorf("%s project %q, and %w", who, named.label, none)}
@@ -226,8 +249,11 @@ func (w Workspace) explain(named naming, err error) error {
 }
 
 func (w Workspace) UseProject(label string) (UsedProject, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return UsedProject{}, errNotOpened
+	}
+	if w.outside != nil {
+		return UsedProject{}, w.outside
 	}
 	if label == "" {
 		return UsedProject{}, errors.New("the label of the project is empty")
@@ -236,19 +262,29 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	if err != nil {
 		return UsedProject{}, err
 	}
-	w.byDefault.label = chosen
-	if err := w.byDefault.keep(); err != nil {
+	if err := w.keepDefault(chosen); err != nil {
 		return UsedProject{}, err
 	}
-	used := UsedProject{Project: chosen, From: FromFolder, Folder: w.byDefault.folder}
+	used := UsedProject{Organization: w.organization, Project: chosen, From: FromFolder, Folder: w.byDefault.folder}
 	if first := os.Getenv(projectVariable); first != chosen {
 		used.OverriddenBy = first
+	}
+	if first := os.Getenv(organizationVariable); first != w.organization {
+		used.PassedOverBy = first
 	}
 	return used, nil
 }
 
+func (w Workspace) keepDefault(label string) error {
+	w.byDefault.organization, w.byDefault.label = w.organization, label
+	return w.byDefault.keep()
+}
+
 // ClearDefault reads nothing of the default, so that it works also for one that is refused.
 func (w Workspace) ClearDefault() (UsedProject, bool, error) {
+	if w.outside != nil {
+		return UsedProject{}, false, w.outside
+	}
 	file, err := fileOfDefault(w.byDefault.folder)
 	if err == nil {
 		err = inuse.Remove(file, nil)
@@ -259,21 +295,36 @@ func (w Workspace) ClearDefault() (UsedProject, bool, error) {
 	return UsedProject{Folder: w.byDefault.folder}, err == nil, err
 }
 
+// OrganizationToTell answers the organization where the machine has the records of others too.
+func (w Workspace) OrganizationToTell() string {
+	if here, err := w.config.Organizations(); err != nil || len(here) < 2 {
+		return ""
+	}
+	return w.organization
+}
+
+// WroteIn answers the project of the write, unless it is the only one that it could be.
 func (w Workspace) WroteIn() string {
 	if w.exchanges == nil || w.exchanges.wroteIn == "" {
 		return ""
 	}
-	isOther := func(project records.Project) bool {
-		return project.Label != w.exchanges.wroteIn && w.checkBelongs(project) == nil
+	if w.OrganizationToTell() != "" {
+		return w.exchanges.wroteIn
 	}
-	if !slices.ContainsFunc(w.projectsNow(), isOther) {
+	isOther := func(project records.Project) bool {
+		return project.Label != w.exchanges.wroteIn && w.belongs(project)
+	}
+	isOfAnother := func(project records.Project) bool {
+		return project.Label == w.exchanges.wroteIn && !w.belongs(project)
+	}
+	if projects := w.projectsNow(); !slices.ContainsFunc(projects, isOther) && !slices.ContainsFunc(projects, isOfAnother) {
 		return ""
 	}
 	return w.exchanges.wroteIn
 }
 
 func (w Workspace) ReadUsedProject() (UsedProject, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return UsedProject{}, errNotOpened
 	}
 	named, err := w.nameProject("")
@@ -281,21 +332,20 @@ func (w Workspace) ReadUsedProject() (UsedProject, error) {
 		return UsedProject{}, err
 	}
 	chosen, err := w.chooseRefreshed("")
-	return UsedProject{Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
+	return UsedProject{Organization: w.organization, Project: chosen, From: named.from, Folder: w.byDefault.folder}, err
 }
 
 func (w Workspace) Labels() ([]string, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return nil, errNotOpened
 	}
-	places := w.placesOf("")
-	w.refresh(places)
+	w.refresh()
 	labels, err := w.labels()
 	if err != nil || len(labels) > 0 {
 		return labels, err
 	}
 	// Only the refusal of a choice says why there is no project, and it comes after another look at the remote.
-	_, none := w.chooseAmong(places, "")
+	_, none := w.chooseLookingAgain("")
 	if labels, err = w.labels(); err != nil || len(labels) > 0 {
 		return labels, err
 	}
@@ -303,17 +353,8 @@ func (w Workspace) Labels() ([]string, error) {
 }
 
 func (w Workspace) labels() ([]string, error) {
-	projects, err := w.projectsIn(w.placesOf(""))
-	if err != nil {
-		return nil, err
-	}
-	var labels []string
-	for _, project := range projects {
-		if w.checkBelongs(project) == nil {
-			labels = append(labels, project.Label)
-		}
-	}
-	return labels, nil
+	projects, err := w.projects("")
+	return labelsOf(projects, func(project records.Project) bool { return w.refuseHost(project) == nil }), err
 }
 
 // The network is slow, so it is waited for only when the project is not here, as in the first use.
@@ -326,7 +367,7 @@ func (w Workspace) chooseHere(given string) (string, error) {
 	if _, isHeld := errors.AsType[gitstore.Held](err); err != nil && !isHeld {
 		return w.chooseRefreshed(given)
 	}
-	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+	if err == nil && given == "" && w.session.keep(w.organization, chosen) != chosen && named.from != FromVariable {
 		return w.chooseHere(given)
 	}
 	return chosen, err
@@ -337,20 +378,19 @@ func (w Workspace) chooseRefreshed(given string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	places := w.placesOf(named.label)
-	w.refresh(places)
-	chosen, err := w.chooseAmong(places, named.label)
-	if err == nil && given == "" && w.session.keep(chosen) != chosen && named.from != FromVariable {
+	w.refresh()
+	chosen, err := w.chooseLookingAgain(named.label)
+	if err == nil && given == "" && w.session.keep(w.organization, chosen) != chosen && named.from != FromVariable {
 		return w.chooseRefreshed(given)
 	}
 	return chosen, w.explain(named, err)
 }
 
-func (w Workspace) chooseAmong(places []config.Place, label string) (string, error) {
+func (w Workspace) chooseLookingAgain(label string) (string, error) {
 	chosen, err := w.chooseProject(label)
 	_, none := errors.AsType[noProject](err)
 	_, unknown := errors.AsType[unknownProject](err)
-	if (none || unknown) && w.lookAgain(places) {
+	if (none || unknown) && w.lookAgain() {
 		return w.chooseProject(label)
 	}
 	return chosen, err

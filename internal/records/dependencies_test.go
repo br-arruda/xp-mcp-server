@@ -131,7 +131,7 @@ func TestTheNumbersThatAnItemGotHereFollowTheRecordsAndTheRestOfItsFileStays(t *
 		{"what is no number", "", "depends_on: [x, 3]", "depends_on: [x, 10]"},
 	} {
 		file := func(fields string) []byte {
-			return fmt.Appendf(nil, "---\r\ntitle: 3\r\n%s\r\n---\r\n\r\nSee 3.\r\n", fields)
+			return fmt.Appendf(nil, "---\r\n%s\r\n---\r\n# 3\r\n\r\nSee 3.\r\n", fields)
 		}
 		var base []byte
 		if c.base != "" {

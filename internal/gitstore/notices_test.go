@@ -28,7 +28,7 @@ func withSomethingToTell(t *testing.T) (here host, remote string) {
 	here, there, remote := twoHosts(t)
 	for name, h := range map[string]host{"desk": there, "laptop": here} {
 		mustWrite(t, h.Store, "start", story, started(before, name))
-		mustWrite(t, h.Store, "create", "sample/it01/S003.md", titled("from "+name))
+		mustWrite(t, h.Store, "create", "sample/stories/S003.md", titled("from "+name))
 	}
 	there.mustExchange(t)
 	return here, remote
@@ -164,7 +164,7 @@ func copyFile(t *testing.T, from, to string) {
 
 func TestAProjectThatMayBeASecondBacklogIsKeptWhileTheOtherNoticesAreToldAndForgotten(t *testing.T) {
 	here, _ := withSomethingToTell(t)
-	const project = "acme/repo/feature-b"
+	const project = "projects/feature-b"
 	for _, isNew := range []bool{true, false} {
 		if kept, err := here.KeepMayBeSecond(project); err != nil || kept != isNew {
 			t.Fatalf("KeepMayBeSecond() = %v, %v, want %v", kept, err, isNew)

@@ -11,17 +11,22 @@ import (
 	"testing"
 
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
+	"go.yaml.in/yaml/v4"
 )
 
 const skillFolder = "../../skills/xp"
 
-// smallSkills are the skills beside the skill xp, with what the description of each names and the tools that it needs.
+// smallSkills are the skills beside the skill xp, with what the description of each names, the tools that it needs,
+// whether it hands the work to other agents and whether only the person calls it.
 var smallSkills = map[string]struct {
 	described string
 	tools     []string
+	delegates bool
+	typed     bool
 }{
-	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}},
-	"xp-contract": {"contract", []string{"read_settings"}},
+	"xp-backlog":  {"the MCP server `xp`", []string{"search_items", "read_backlog", "read_settings", "create_story", "create_spike", "change_text"}, false, false},
+	"xp-contract": {"contract", []string{"read_settings"}, false, false},
+	"xp-wave":     {"only when the person calls it", []string{"read_backlog"}, true, true},
 }
 
 func smallSkillFolder(name string) string { return filepath.Join("../../skills", name) }
@@ -88,6 +93,35 @@ func TestEachSmallSkillIsNamedAsItsFolderAndDescribed(t *testing.T) {
 		}
 		if !strings.Contains(fields["description"], small.described) {
 			t.Errorf("the front matter of %s has description %q, which does not name %s", name, fields["description"], small.described)
+		}
+	}
+}
+
+// Claude Code reads the first key and Codex the second; without them the description is in the context of every session.
+func TestASkillThatOnlyThePersonCallsIsKeptOutOfTheContextOfBothAssistantsAndNoOtherIs(t *testing.T) {
+	for name, small := range smallSkills {
+		content, err := os.ReadFile(filepath.Join(smallSkillFolder(name), "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := frontMatter(t, string(content))["disable-model-invocation"] == "true"; kept != small.typed {
+			t.Errorf("the front matter of %s has disable-model-invocation %v, want %v", name, kept, small.typed)
+		}
+
+		var codex struct {
+			Policy struct {
+				Implicit *bool `yaml:"allow_implicit_invocation"`
+			}
+		}
+		content, err = os.ReadFile(filepath.Join(smallSkillFolder(name), "agents", "openai.yaml"))
+		if err != nil && (small.typed || !os.IsNotExist(err)) {
+			t.Errorf("the file of %s for Codex cannot be read: %v", name, err)
+		}
+		if err := yaml.Unmarshal(content, &codex); err != nil {
+			t.Errorf("the file of %s for Codex is not YAML: %v", name, err)
+		}
+		if kept := codex.Policy.Implicit != nil && !*codex.Policy.Implicit; kept != small.typed {
+			t.Errorf("the file of %s for Codex has allow_implicit_invocation false: %v, want %v", name, kept, small.typed)
 		}
 	}
 }
@@ -197,12 +231,18 @@ func listItems(t *testing.T, folder string) func(func(string, string) bool) {
 	}
 }
 
-func TestNoSmallSkillDelegatesAndEachPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
-	for name := range smallSkills {
+func TestASmallSkillDelegatesOnlyWhenItIsForThatAndPointsOnlyToFilesOfTheSkillXp(t *testing.T) {
+	for name, small := range smallSkills {
 		for file, paragraph := range paragraphs(t, smallSkillFolder(name)) {
-			if subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) || strings.Contains(paragraph, "`xp-writer`") ||
-				strings.Contains(paragraph, "`xp-reviewer`") {
+			if !small.delegates && subagentWords.MatchString(strings.Join(strings.Fields(paragraph), " ")) {
 				t.Errorf("%s of %s hands the work to another agent:\n%s", file, name, paragraph)
+			}
+			if speaksOfAnUnnamedSubagent(paragraph) {
+				t.Errorf("%s of %s speaks of a subagent without pointing to \"Which subagent\":\n%s", file, name, paragraph)
+			}
+			// An install under another name renames the agents only in the skill xp.
+			if strings.Contains(paragraph, "`xp-writer`") || strings.Contains(paragraph, "`xp-reviewer`") {
+				t.Errorf("%s of %s names an agent, which may be installed under another name:\n%s", file, name, paragraph)
 			}
 			for _, link := range markdownLink.FindAllStringSubmatch(paragraph, -1) {
 				target, found := strings.CutPrefix(link[1], "../xp/")

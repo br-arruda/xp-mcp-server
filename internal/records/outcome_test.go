@@ -12,7 +12,7 @@ func TestTheDecisionsAndTheResultOfAnItemAreReadAndNoneOfThemIsNeeded(t *testing
 	for _, c := range []struct{ name, path, content, decisions, result string }{
 		{"a story with both", storyPath, storyFile + told, "- Files, because an editor opens them.", "It is kept."},
 		{"a spike with both", spikePath, spikeFile + told, "- Files, because an editor opens them.", "It is kept."},
-		{"a story with no decision", storyPath, strings.Replace(storyFile, "title:", "decisions: none\ntitle:", 1), "none", ""},
+		{"a story with no decision", storyPath, strings.Replace(storyFile, "origin:", "decisions: none\norigin:", 1), "none", ""},
 		{"a done story of before", storyPath, strings.Replace(storyFile, "status: in_progress", "status: done\nclosed_at: 2026-12-14", 1), "", ""},
 		{"a done story with a result added twice before", storyPath, strings.Replace(storyFile, "status: in_progress", "status: done\nclosed_at: 2026-12-14", 1) + told + "\n## Result\n\nAnd more.\n",
 			"- Files, because an editor opens them.", "It is kept."},

@@ -27,21 +27,21 @@ import (
 
 func TestAFileWithANameThatWindowsCannotHaveIsStillWrittenWhereItIs(t *testing.T) {
 	store, root := twoIterationsWithASpike(t)
-	byHand(t, root, "sample/it01/K002/old/a:b.go", "by hand")
+	byHand(t, root, "sample/spikes/K002/old/a:b.go", "by hand")
 	mustWrite(t, store, "commits it", story, before+"1\n")
 
-	mustWrite(t, store, "changes it", "sample/it01/K002/old/a:b.go", "changed")
+	mustWrite(t, store, "changes it", "sample/spikes/K002/old/a:b.go", "changed")
 
-	checkCommits(t, root, "changes it M sample/it01/K002/old/a:b.go")
+	checkCommits(t, root, "changes it M sample/spikes/K002/old/a:b.go")
 }
 
 func TestANameThatWindowsCannotHaveWrittenByHandIsRefusedByTheHooks(t *testing.T) {
 	store, root, _ := withHooks(t)
-	const code = "sample/it01/K002/run:me.sh"
-	mustWrite(t, store, "create spike", "sample/it01/K002/README.md", spikeText)
+	const code = "sample/spikes/K002/run:me.sh"
+	mustWrite(t, store, "create spike", "sample/spikes/K002/README.md", spikeText)
 	byHand(t, root, code, "echo\n")
 
-	err := write(store, "other", "sample/it01/S002.md", before)
+	err := write(store, "other", "sample/stories/S002.md", before)
 
 	checkHooksRefuse(t, root, err, filepath.Join(root, ofRepository, code)+": Windows cannot have this name (check-illegal-windows-names); rename it",
 		"changed by hand")
@@ -55,16 +55,16 @@ func TestTheFileOfARecordKeepsItsModeAndANewOneIsOfThePersonAlone(t *testing.T) 
 
 	mustWrite(t, store, "change", "sample/project.md", "---\nlanguage:\n---\n")
 
-	for path, want := range map[string]fs.FileMode{"sample/project.md": 0o640, story: 0o600, "sample/it01": 0o700 | fs.ModeDir} {
+	for path, want := range map[string]fs.FileMode{"sample/project.md": 0o640, story: 0o600, "sample/stories": 0o700 | fs.ModeDir} {
 		if info, err := os.Stat(store.Path(path)); err != nil || info.Mode() != want {
-			t.Errorf("mode of %s = %v (%v), want %v", path, info.Mode(), err, want)
+			t.Errorf("mode of %s = %v (%v), want %v", path, info, err, want)
 		}
 	}
 }
 
 func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	mustWrite(t, store, "create story", "sample/stories/S002.md", before)
 	started := filepath.Join(t.TempDir(), "started")
 	// What git reads from xp has to be all there before xp is killed.
 	beforeTheCommitOfXP(t, func(call *standin.Call) standin.Then {
@@ -85,7 +85,7 @@ func TestTheNextWriteWaitsForTheGitThatAKilledCommandLeftRunning(t *testing.T) {
 
 	mustWrite(t, store, "the next one", "sample/project.md", "---\nlanguage:\n---\n")
 
-	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/it01/S002.md")
+	checkCommits(t, root, "the next one M sample/project.md", "- killed 0 M "+story+" M sample/stories/S002.md")
 	checkStatus(t, root, "")
 }
 
@@ -107,7 +107,7 @@ func TestTheFirstProjectThatIsRefusedLeavesTheRecordsThatAreReachedByALink(t *te
 	if target, err := os.Readlink(root); err != nil || target != elsewhere {
 		t.Errorf("the link to the records leads to %q (%v), want %q", target, err, elsewhere)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "acme")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(root, "projects")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the folder of the repository: %v, want none", err)
 	}
 }
@@ -116,7 +116,7 @@ func TestTheFirstProjectThatIsRefusedLeavesTheRecordsThatAreReachedByALink(t *te
 func TestALinkThatAPersonPutsWhereARefusedWriteWantsAFolderStays(t *testing.T) {
 	store, root := sample(t)
 	mustWrite(t, store, "create spike", newSpike, titled("spike"))
-	link := store.Path("sample/it01/K002/data")
+	link := store.Path("sample/spikes/K002/data")
 	t.Cleanup(system.Pretend(true))
 	t.Cleanup(inuse.HoldWhile(store.Path(story), 1, func() {
 		if err := os.Symlink("nowhere", link); err != nil {
@@ -156,22 +156,22 @@ func TestAWriteThatWaitsForTheGitOfAKilledXPIsToldThatTheProcessEnded(t *testing
 
 	err := write(store, "another", story, titled("b"))
 
-	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in acme/repo/sample), which took the lock", writer.Process.Pid), "ended, and what holds it now is something that it started")
+	checkRefusal(t, err, fmt.Sprintf("process %d (xp edit in projects/sample), which took the lock", writer.Process.Pid), "ended, and what holds it now is something that it started")
 }
 
 func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFree(t *testing.T) {
 	store, root := sample(t)
 	outside := filepath.Join(t.TempDir(), "outside.md")
 	links := map[string]string{
-		"sample/it01/S002.md": "notes/two.md",
-		"sample/it01/S003.md": "S002.md",
-		"sample/it01/S004.md": "../../../../acme/repo/sample/it01/S001.md",
-		"sample/it01/S005.md": outside,
-		"sample/it01/S006.md": "nowhere.md",
-		"other":               "sample",
-		"another":             "other/",
+		"sample/stories/S002.md": "notes/two.md",
+		"sample/stories/S003.md": "S002.md",
+		"sample/stories/S004.md": "../../../projects/sample/stories/S001.md",
+		"sample/stories/S005.md": outside,
+		"sample/stories/S006.md": "nowhere.md",
+		"other":                  "sample",
+		"another":                "other/",
 	}
-	byHand(t, root, "sample/it01/notes/two.md", titled("two"))
+	byHand(t, root, "sample/stories/notes/two.md", titled("two"))
 	if err := os.WriteFile(outside, []byte(titled("outside")), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 	here.git(t, "commit", "--quiet", "--message", "the links")
 	delete(links, "other")
 	delete(links, "another")
-	files := append(slices.Collect(maps.Keys(links)), "other/it01/S001.md", "other/it01/S002.md", "another/it01/S001.md")
+	files := append(slices.Collect(maps.Keys(links)), "other/stories/S001.md", "other/stories/S002.md", "another/stories/S001.md")
 	want := readFiles(t, store, files...)
 	if len(want) != 7 {
 		t.Fatalf("with the lock free the files read are %q, want all but the one that leads nowhere", want)
@@ -203,7 +203,7 @@ func TestWhatOnlyReadsFollowsALinkWhileAnotherHoldsTheLockAsItDoesWithTheLockFre
 
 func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t *testing.T) {
 	store, root := sample(t)
-	for _, link := range []string{"sample/it01/S002.md", "other"} {
+	for _, link := range []string{"sample/stories/S002.md", "other"} {
 		if err := os.Symlink(filepath.Base(link), store.Path(link)); err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t
 	gitstore.ReadAfter(t, 50*time.Millisecond)
 
 	err := store.Briefly(&gitstore.Met{}).Read(func(tree fs.FS) error {
-		for _, file := range []string{"sample/it01/S002.md", "other/project.md"} {
+		for _, file := range []string{"sample/stories/S002.md", "other/project.md"} {
 			if _, err := fs.Stat(tree, file); !errors.Is(err, syscall.ELOOP) {
 				t.Errorf("Stat(%s) error = %v, want %v, as with the lock free", file, err, syscall.ELOOP)
 			}
@@ -230,7 +230,7 @@ func TestALinkThatLeadsToItselfIsNoFileToWhatOnlyReadsWhileAnotherHoldsTheLock(t
 
 func TestALinkThatLeadsOutOfTheRecordsIsReadFromEachFolderAlsoWhenTwoHaveTheSameCommit(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	if err := os.Symlink("../../../../../outside.md", here.Path("sample/it01/S003.md")); err != nil {
+	if err := os.Symlink("../../../../outside.md", here.Path("sample/stories/S003.md")); err != nil {
 		t.Fatal(err)
 	}
 	here.git(t, "add", ".")
@@ -248,9 +248,9 @@ func TestALinkThatLeadsOutOfTheRecordsIsReadFromEachFolderAlsoWhenTwoHaveTheSame
 		}
 		defer hold(t, h, "xp-lock")()
 
-		read := readFiles(t, h.Briefly(&met), "sample/it01/S003.md")
+		read := readFiles(t, h.Briefly(&met), "sample/stories/S003.md")
 
-		if read["sample/it01/S003.md"] != side {
+		if read["sample/stories/S003.md"] != side {
 			t.Errorf("%s the link is read as %q, want %q", side, read, side)
 		}
 	}

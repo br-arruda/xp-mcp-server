@@ -3,6 +3,7 @@ package gitstore_test
 import (
 	"errors"
 	"fmt"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -39,26 +40,31 @@ func newRemote(t *testing.T) string {
 func newHost(t *testing.T, remote string) host {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "records")
-	return host{gitstore.New(root, "acme/repo", remote), root}
+	return host{gitstore.New(root, "projects", remote), root}
 }
 
 // They have the same records: a project with an iteration and the stories 1 and 2.
 func twoHosts(t *testing.T) (here, there host, remote string) {
 	t.Helper()
+	return twoHostsOf(t, records.LastModel)
+}
+
+func twoHostsOf(t *testing.T, model int) (here, there host, remote string) {
+	t.Helper()
 	gittest.IsolateFromTheUser(t)
 	remote = newRemote(t)
 	here, there = newHost(t, remote), newHost(t, remote)
-	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: model}, "create project", "sample/project.md", "---\n---\n")
+	mustWrite(t, here.Store, "create iteration", "sample/iterations/01.md", "---\nstatus: open\n---\n# a\n")
 	mustWrite(t, here.Store, "create story", story, before)
-	mustWrite(t, here.Store, "create story", "sample/it01/S002.md", titled("b"))
+	mustWrite(t, here.Store, "create story", "sample/stories/S002.md", titled("b"))
 	here.mustExchange(t)
 	there.mustExchange(t)
 	gitstore.FetchAlways(t)
 	return here, there, remote
 }
 
-func titled(title string) string { return strings.Replace(before, "title: a", "title: "+title, 1) }
+func titled(title string) string { return strings.Replace(before, "# a", "# "+title, 1) }
 
 func (h host) mustExchange(t *testing.T) gitstore.Outcome {
 	t.Helper()
@@ -84,7 +90,7 @@ func (h host) git(t *testing.T, args ...string) string {
 }
 
 func (h host) has(path string) bool {
-	_, err := os.Stat(filepath.Join(h.root, "acme/repo", path))
+	_, err := os.Stat(filepath.Join(h.root, "projects", path))
 	return err == nil
 }
 
@@ -115,7 +121,7 @@ func TestAWriteGoesToTheRemoteAndWhenItIsAheadJoinsItFirst(t *testing.T) {
 	if out := here.mustExchange(t); out.Sent != 1 {
 		t.Errorf("Exchange() = %+v, want one commit sent", out)
 	}
-	mustWrite(t, there.Store, "change 2", "sample/it01/S002.md", titled("from there"))
+	mustWrite(t, there.Store, "change 2", "sample/stories/S002.md", titled("from there"))
 	if out := there.mustExchange(t); out.Sent != 2 || out.Arrived != 1 {
 		t.Errorf("Exchange() = %+v, want the change and the join sent, and one commit arrived", out)
 	}
@@ -123,7 +129,7 @@ func TestAWriteGoesToTheRemoteAndWhenItIsAheadJoinsItFirst(t *testing.T) {
 
 	checkSame(t, here, there)
 	checkContent(t, here.root, story, titled("from here"))
-	checkContent(t, here.root, "sample/it01/S002.md", titled("from there"))
+	checkContent(t, here.root, "sample/stories/S002.md", titled("from there"))
 	if at := strings.TrimSpace(gittest.Git(t, remote, "rev-parse", "main")); at != here.git(t, "rev-parse", "HEAD") {
 		t.Errorf("the remote is at %s, want it where the hosts are", at)
 	}
@@ -154,8 +160,8 @@ func TestOfflineNothingFailsAndTheNextCommandWithNetworkSendsEverythingAlsoWhatW
 	checkSays(t, here.Exchange(), 1, "does not appear to be a git repository")
 	mustWrite(t, here.Store, "change 1", story, titled("second"))
 	checkSays(t, here.Exchange(), 2, "does not appear to be a git repository")
-	byHand(t, here.root, "sample/it01/S002.md", titled("by hand"))
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("from there"))
+	byHand(t, here.root, "sample/stories/S002.md", titled("by hand"))
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("from there"))
 	checkSays(t, there.Exchange(), 1, "does not appear")
 	if err := os.Rename(away, remote); err != nil {
 		t.Fatal(err)
@@ -167,8 +173,8 @@ func TestOfflineNothingFailsAndTheNextCommandWithNetworkSendsEverythingAlsoWhatW
 
 	checkSame(t, here, there)
 	checkContent(t, there.root, story, titled("second"))
-	checkContent(t, there.root, "sample/it01/S002.md", titled("by hand"))
-	checkContent(t, here.root, "sample/it01/S003.md", titled("from there"))
+	checkContent(t, there.root, "sample/stories/S002.md", titled("by hand"))
+	checkContent(t, here.root, "sample/stories/S003.md", titled("from there"))
 }
 
 func TestARecentFetchIsNotDoneAgainUnlessSomethingWaits(t *testing.T) {
@@ -258,7 +264,7 @@ func TestInAPauseThatBeganWithNothingToCorrectAReadingLeavesWhatThePersonIsChang
 
 	checkSays(t, here.Exchange(), 0, "the remote did not answer in 2s")
 
-	checkStatus(t, here.root, " M acme/repo/"+story+"\n")
+	checkStatus(t, here.root, " M projects/"+story+"\n")
 }
 
 func TestOfCallsAtOnceOnARemoteThatHangsOnlyOneGoesToItAndTheOthersAnswerWithIt(t *testing.T) {
@@ -393,9 +399,14 @@ func TestAfterItsOwnWriteACommandThatFindsAnotherAtTheRemoteWaitsForNoTurnInTheR
 	}
 }
 
+// inSecond takes a record of the iteration 1 to the 2.
+func inSecond(content string) string {
+	return strings.Replace(content, "iteration: 1\n", "iteration: 2\n", 1)
+}
+
 func dated(title, status, updated, criteria string) string {
-	return "---\ntitle: " + title + "\nstatus: " + status + "\npriority: high\ncreated_at: 2026-01-01\nupdated_at: " + updated +
-		"\n---\n\n## Acceptance criteria\n\n" + criteria + "\n"
+	return "---\nstatus: " + status + "\niteration: 1\npriority: high\ncreated_at: 2026-01-01\nupdated_at: " + updated +
+		"\n---\n# " + title + "\n\n## Acceptance criteria\n\n" + criteria + "\n"
 }
 
 func TestTheSameItemChangedOnBothSidesJoinsAndTheLaterDateStays(t *testing.T) {
@@ -414,15 +425,13 @@ func TestTheSameItemChangedOnBothSidesJoinsAndTheLaterDateStays(t *testing.T) {
 	checkContent(t, here.root, story, dated("b", "pending", "2026-01-03T00:00:00.000Z", "a, better"))
 }
 
-func TestAnItemMovedOnOneSideAndEditedOnTheOtherJoinsInItsNewPlace(t *testing.T) {
+func TestAnItemMovedOnOneSideAndEditedOnTheOtherIsInItsNewIterationWithTheEdit(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	mustWrite(t, here.Store, "create", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, here.Store, "create", "sample/iterations/02.md", "---\nstatus: open\n---\n# b\n")
 	mustWrite(t, here.Store, "change", story, dated("a", "pending", "2026-01-01T00:00:00.000Z", "a"))
 	here.mustExchange(t)
 	there.mustExchange(t)
-	if err := os.Rename(filepath.Join(here.root, "acme/repo", story), filepath.Join(here.root, "acme/repo/sample/it02/S001.md")); err != nil {
-		t.Fatal(err)
-	}
+	mustWrite(t, here.Store, "move", story, inSecond(dated("a", "pending", "2026-01-01T00:00:00.000Z", "a")))
 	here.mustSync(t)
 	mustWrite(t, there.Store, "change", story, dated("a", "pending", "2026-01-02T00:00:00.000Z", "better"))
 
@@ -430,33 +439,30 @@ func TestAnItemMovedOnOneSideAndEditedOnTheOtherJoinsInItsNewPlace(t *testing.T)
 	here.mustExchange(t)
 
 	checkSame(t, here, there)
-	checkContent(t, here.root, "sample/it02/S001.md", dated("a", "pending", "2026-01-02T00:00:00.000Z", "better"))
-	if here.has(story) {
-		t.Error("the item is also in its old place")
-	}
+	checkContent(t, here.root, story, inSecond(dated("a", "pending", "2026-01-02T00:00:00.000Z", "better")))
 }
 
 // What another host wrote of the file has not arrived where the person is changing it.
 func TestNothingArrivesOverAChangeByHandThatCannotBeCommitted(t *testing.T) {
 	here, there, _ := twoHosts(t)
 	mustWrite(t, there.Store, "change", story, titled("from there"))
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("also from there"))
-	mustWrite(t, there.Store, "change", "sample/it01/S002.md", titled("two"))
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("also from there"))
+	mustWrite(t, there.Store, "change", "sample/stories/S002.md", titled("two"))
 	there.mustExchange(t)
-	for path, content := range map[string]string{story: "broken", "sample/it01/S003.md": "broken too"} {
+	for path, content := range map[string]string{story: "broken", "sample/stories/S003.md": "broken too"} {
 		byHand(t, here.root, path, content)
 		was := here.git(t, "rev-parse", "HEAD")
 
-		checkSays(t, here.Exchange(), 0, filepath.Join(here.root, "acme/repo", path), "a change by hand")
+		checkSays(t, here.Exchange(), 0, filepath.Join(here.root, "projects", path), "a change by hand")
 
 		checkContent(t, here.root, path, content)
-		checkContent(t, here.root, "sample/it01/S002.md", titled("b"))
+		checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
 		if now := here.git(t, "rev-parse", "HEAD"); now != was {
 			t.Error("the branch changed with nothing joined")
 		}
 		if path == story {
 			byHand(t, here.root, story, before)
-		} else if err := os.Remove(filepath.Join(here.root, "acme/repo", path)); err != nil {
+		} else if err := os.Remove(filepath.Join(here.root, "projects", path)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -470,23 +476,23 @@ func TestWhatThePersonIgnoresIsNotLostToWhatArrives(t *testing.T) {
 		os.WriteFile(filepath.Join(here.root, ".git/info/exclude"), []byte("S003.md\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	byHand(t, here.root, "sample/it01/S003.md", "mine")
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("from there"))
+	byHand(t, here.root, "sample/stories/S003.md", "mine")
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("from there"))
 	there.mustExchange(t)
 
 	checkSays(t, here.Exchange(), 0, "S003.md")
 
-	checkContent(t, here.root, "sample/it01/S003.md", "mine")
+	checkContent(t, here.root, "sample/stories/S003.md", "mine")
 }
 
 func TestNothingArrivesThroughAFolderThatIsALink(t *testing.T) {
 	here, there, _ := twoHosts(t)
-	mine, linked := t.TempDir(), filepath.Join(here.root, "acme/repo/sample/it01/K003")
-	if err := errors.Join(os.MkdirAll(filepath.Join(here.root, ".git/info"), 0o700),
+	mine, linked := t.TempDir(), filepath.Join(here.root, "projects/sample/spikes/K003")
+	if err := errors.Join(os.MkdirAll(filepath.Join(here.root, ".git/info"), 0o700), os.MkdirAll(filepath.Dir(linked), 0o700),
 		os.WriteFile(filepath.Join(here.root, ".git/info/exclude"), []byte("K003\n"), 0o600), os.Symlink(mine, linked)); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, there.Store, "create", "sample/it01/K003/README.md", spikeText)
+	mustWrite(t, there.Store, "create", "sample/spikes/K003/README.md", spikeText)
 	there.mustExchange(t)
 
 	checkSays(t, here.Exchange(), 0, linked+" is a link")
@@ -557,15 +563,15 @@ func TestTheFirstUse(t *testing.T) {
 	here, there := newHost(t, remote), newHost(t, remote)
 	here.mustExchange(t)
 
-	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: records.LastModel}, "create project", "sample/project.md", "---\n---\n")
+	mustWrite(t, here.Store, "create iteration", "sample/iterations/01.md", "---\nstatus: open\n---\n# a\n")
 	mustWrite(t, here.Store, "create story", story, before)
 	if out := here.mustExchange(t); out.Sent != 4 {
 		t.Errorf("Exchange() with an empty remote = %+v, want the three commits and the one of the rules sent", out)
 	}
 
 	mustWrite(t, there.Store, "create project", "other/project.md", "---\n---\n")
-	mustWrite(t, there.Store, "create iteration", "other/it01/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
+	mustWrite(t, there.Store, "create iteration", "other/iterations/01.md", "---\nstatus: open\n---\n# b\n")
 	if out := there.mustExchange(t); out.Arrived != 4 || len(out.Renumbered) != 0 {
 		t.Errorf("Exchange() with no common history = %+v, want the four commits joined", out)
 	}
@@ -596,7 +602,7 @@ func TestAPushWhoseAnswerWasLostIsNotDoneAgain(t *testing.T) {
 	there.mustExchange(t)
 
 	checkSame(t, here, there)
-	checkCommits(t, there.root, "change 1 M "+story, "create story A sample/it01/S002.md")
+	checkCommits(t, there.root, "change 1 M "+story, "create story A sample/stories/S002.md")
 }
 
 func TestARemoteThatWasRewrittenIsNeitherJoinedNorWrittenOverAndTheWaysOutWork(t *testing.T) {
@@ -671,7 +677,7 @@ func TestWhatAPersonFetchesMeanwhileIsNotWrittenOver(t *testing.T) {
 	here, there, remote := twoHosts(t)
 	gitstore.FetchRecently(t)
 	for moment := 1; moment <= 6; moment++ {
-		mustWrite(t, there.Store, "change", "sample/it01/S002.md", titled(fmt.Sprint("from there ", moment)))
+		mustWrite(t, there.Store, "change", "sample/stories/S002.md", titled(fmt.Sprint("from there ", moment)))
 		there.mustExchange(t)
 		mustWrite(t, here.Store, "change", story, titled(fmt.Sprint("from here ", moment)))
 		t.Run(fmt.Sprint(moment), func(t *testing.T) {
@@ -681,7 +687,7 @@ func TestWhatAPersonFetchesMeanwhileIsNotWrittenOver(t *testing.T) {
 
 		there.mustSync(t)
 		checkSame(t, here, there)
-		checkContent(t, here.root, "sample/it01/S002.md", titled(fmt.Sprint("from there ", moment)))
+		checkContent(t, here.root, "sample/stories/S002.md", titled(fmt.Sprint("from there ", moment)))
 	}
 }
 
@@ -741,7 +747,7 @@ func TestARemoteThatWasEmptiedIsNotFilledAgainByItself(t *testing.T) {
 
 func TestAnotherAddressOfTheRemoteStartsAgain(t *testing.T) {
 	here, _, _ := twoHosts(t)
-	elsewhere := host{gitstore.New(here.root, "acme/repo", newRemote(t)), here.root}
+	elsewhere := host{gitstore.New(here.root, "projects", newRemote(t)), here.root}
 
 	if out := elsewhere.mustSync(t); out.Sent != 5 {
 		t.Errorf("Sync() with a new and empty remote = %+v, want all sent", out)
@@ -1055,7 +1061,7 @@ func TestSyncProcess(t *testing.T) {
 	if remote == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	gitstore.New(root, "acme/repo", remote).Sync()
+	gitstore.New(root, "projects", remote).Sync()
 }
 
 func syncProcess(h host, remote string) *exec.Cmd {
@@ -1073,26 +1079,26 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 		"with all the files there":    {at: "read-tree -i -m"},
 		"with the index done":         {at: "update-ref -m xp: join HEAD"},
 		"with a part of the files":    {at: "read-tree -i -m", after: func(t *testing.T, here host) { byHand(t, here.root, story, before) }},
-		"with a new file still to do": {at: "read-tree -i -m", after: func(t *testing.T, here host) { here.remove(t, "sample/it01/S003.md") }},
+		"with a new file still to do": {at: "read-tree -i -m", after: func(t *testing.T, here host) { here.remove(t, "sample/stories/S003.md") }},
 		"with a number still to follow": {at: "read-tree -i -m", after: func(t *testing.T, here host) {
-			byHand(t, here.root, "sample/it01/S002.md", dependingOn("b", "[3]"))
+			byHand(t, here.root, "sample/stories/S002.md", dependingOn("b", "[3]"))
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			here, there, remote := twoHosts(t)
 			mustWrite(t, there.Store, "change", story, titled("from there"))
-			mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("three from there"))
+			mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("three from there"))
 			there.mustExchange(t)
-			mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("three from here"))
-			mustWrite(t, here.Store, "change", "sample/it01/S002.md", dependingOn("b", "[3]"))
-			byHand(t, here.root, "sample/it01/notes.md", "mine")
+			mustWrite(t, here.Store, "create", "sample/stories/S003.md", titled("three from here"))
+			mustWrite(t, here.Store, "change", "sample/stories/S002.md", dependingOn("b", "[3]"))
+			byHand(t, here.root, "sample/stories/notes.md", "mine")
 			t.Run("killed", func(t *testing.T) {
 				gittest.BeforeGit(t, test.at, standin.KillTheCaller)
 				if err := syncProcess(here, remote).Run(); err == nil {
 					t.Fatal("the command was not killed")
 				}
 			})
-			if here.has("sample/it01/S004.md") != true {
+			if here.has("sample/stories/S004.md") != true {
 				t.Fatal("the command was killed before the folder changed")
 			}
 			if test.after != nil {
@@ -1103,21 +1109,21 @@ func TestACommandKilledInTheMiddleOfAJoinIsFinishedByTheNextOne(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			checkStatus(t, here.root, "?? acme/repo/sample/it01/notes.md\n")
+			checkStatus(t, here.root, "?? projects/sample/stories/notes.md\n")
 			checkContent(t, here.root, story, titled("from there"))
-			checkContent(t, here.root, "sample/it01/S003.md", titled("three from there"))
-			checkContent(t, here.root, "sample/it01/S004.md", titled("three from here"))
-			checkContent(t, here.root, "sample/it01/S002.md", dependingOn("b", "[4]"))
+			checkContent(t, here.root, "sample/stories/S003.md", titled("three from there"))
+			checkContent(t, here.root, "sample/stories/S004.md", titled("three from here"))
+			checkContent(t, here.root, "sample/stories/S002.md", dependingOn("b", "[4]"))
 			here.mustSync(t)
 			there.mustSync(t)
-			checkContent(t, there.root, "sample/it01/S004.md", titled("three from here"))
+			checkContent(t, there.root, "sample/stories/S004.md", titled("three from here"))
 		})
 	}
 }
 
 func (h host) remove(t *testing.T, path string) {
 	t.Helper()
-	if err := os.Remove(filepath.Join(h.root, "acme/repo", path)); err != nil {
+	if err := os.Remove(filepath.Join(h.root, "projects", path)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1126,10 +1132,10 @@ func TestACommandKilledInTheNetworkStepLeavesWhatTheNextOneGoesOnFrom(t *testing
 	here, there, remote := twoHosts(t)
 	for round := range 14 {
 		number := 2*round + 3
-		mustWrite(t, there.Store, "create", fmt.Sprintf("sample/it01/S%03d.md", number), titled("there"))
+		mustWrite(t, there.Store, "create", fmt.Sprintf("sample/stories/S%03d.md", number), titled("there"))
 		mustWrite(t, there.Store, "change", story, titled(fmt.Sprint("there ", round)))
 		there.mustSync(t)
-		mustWrite(t, here.Store, "create", fmt.Sprintf("sample/it01/S%03d.md", number), titled(fmt.Sprint("here ", round)))
+		mustWrite(t, here.Store, "create", fmt.Sprintf("sample/stories/S%03d.md", number), titled(fmt.Sprint("here ", round)))
 		process := syncProcess(here, remote)
 		if err := process.Start(); err != nil {
 			t.Fatal(err)
@@ -1143,13 +1149,13 @@ func TestACommandKilledInTheNetworkStepLeavesWhatTheNextOneGoesOnFrom(t *testing
 
 		checkSame(t, here, there)
 		// Each record of each round is there, whatever its number.
-		all := here.git(t, "grep", "-h", "title: here ", "HEAD")
+		all := here.git(t, "grep", "-h", "^# here ", "HEAD")
 		if got := len(strings.Split(all, "\n")); got != round+1 {
 			t.Fatalf("after round %d there are %d records of this host, want %d:\n%s", round, got, round+1, all)
 		}
 		checkContent(t, here.root, story, titled(fmt.Sprint("there ", round)))
 		for n := 1; n <= 2*round+4; n++ {
-			if !here.has(fmt.Sprintf("sample/it01/S%03d.md", n)) {
+			if !here.has(fmt.Sprintf("sample/stories/S%03d.md", n)) {
 				t.Fatalf("after round %d the number %d is of no record", round, n)
 			}
 		}

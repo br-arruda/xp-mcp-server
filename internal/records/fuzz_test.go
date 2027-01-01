@@ -24,11 +24,11 @@ func sampleProject(f *testing.F) records.Project {
 
 func FuzzTheFieldsOfARecord(f *testing.F) {
 	project := sampleProject(f)
-	files := []string{"sample/it06/S066.md", "sample/it06/K074/README.md", "sample/it06/B112.md", "sample/backlog/S067.md", "sample/it06/iteration.md", "sample/project.md"}
+	files := []string{"sample/stories/S066.md", "sample/spikes/K074/README.md", "sample/bugs/B112.md", "sample/stories/S067.md", "sample/iterations/06.md", "sample/project.md"}
 	// The fields where a person writes any text.
-	names := map[string][]string{"sample/it06/iteration.md": {"title", "reason"}, "sample/project.md": {"repository"}}
+	names := map[string][]string{"sample/iterations/06.md": {"reason"}, "sample/project.md": {"repository"}}
 	for _, file := range files[:4] {
-		names[file] = []string{"title", "origin", "blocked"}
+		names[file] = []string{"origin", "blocked"}
 	}
 	for n, content := range []string{storyFile, spikeFile, storyByHand, titleAlone("origin: a # why\n"), iterationFile, projectFile} {
 		f.Add([]byte(content), uint8(n), "Retry: an upload # that 'was' cut")
@@ -62,16 +62,16 @@ func FuzzTheFieldsOfARecord(f *testing.F) {
 		}
 		item := project.ItemWith(records.Item{Path: file}, changed)
 		reason := ""
-		for _, field := range records.FieldsChanged(changed, []byte("---\nother: a\n---\n")) {
+		for _, field := range records.FieldsChanged(file, changed, []byte("---\nother: a\n---\n")) {
 			if field.Name == "reason" {
 				reason = field.Before
 			}
 		}
-		read := map[string]string{"reason": reason, "title": item.Title, "origin": item.Origin, "blocked": item.Blocked, "repository": project.SettingsWith(changed).Repository}
+		read := map[string]string{"reason": reason, "origin": item.Origin, "blocked": item.Blocked}
 		if got, isRead := read[name]; isRead && got != given && strings.TrimSpace(given) != "" {
 			t.Errorf("the %s %q is read back as %q:\n%s", name, given, got, changed)
 		}
-		for _, change := range records.FieldsChanged(content, changed) {
+		for _, change := range records.FieldsChanged(file, content, changed) {
 			if change.Name != name {
 				t.Errorf("the new %s changed the field %q:\n%s", name, change.Name, changed)
 			}
@@ -102,9 +102,39 @@ func mayHoldAMark(header, name string) bool {
 	return false
 }
 
+func FuzzTheTitleOfARecord(f *testing.F) {
+	project := sampleProject(f)
+	const file = "sample/stories/S066.md"
+	for _, content := range []string{storyFile, storyByHand, titleAlone(""), "---\nstatus: pending\n---\nNo title\n", "---\nstatus: pending\n---"} {
+		for _, title := range append(slices.Clone(hostileTitles), "a <br> b", "#", "") {
+			f.Add([]byte(content), title)
+		}
+	}
+	f.Fuzz(func(t *testing.T, content []byte, given string) {
+		fuzztest.Limit(t)
+		changed, err := project.Change(file, content, records.SetTitle(given))
+		if err != nil {
+			return
+		}
+		want := strings.NewReplacer("\r\n", "\n", "\r", "\n", "<br>", "\n").Replace(strings.Trim(given, " \t\r\n"))
+		if got := project.ItemWith(records.Item{Path: file}, changed).Title; want != "" && got != want {
+			t.Errorf("the title %q is read back as %q:\n%s", given, got, changed)
+		}
+		before, _ := project.Body(file, content)
+		if after, err := project.Body(file, changed); err != nil || after != before {
+			t.Errorf("the title %q changed the text from %q to %q, %v", given, before, after, err)
+		}
+		for _, change := range records.FieldsChanged(file, content, changed) {
+			if change.Name != "title" {
+				t.Errorf("the title %q changed the field %q:\n%s", given, change.Name, changed)
+			}
+		}
+	})
+}
+
 func FuzzTheSectionsOfARecord(f *testing.F) {
 	project := sampleProject(f)
-	const file = "sample/it06/S066.md"
+	const file = "sample/stories/S066.md"
 	for _, text := range []string{"It is done.", "- One\n- [x] (client, 2026-12-17) Two\n", "[ ] One\n[x] Two", "```\n## Not a section\n```", "### Below\n\ntext", "<!-- a\n\n## b\n-->",
 		"- One\n-\t\tThe token is refused", " *\t   One\n   more", "1.\n\t\t  The rest", "1.\n\t1.\n\t  The rest", "-\rOne -\t\tTwo", "-\t  1\n  ", "-     (client)1.\r\r\n(client)(client)-",
 		"- One\n  - [ ] Two\n- Three", "One - two\nthree - four", "\t-\t-\rOne -\rTwo",
@@ -133,7 +163,7 @@ func FuzzTheSectionsOfARecord(f *testing.F) {
 			if got, want := others(after, isOther), others(before, isOther); !slices.Equal(got, want) {
 				t.Errorf("the section %s changed another, from %q to %q", name, want, got)
 			}
-			if fields := records.FieldsChanged(content, changed); len(fields) > 0 {
+			if fields := records.FieldsChanged(file, content, changed); len(fields) > 0 {
 				t.Errorf("the section %s changed the fields %v", name, fields)
 			}
 			at := slices.IndexFunc(after, func(s records.Section) bool { return s.Name == name })
@@ -211,7 +241,7 @@ func FuzzTheJoinOfARecord(f *testing.F) {
 			return string(joined), clean
 		}
 		joined, clean := join(base, ours, theirs)
-		const file = "sample/it06/S066.md"
+		const file = "sample/stories/S066.md"
 		one, isOneRead := project.Sections(file, ours)
 		other, isOtherRead := project.Sections(file, theirs)
 		if all, isRead := project.Sections(file, []byte(joined)); clean && isRead && isOneRead && isOtherRead {

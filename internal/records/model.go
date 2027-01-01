@@ -12,15 +12,15 @@ import (
 // them reads all the others and sends them along.
 const ModelFile = "xp-model"
 
-// LastModel is the version of the model of the records that this xp writes; it only reads records of a later one.
-const LastModel = 5
+// LastModel is the version of the model of the records that this xp writes, and the only one that it changes. Records
+// that have no ModelFile yet take it with their first write.
+const LastModel = 6
+
+// FirstModel is of the records of before that have no ModelFile, written by the versions of xp that knew none.
+var FirstModel = ModelMark{Version: 1}
 
 // UpToModel says to the person and to an assistant what this xp writes.
 func UpToModel() string { return fmt.Sprintf("which writes the records up to model %d", LastModel) }
-
-// FirstModel is of the records that have no ModelFile: those of the versions of xp that wrote none, and those that use
-// nothing that came after them.
-var FirstModel = ModelMark{Version: 1}
 
 // ModelMark is what ModelFile says: the version of the model and the release of xp that raised the records to it, so that
 // an older xp can name the one to install. A development build has no release.
@@ -62,61 +62,11 @@ func ReadModel(content []byte) (ModelMark, error) {
 	return mark, nil
 }
 
-// modelChange is a version of the model, with what a record that uses what came with it has. A change of the model
-// that comes next is one more of them.
-type modelChange struct {
-	version  int
-	isUsedBy func(Item) bool
-}
+// IsBefore tells that a script has to take the records to the last model.
+func (m ModelMark) IsBefore(last int) bool { return 0 < m.Version && m.Version < last }
 
-var modelChanges = []modelChange{
-	{version: 2, isUsedBy: func(item Item) bool {
-		return item.Type == bug || item.Blocked != "" || len(item.Tags) > 0
-	}},
-	{version: 3, isUsedBy: func(item Item) bool {
-		return item.Priority == insane || item.Priority == lowest || item.Holder != Holder{}
-	}},
-	{version: 5, isUsedBy: func(item Item) bool { return item.IsUnplanned() || item.NeedsRefinement }},
-}
-
-// ModelOf answers the last version of the model whose news one of the items uses.
-func ModelOf(items ...Item) int {
-	version := FirstModel.Version
-	for _, change := range modelChanges {
-		for _, item := range items {
-			if change.isUsedBy(item) {
-				version = max(version, change.version)
-				break
-			}
-		}
-	}
-	return version
-}
-
-// Model answers the last version of the model whose news the project uses.
-func (p Project) Model() int {
-	return max(p.Settings.Model(), ModelOf(p.Items()...))
-}
-
-const (
-	modelWithWorktrees  = 3
-	modelWithVisibility = 4
-)
-
-// Model answers the version of the model that brought what the settings say.
-func (s Settings) Model() int {
-	switch {
-	case s.Visibility != "" || s.Citations != "":
-		return modelWithVisibility
-	case s.Worktrees != "":
-		return modelWithWorktrees
-	default:
-		return FirstModel.Version
-	}
-}
-
-// Newer says that the records are of a model that this xp only reads.
-type Newer struct {
+// OtherModel says that the records are of a model that this xp does not write.
+type OtherModel struct {
 	Records ModelMark
 	// Where the records are, as the person finds them.
 	Root string
@@ -124,18 +74,29 @@ type Newer struct {
 	Known int
 }
 
-func (n Newer) Error() string {
+func (n OtherModel) Error() string {
+	if n.Records.IsBefore(n.Known) {
+		return n.passage()
+	}
 	return fmt.Sprintf("the records in %s are of model %d, and this xp writes only up to model %d, so it reads them and changes nothing; "+
 		"to change them, %s", n.Root, n.Records.Version, n.Known, n.install())
 }
 
 // Warning is what a reading says once.
-func (n Newer) Warning() string {
+func (n OtherModel) Warning() string {
+	if n.Records.IsBefore(n.Known) {
+		return n.passage()
+	}
 	return fmt.Sprintf("the records in %s are of model %d, and this xp writes only up to model %d, so it only reads them; to change them, %s",
 		n.Root, n.Records.Version, n.Known, n.install())
 }
 
-func (n Newer) install() string {
+func (n OtherModel) passage() string {
+	return fmt.Sprintf("the records in %s are of model %d, which this xp does not read, so it changes nothing; before this version is used, "+
+		"they pass to model %d by the script scripts/passage.nu of the repository of xp", n.Root, n.Records.Version, n.Known)
+}
+
+func (n OtherModel) install() string {
 	if n.Records.Release == "" {
 		return fmt.Sprintf("install a later release of xp, which writes model %d", n.Records.Version)
 	}

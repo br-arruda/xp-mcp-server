@@ -61,7 +61,7 @@ func (w Workspace) namesThatWindowsRefuses(label string, tree fs.FS) ([]records.
 	if err != nil || len(refused) == 0 {
 		return nil, err
 	}
-	ignored, err := w.storeOf(label).Ignored(slices.Collect(maps.Keys(refused)), nil)
+	ignored, err := w.store().Ignored(slices.Collect(maps.Keys(refused)), nil)
 	if err != nil {
 		return nil, err
 	}

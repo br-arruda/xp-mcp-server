@@ -4,20 +4,22 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 )
 
 func useProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("use", flag.ContinueOnError)
+	ofOrganization(flags)
 	output := outputFlag(flags)
 	isCleared := flags.Bool("clear", false, "take the default of this folder away; it goes with no project")
 	err := parseFlags(flags, args, []string{"[<project>]"})
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Makes the project the default of this folder, which is the whole checkout, or the worktree, where you are; it is kept on this machine, and nothing is written in the code. " +
+		asked.note = "Makes the project, with its organization, the default of this folder, which is the whole checkout, or the worktree, where you are; it is kept on this machine, and nothing is written in the code. A command that names another organization passes over it. " +
 			"With no project it says which one a command here is of, and why. " +
-			"The project of a command is the one of --project, or else the one of the variable XP_PROJECT, the default of the folder, or the only one of the repository."
+			"The project of a command is the one of --project, or else the one of the variable XP_PROJECT, the default of the folder, or the only one that has the repository."
 		return asked
 	}
 	if err != nil {
@@ -50,9 +52,9 @@ func useProject(args []string, stdout io.Writer) error {
 	if flags.NArg() == 0 {
 		used, err := workspace.ReadUsedProject()
 		if err != nil {
-			return err
+			return sayHowToChoose(used, err)
 		}
-		return writeRecord(stdout, *output, used, printf(stdout, "Project %q, %s.\n", used.Project, whereFrom(used)))
+		return writeRecord(stdout, *output, used, printf(stdout, "Project %q of the organization %q, %s.\n", used.Project, used.Organization, whereFrom(used)))
 	}
 	used, err := workspace.UseProject(flags.Arg(0))
 	if err != nil {
@@ -60,12 +62,28 @@ func useProject(args []string, stdout io.Writer) error {
 	}
 	return writeRecord(stdout, *output, used, func() error {
 		out := printer{w: stdout}
-		out.printf("Project %q is now the default of %s.\n", used.Project, used.Folder)
+		out.printf("Project %q of the organization %q is now the default of %s.\n", used.Project, used.Organization, used.Folder)
 		if used.OverriddenBy != "" {
 			out.printf("The variable XP_PROJECT is set and comes first: here it is still project %q.\n", used.OverriddenBy)
 		}
+		if used.PassedOverBy != "" {
+			out.printf("The variable XP_ORGANIZATION is set and comes first: here a command is still of the organization %q.\n", used.PassedOverBy)
+		}
 		return out.err
 	})
+}
+
+// sayHowToChoose is for a command that takes no --project. The variable comes before a default, and only a checkout has one.
+func sayHowToChoose(used core.UsedProject, err error) error {
+	refused, is := errors.AsType[core.ArgumentError](err)
+	if !is {
+		return err
+	}
+	choice := "run xp use <project>"
+	if used.Folder == "" || used.From == core.FromVariable {
+		choice = "give --project to each command"
+	}
+	return errors.New(strings.Replace(strings.Replace(err.Error(), core.OrUse, "", 1), "give "+core.ArgumentError{Argument: refused.Argument}.Error(), choice, 1))
 }
 
 func whereFrom(used core.UsedProject) string {

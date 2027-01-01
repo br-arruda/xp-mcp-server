@@ -17,7 +17,7 @@ func TestThePriorityAndWhatAnItemDependsOnAreGivenAtItsCreationAndChangedLater(t
 	if err != nil || created.Priority != "high" || !reflect.DeepEqual(created.DependsOn, []int{1, 40}) {
 		t.Fatalf("CreateStory() = %+v, %v, want it high and depending on 1 and 40", created, err)
 	}
-	if plain := createStory(t, workspace, "1", "b"); plain.Priority != "" || strings.Contains(files(t)["acme/repo/sample/it01/S003.md"], "priority") {
+	if plain := createStory(t, workspace, "1", "b"); plain.Priority != "" || strings.Contains(files(t)["projects/sample/stories/S003.md"], "priority") {
 		t.Errorf("story = %+v, want no priority written", plain)
 	}
 

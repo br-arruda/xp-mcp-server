@@ -10,26 +10,26 @@ import (
 
 func TestTheNumbersOfAProjectAreToldByThePathsOfItsFiles(t *testing.T) {
 	iterations, items := records.Numbered([]string{
-		"sample/project.md", "sample/it01/iteration.md", "sample/it01/S001.md", "sample/it02/K004/README.md",
-		"sample/it02/K004/code/S009.md", "sample/it02/S05.md", "sample/it3/S006.md", "sample/S007.md",
+		"sample/project.md", "sample/iterations/01.md", "sample/iterations/02.md", "sample/iterations/3.md", "sample/stories/S001.md", "sample/spikes/K004/README.md",
+		"sample/spikes/K004/code/S009.md", "sample/stories/S05.md", "sample/bugs/S006.md", "sample/S007.md",
 	})
 
-	if got, want := fmt.Sprint(iterations, items), "map[1:sample/it01 2:sample/it02] map[1:sample/it01/S001.md 4:sample/it02/K004]"; got != want {
+	if got, want := fmt.Sprint(iterations, items), "map[1:sample/iterations/01.md 2:sample/iterations/02.md] map[1:sample/stories/S001.md 4:sample/spikes/K004]"; got != want {
 		t.Errorf("Numbered() = %s, want %s", got, want)
 	}
-	for place, want := range map[string]string{"sample/it01/S001.md": "sample/it01/S012.md", "sample/it02/K004": "sample/it02/K012"} {
+	for place, want := range map[string]string{"sample/stories/S001.md": "sample/stories/S012.md", "sample/spikes/K004": "sample/spikes/K012"} {
 		if got := records.ItemPlace(place, 12); got != want {
 			t.Errorf("ItemPlace(%s) = %s, want %s", place, got, want)
 		}
 	}
-	if got := records.IterationPlace("sample/it01", 3); got != "sample/it03" {
-		t.Errorf("IterationPlace() = %s, want sample/it03", got)
+	if got := records.IterationPlace("sample/iterations/01.md", 3); got != "sample/iterations/03.md" {
+		t.Errorf("IterationPlace() = %s, want sample/iterations/03.md", got)
 	}
 }
 
 func TestTheLastNumbersCountANameThatIsAlmostRight(t *testing.T) {
 	project, err := records.Read(fstest.MapFS{
-		"sample/it04/iteration.md": {}, "sample/it04/S002.md": {}, "sample/it04/S88-b.md": {},
+		"sample/iterations/04.md": {}, "sample/stories/S002.md": {}, "sample/stories/S88-b.md": {},
 	}, "sample")
 	if err != nil {
 		t.Fatal(err)
@@ -42,9 +42,9 @@ func TestTheLastNumbersCountANameThatIsAlmostRight(t *testing.T) {
 
 func TestARecordIsDescribedAsAPersonNamesIt(t *testing.T) {
 	for file, want := range map[string]string{
-		"sample/project.md": "the settings of sample", "sample/it05/iteration.md": "iteration 5 of sample",
-		"sample/it05/S084.md": "story 84 of sample", "sample/it05/K085/code.go": "spike 85 of sample",
-		"sample/it05/notes.md": "sample/it05/notes.md", "README.md": "README.md",
+		"sample/project.md": "the settings of sample", "sample/iterations/05.md": "iteration 5 of sample",
+		"sample/stories/S084.md": "story 84 of sample", "sample/spikes/K085/code.go": "spike 85 of sample",
+		"sample/iterations/notes.md": "sample/iterations/notes.md", "README.md": "README.md",
 	} {
 		if got := records.Describe(file); got != want {
 			t.Errorf("Describe(%s) = %q, want %q", file, got, want)
@@ -54,7 +54,7 @@ func TestARecordIsDescribedAsAPersonNamesIt(t *testing.T) {
 
 func TestTheDateOfAChangeIsTheLaterOne(t *testing.T) {
 	record := func(date, text string) string {
-		return "---\ntitle: a\n" + date + "---\n\n" + text + "\nupdated_at: 2020-01-01\n"
+		return "---\n" + date + "---\n# a\n\n" + text + "\nupdated_at: 2020-01-01\n"
 	}
 	const old, first, last = "updated_at: 2026-01-01\n", "updated_at: 2026-01-02T10:00:00.000Z\n", "updated_at: \"2026-01-03\"\n"
 	for name, test := range map[string]struct{ base, ours, theirs, want string }{
@@ -73,8 +73,8 @@ func TestTheDateOfAChangeIsTheLaterOne(t *testing.T) {
 }
 
 func TestAJoinKeepsTheEndOfAFileWithNoLastLineEnd(t *testing.T) {
-	const base = "---\ntitle: a\n---\n\nText"
-	for _, text := range []string{"---\r\ntitle: a\n---\n\nMore", "---\ntitle: a\n---\n\nMore\r", "---\r\ntitle: a\n---\n\nMore\r"} {
+	const base = "---\n---\n# a\n\nText"
+	for _, text := range []string{"---\r\n---\n# a\n\nMore", "---\n---\n# a\n\nMore\r", "---\r\n---\n# a\n\nMore\r"} {
 		for name, sides := range map[string][3]string{"both sides": {base, text, text}, "ours": {base, text, base}, "theirs": {base, base, text}} {
 			got, clean, err := records.Join([]byte(sides[0]), []byte(sides[1]), []byte(sides[2]), marked)
 			if err != nil || !clean || string(got) != text {

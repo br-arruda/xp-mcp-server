@@ -12,15 +12,30 @@ import (
 
 var lastModel = records.LastModel
 
-// Model answers the version of the model of the records here.
+// Model answers the version of the model of the records here, or none when they do not say it yet.
 func (s Store) Model() (records.ModelMark, error) { return s.unlocked().model() }
 
 func (w writer) model() (records.ModelMark, error) {
-	there, err := w.whole().look(records.ModelFile)
-	if err != nil || there.mode == "" {
-		return records.FirstModel, err
+	w = w.whole()
+	there, err := w.look(records.ModelFile)
+	if err != nil {
+		return records.ModelMark{}, err
 	}
-	return w.readModel(there)
+	if there.mode != "" {
+		return w.readModel(there)
+	}
+	if !w.Exists() {
+		return records.ModelMark{}, nil
+	}
+	files, err := w.run(nil, "ls-files", "--cached", "--others", "-z")
+	return modelWithNoMark(files), err
+}
+
+func modelWithNoMark(files string) records.ModelMark {
+	if slices.ContainsFunc(split(files), records.IsProjectOfBefore) {
+		return records.FirstModel
+	}
+	return records.ModelMark{}
 }
 
 func (w writer) readModel(there content) (records.ModelMark, error) {
@@ -40,8 +55,12 @@ func (w writer) modelPath() string { return filepath.Join(w.root, records.ModelF
 func (w writer) modelAt(commit string) (records.ModelMark, error) {
 	w = w.whole()
 	listed, err := w.run(nil, "ls-tree", "-z", commit, "--", records.ModelFile)
-	if err != nil || listed == "" {
-		return records.FirstModel, err
+	if err != nil {
+		return records.ModelMark{}, err
+	}
+	if listed == "" {
+		files, err := w.run(nil, "ls-tree", "-r", "-z", "--name-only", commit)
+		return modelWithNoMark(files), err
 	}
 	mode, _, _ := strings.Cut(listed, " ")
 	text, err := w.run(nil, "cat-file", "blob", commit+":"+records.ModelFile)
@@ -51,37 +70,55 @@ func (w writer) modelAt(commit string) (records.ModelMark, error) {
 	return w.readModel(content{mode: mode, text: []byte(text)})
 }
 
-// refuseLaterModel looks also at what came from the remote, since this host would only write what it cannot join.
-func (w writer) refuseLaterModel() error {
+// refuseModelOfBefore is for a read, which would show the records as if there were none. What the file of the model has
+// wrong stops only a write.
+func (s Store) refuseModelOfBefore() error {
+	if here, err := s.Model(); err == nil && here.IsBefore(lastModel) {
+		return s.unlocked().otherThanKnown(here)
+	}
+	return nil
+}
+
+// refuseOtherModel looks also at what came from the remote, since this host would only write what it cannot join.
+func (w writer) refuseOtherModel() error {
 	here, err := w.model()
 	if err != nil {
 		return err
 	}
+	if err := w.otherThanKnown(here); err != nil {
+		return err
+	}
 	at, err := w.whole().ends()
+	if err != nil || at.tip == "" {
+		return err
+	}
+	there, err := w.modelAt(at.tip)
 	if err != nil {
 		return err
 	}
-	there := records.FirstModel
-	if at.tip != "" {
-		if there, err = w.modelAt(at.tip); err != nil {
-			return err
-		}
+	refused := w.otherThanKnown(there)
+	if refused == nil {
+		return nil
 	}
-	return w.laterThanKnown(here, there)
+	// The records here may be those of the remote after they passed to this model.
+	if behind, err := w.count(at.head, at.tip); err != nil || behind == 0 {
+		return err
+	}
+	return refused
 }
 
-func (w writer) laterThanKnown(models ...records.ModelMark) error {
+func (w writer) otherThanKnown(models ...records.ModelMark) error {
 	for _, mark := range models {
-		if mark.Version > lastModel {
-			return records.Newer{Records: mark, Root: w.root, Known: lastModel}
+		if mark.Version > lastModel || mark.IsBefore(lastModel) {
+			return records.OtherModel{Records: mark, Root: w.root, Known: lastModel}
 		}
 	}
 	return nil
 }
 
-// refuseJoinOfLaterModel lets the records of a later model only arrive: joined with what waits here, they would be
+// refuseJoinOfOtherModel lets the records of another model only arrive: joined with what waits here, they would be
 // written by this xp.
-func (w writer) refuseJoinOfLaterModel(at position) error {
+func (w writer) refuseJoinOfOtherModel(at position) error {
 	if at.ahead == 0 {
 		return nil
 	}
@@ -93,7 +130,7 @@ func (w writer) refuseJoinOfLaterModel(at position) error {
 	if err != nil {
 		return err
 	}
-	return w.laterThanKnown(here, there)
+	return w.otherThanKnown(here, there)
 }
 
 // raiseModel writes the model that the change uses, when it is later than the one of the records, and answers the path
@@ -104,7 +141,7 @@ func (w writer) raiseModel(wanted records.ModelMark) (path string, model content
 	if err != nil {
 		return "", content{}, nil, err
 	}
-	now := records.FirstModel
+	var now records.ModelMark
 	if there.mode != "" {
 		if now, err = w.readModel(there); err != nil {
 			return "", content{}, nil, err
@@ -147,25 +184,9 @@ func (w writer) needsModelByHand(wanted records.ModelMark) (bool, error) {
 	return committed.Version < wanted.Version, err
 }
 
-// modelOf answers the model that the files of items among the paths use.
-func modelOf(read records.Project, paths []string) int {
-	var items []records.Item
-	version := records.FirstModel.Version
-	if slices.Contains(paths, read.Path) {
-		version = read.Settings.Model()
-	}
-	for _, item := range read.Items() {
-		if slices.Contains(paths, item.Path) {
-			items = append(items, item)
-		}
-	}
-	return max(version, records.ModelOf(items...))
-}
-
-// commitWithModel commits what was changed by hand, with the model that it uses when it is later than the one of the
-// records.
-func (w writer) commitWithModel(version int, paths []string, message string) error {
-	raised, model, undo, err := w.raiseModel(records.ModelMark{Version: version, Release: w.release})
+// commitWithModel commits what was changed by hand, with the model of this xp when it is later than the one of the records.
+func (w writer) commitWithModel(paths []string, message string) error {
+	raised, model, undo, err := w.raiseModel(records.ModelMark{Version: records.LastModel, Release: w.release})
 	if err != nil {
 		return err
 	}
@@ -189,24 +210,11 @@ func (w writer) commitWithModel(version int, paths []string, message string) err
 	return nil
 }
 
-// joinModels keeps the later model of the two sides, which the records of both use.
-func (w writer) joinModels(ours, theirs []byte) (records.ModelMark, bool) {
-	here, hereErr := records.ReadModel(ours)
-	there, thereErr := records.ReadModel(theirs)
-	if hereErr != nil || thereErr != nil {
-		return records.ModelMark{}, false
-	}
-	if there.Version > here.Version {
-		return there, true
-	}
-	return here, true
-}
-
-// LaterModel says, as a write would refuse, that the records are of a model that this xp only reads, or that the file
+// OtherModel says, as a write would refuse, that the records are of a model that this xp does not write, or that the file
 // of the model cannot be read.
-func (s Store) LaterModel() error {
+func (s Store) OtherModel() error {
 	if !s.Exists() {
 		return nil
 	}
-	return s.unlocked().refuseLaterModel()
+	return s.unlocked().refuseOtherModel()
 }

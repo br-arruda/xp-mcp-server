@@ -21,7 +21,7 @@ func inConflict(t *testing.T) (here, there host) {
 	t.Helper()
 	here, there, _ = twoHosts(t)
 	mustWrite(t, there.Store, "change", story, dated("there", "pending", "2026-01-02", "a"))
-	mustWrite(t, there.Store, "change", "sample/it01/S002.md", titled("two from there"))
+	mustWrite(t, there.Store, "change", "sample/stories/S002.md", titled("two from there"))
 	there.mustExchange(t)
 	mustWrite(t, here.Store, "change", story, dated("here", "pending", "2026-01-01", "a"))
 	return here, there
@@ -32,9 +32,9 @@ func TestAConflictChangesNothingHereAndWritesGoOn(t *testing.T) {
 	for n := range 2 {
 		checkSays(t, here.Exchange(), n+1, "story 1 of sample changed here and on another host", "run xp sync")
 		checkContent(t, here.root, story, dated("here", "pending", "2026-01-01", "a"))
-		checkContent(t, here.root, "sample/it01/S002.md", titled("b"))
+		checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
 		checkStatus(t, here.root, "")
-		mustWrite(t, here.Store, "create", fmt.Sprintf("sample/it01/S%03d.md", n+3), titled("goes on"))
+		mustWrite(t, here.Store, "create", fmt.Sprintf("sample/stories/S%03d.md", n+3), titled("goes on"))
 	}
 }
 
@@ -44,7 +44,7 @@ func TestAConflictIsNotLookedForOnTheNetworkByEachCommand(t *testing.T) {
 	gitstore.FetchRecently(t)
 	called := filepath.Join(t.TempDir(), "called")
 	gittest.BeforeGit(t, "fetch", standin.Touch(called))
-	mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("goes on"))
+	mustWrite(t, here.Store, "create", "sample/stories/S003.md", titled("goes on"))
 
 	checkSays(t, here.Exchange(), 2, "story 1 of sample", "run xp sync")
 
@@ -210,7 +210,7 @@ func TestAConflictPausesNothingWhenTheRemoteAnsweredOrMadeNobodyWait(t *testing.
 
 func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 	here, there := inConflict(t)
-	file := filepath.Join(here.root, "acme/repo", story)
+	file := filepath.Join(here.root, "projects", story)
 
 	out := here.Sync()
 
@@ -219,11 +219,10 @@ func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 		t.Errorf("conflicts = %v, want %s", out.Conflicts, file)
 	}
 	// Only the title conflicts: the date is the later one.
-	marked := "---\n<<<<<<< this host\ntitle: here\n=======\ntitle: there\n>>>>>>> another host\n" +
-		strings.TrimPrefix(dated("", "pending", "2026-01-02", "a"), "---\ntitle: \n")
+	marked := strings.Replace(dated("", "pending", "2026-01-02", "a"), "# \n", "<<<<<<< this host\n# here\n=======\n# there\n>>>>>>> another host\n", 1)
 	checkContent(t, here.root, story, marked)
-	checkContent(t, here.root, "sample/it01/S002.md", titled("two from there"))
-	checkStatus(t, here.root, "UU acme/repo/"+story+"\nM  acme/repo/sample/it01/S002.md\n")
+	checkContent(t, here.root, "sample/stories/S002.md", titled("two from there"))
+	checkStatus(t, here.root, "UU projects/"+story+"\nM  projects/sample/stories/S002.md\n")
 
 	if err := write(here.Store, "refused", story, before); err == nil || !strings.Contains(err.Error(), "run xp sync") || !strings.Contains(err.Error(), file) {
 		t.Errorf("Write() while the merge is open = %v, want it to say how to go on", err)
@@ -232,10 +231,10 @@ func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 	checkSays(t, here.Sync(), 1, file+" still has the marks of the conflict", "run xp sync again")
 	here.git(t, "add", "--all")
 	checkSays(t, here.Sync(), 1, file+" still has the marks of the conflict")
-	byHand(t, here.root, story, strings.Replace(marked, "<<<<<<< this host\ntitle: here\n=======\n", "", 1))
+	byHand(t, here.root, story, strings.Replace(marked, "<<<<<<< this host\n# here\n=======\n", "", 1))
 	checkSays(t, here.Sync(), 1, "still has the marks")
 	byHand(t, here.root, story, dated("", "pending", "2026-01-02", "a"))
-	checkSays(t, here.Sync(), 1, file+`:2: the field "title" is empty`)
+	checkSays(t, here.Sync(), 1, file+":8: the story has no title")
 
 	byHand(t, here.root, story, dated("both", "pending", "2026-01-02", "a"))
 	if out := here.mustSync(t); !out.Concluded || out.Sent != 2 {
@@ -248,9 +247,9 @@ func TestSyncOpensAMergeAndConcludesItWhenNoMarkIsLeft(t *testing.T) {
 
 func TestAMergeThatIsLeftPutsEverythingAsItWas(t *testing.T) {
 	here, there := inConflict(t)
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", titled("from there"))
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", titled("from there"))
 	there.mustExchange(t)
-	mustWrite(t, here.Store, "create", "sample/it01/S003.md", titled("from here"))
+	mustWrite(t, here.Store, "create", "sample/stories/S003.md", titled("from here"))
 	if out := here.Sync(); len(out.Conflicts) != 1 || len(out.Renumbered) != 1 {
 		t.Fatalf("Sync() = %+v, want a merge with one conflict and one new number", out)
 	}
@@ -259,9 +258,9 @@ func TestAMergeThatIsLeftPutsEverythingAsItWas(t *testing.T) {
 
 	checkStatus(t, here.root, "")
 	checkContent(t, here.root, story, dated("here", "pending", "2026-01-01", "a"))
-	checkContent(t, here.root, "sample/it01/S002.md", titled("b"))
-	checkContent(t, here.root, "sample/it01/S004.md", titled("from here"))
-	mustWrite(t, here.Store, "goes on", "sample/it01/S005.md", titled("goes on"))
+	checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
+	checkContent(t, here.root, "sample/stories/S004.md", titled("from here"))
+	mustWrite(t, here.Store, "goes on", "sample/stories/S005.md", titled("goes on"))
 	checkSays(t, here.Exchange(), 4, "story 1 of sample changed here and on another host", "run xp sync to solve it")
 
 	// Solved as any conflict of git, by hand.
@@ -288,14 +287,14 @@ func TestWhatWasTakenOutOfTheRemoteWhileAMergeWasOpenIsNotPutBack(t *testing.T) 
 func TestARecordThatTellsOfMarksIsNotTakenForAConflict(t *testing.T) {
 	here, there := inConflict(t)
 	about := before + "\n```\n<<<<<<< this host\n=======\n>>>>>>> another host\n```\n"
-	mustWrite(t, there.Store, "create", "sample/it01/S003.md", about)
+	mustWrite(t, there.Store, "create", "sample/stories/S003.md", about)
 	there.mustExchange(t)
 	here.Sync()
 	byHand(t, here.root, story, before)
 
 	here.mustSync(t)
 
-	checkContent(t, here.root, "sample/it01/S003.md", about)
+	checkContent(t, here.root, "sample/stories/S003.md", about)
 }
 
 // Git makes the marks longer when the file has another name on each side, and when it joins what was
@@ -303,7 +302,7 @@ func TestARecordThatTellsOfMarksIsNotTakenForAConflict(t *testing.T) {
 func TestNoMarkOfAnyLengthIsLeftInTheFilesOfTheMerge(t *testing.T) {
 	here, there := inConflict(t)
 	here.Sync()
-	file := filepath.Join(here.root, "acme/repo", story)
+	file := filepath.Join(here.root, "projects", story)
 	text := dated("both", "pending", "2026-01-02", "a")
 	for _, mark := range []string{"<<<<<<<< this host:S001.md", ">>>>>>>>> another host", "||||||||", "========", "<<<<<<<", ">>>>>>>\r", "======="} {
 		byHand(t, here.root, story, text+mark+"\n")
@@ -318,15 +317,15 @@ func TestNoMarkOfAnyLengthIsLeftInTheFilesOfTheMerge(t *testing.T) {
 	}
 	// This one had no conflict, and the person writes in it meanwhile.
 	heading := titled("two") + "\nA heading\n=======\n\n========\n"
-	byHand(t, here.root, "sample/it01/S002.md", heading+"<<<<<<<< this host\n")
+	byHand(t, here.root, "sample/stories/S002.md", heading+"<<<<<<<< this host\n")
 	byHand(t, here.root, story, text+"\n> quoted\n>>>>>>>not a mark\n")
 	checkSays(t, here.Sync(), 1, "S002.md still has the marks of the conflict")
-	byHand(t, here.root, "sample/it01/S002.md", heading)
+	byHand(t, here.root, "sample/stories/S002.md", heading)
 
 	here.mustSync(t)
 
 	there.mustSync(t)
-	checkContent(t, there.root, "sample/it01/S002.md", heading)
+	checkContent(t, there.root, "sample/stories/S002.md", heading)
 }
 
 func TestAFileTakenOutOnOneSideAndChangedOnTheOtherIsSolvedByWhatIsInTheFolder(t *testing.T) {
@@ -370,7 +369,7 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 
 		checkSays(t, here.Exchange(), 1, "a merge of the records is open")
 
-		checkStatus(t, here.root, "UU acme/repo/"+story+"\nM  acme/repo/sample/it01/S002.md\n")
+		checkStatus(t, here.root, "UU projects/"+story+"\nM  projects/sample/stories/S002.md\n")
 		if out := here.Sync(); len(out.Conflicts) != 1 {
 			t.Errorf("Sync() = %+v, want the conflict that the killed command did not tell", out)
 		}
@@ -385,9 +384,9 @@ func TestAnOpenMergeKilledHalfWayIsOpenedByTheNextCommand(t *testing.T) {
 func withTwoIterations(t *testing.T) (here, there host) {
 	t.Helper()
 	here, there, _ = twoHosts(t)
-	mustWrite(t, here.Store, "create", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
-	mustWrite(t, here.Store, "create", "sample/it01/K003/README.md", spikeText)
-	byHand(t, here.root, "sample/it01/K003/code/main.go", "package main\n\nfunc main() {}\n")
+	mustWrite(t, here.Store, "create", "sample/iterations/02.md", "---\nstatus: open\n---\n# b\n")
+	mustWrite(t, here.Store, "create", "sample/spikes/K003/README.md", spikeText)
+	byHand(t, here.root, "sample/spikes/K003/code/main.go", "package main\n\nfunc main() {}\n")
 	mustWrite(t, here.Store, "change", story, dated("a", "pending", "2026-01-01", "a"))
 	here.mustSync(t)
 	there.mustSync(t)
@@ -401,43 +400,43 @@ func (h host) move(t *testing.T, from, to string) {
 	}
 }
 
-// The new story says what the old one said, and the old one says another thing: by what they say, git
-// would take one for the other.
-func TestWhatIsWrittenInAnItemNeverGoesToAnotherThatIsAlike(t *testing.T) {
+func TestAnItemThatEachSideMovedToAnotherIterationIsLeftInOneByThePerson(t *testing.T) {
 	here, there := withTwoIterations(t)
-	here.move(t, "it01/S001.md", "it02/S001.md")
-	byHand(t, here.root, "sample/it02/S001.md", dated("another", "in_progress", "2026-01-02", "all that it says is new\n\nand long"))
-	byHand(t, here.root, "sample/it01/S004.md", dated("a", "pending", "2026-01-02", "a"))
-	mustWrite(t, there.Store, "note", story, dated("a", "pending", "2026-01-03", "a")+"\n## Notes\n\nof the story 1\n")
-	here.mustSync(t)
-
+	to := func(iteration string) string { return strings.Replace(spikeText, "iteration: 1\n", iteration, 1) }
+	const report = "sample/spikes/K003/README.md"
+	mustWrite(t, here.Store, "move", report, to("iteration: 2\n"))
+	mustWrite(t, there.Store, "move", report, to(""))
+	byHand(t, there.root, "sample/spikes/K003/code/main.go", "package main\n")
 	there.mustSync(t)
+
+	checkSays(t, here.Exchange(), 1, "spike 3 of sample changed here and on another host", "run xp sync to solve it")
+	checkSays(t, here.Sync(), 1, "spike 3 of sample")
+	checkContent(t, here.root, report, to("<<<<<<< this host\niteration: 2\n=======\n>>>>>>> another host\n"))
+
+	byHand(t, here.root, report, to("iteration: 2\n"))
 	here.mustSync(t)
+	there.mustSync(t)
 
 	checkSame(t, here, there)
-	checkContent(t, here.root, "sample/it02/S001.md", dated("another", "in_progress", "2026-01-03", "all that it says is new\n\nand long")+"\n## Notes\n\nof the story 1\n")
-	checkContent(t, here.root, "sample/it01/S004.md", dated("a", "pending", "2026-01-02", "a"))
-	if here.has(story) {
-		t.Error("the story 1 is also in its old place")
-	}
+	checkContent(t, there.root, report, to("iteration: 2\n"))
+	checkContent(t, there.root, "sample/spikes/K003/code/main.go", "package main\n")
 }
 
-func TestTheCodeBesideASpikeFollowsItAndIsJoinedThere(t *testing.T) {
+func TestAnItemConcludedOnOneHostAndTakenToTheBacklogOnAnotherWaitsForThePerson(t *testing.T) {
 	here, there := withTwoIterations(t)
-	here.move(t, "it01/K003", "it02/K003")
-	byHand(t, there.root, "sample/it01/K003/code/main.go", "package main\n\nfunc main() { run() }\n")
-	byHand(t, there.root, "sample/it01/K003/code/run.go", "package main\n")
+	const report = "sample/spikes/K003/README.md"
+	done := strings.Replace(spikeText, "status: pending\n", "status: done\nclosed_at: 2026-01-02\n", 1) + "\n## Findings\n\nIt does.\n"
+	mustWrite(t, there.Store, "move", report, unplanned(spikeText))
 	there.mustSync(t)
+	mustWrite(t, here.Store, "conclude", report, done)
 
+	checkSays(t, here.Sync(), 1, "spike 3 of sample")
+	checkContent(t, here.root, report, strings.Replace(done, "iteration: 1\n", "<<<<<<< this host\niteration: 1\n=======\n>>>>>>> another host\n", 1))
+
+	byHand(t, here.root, report, done)
 	here.mustSync(t)
 	there.mustSync(t)
-
 	checkSame(t, here, there)
-	checkContent(t, there.root, "sample/it02/K003/code/main.go", "package main\n\nfunc main() { run() }\n")
-	checkContent(t, there.root, "sample/it02/K003/code/run.go", "package main\n")
-	if there.has("sample/it01/K003") {
-		t.Error("the spike is also in its old place")
-	}
 }
 
 func TestFieldsBesideEachOtherChangedOnEachSideJoin(t *testing.T) {
@@ -449,61 +448,6 @@ func TestFieldsBesideEachOtherChangedOnEachSideJoin(t *testing.T) {
 	there.mustSync(t)
 
 	checkContent(t, there.root, story, strings.Replace(dated("a", "in_progress", "2026-01-03", "a"), "priority: high", "priority: low", 1))
-}
-
-func TestAnItemThatEachSideMovedToAnotherPlaceIsLeftInOneByThePerson(t *testing.T) {
-	const two, three = "sample/it02/K003/", "sample/it03/K003/"
-	for _, left := range []string{two, three} {
-		here, there := withTwoIterations(t)
-		mustWrite(t, here.Store, "create", "sample/it03/iteration.md", "---\ntitle: c\nstatus: open\n---\n")
-		here.mustSync(t)
-		there.mustSync(t)
-		here.move(t, "it01/K003", "it02/K003")
-		there.move(t, "it01/K003", "it03/K003")
-		byHand(t, there.root, three+"code/main.go", "package main\n")
-		there.mustSync(t)
-		says := "spike 3 of sample (each moved it to another place, so take it out of one of the two)"
-		checkSays(t, here.Exchange(), 1, says, "run xp sync to solve it")
-		checkSays(t, here.Sync(), 1, says)
-		here.git(t, "merge", "--abort")
-		checkStatus(t, here.root, "")
-		if here.has(three) || !here.has(two) {
-			t.Error("the merge that was left did not put the spike back where it was")
-		}
-		checkSays(t, here.Sync(), 1, says)
-		checkSays(t, here.Sync(), 1, "the number 3 is also the number of")
-		for _, place := range []string{two, three} {
-			checkContent(t, here.root, place+"README.md", spikeText)
-			checkContent(t, here.root, place+"code/main.go", "package main\n")
-		}
-
-		if err := os.RemoveAll(here.Path(map[string]string{two: three, three: two}[left])); err != nil {
-			t.Fatal(err)
-		}
-		here.mustSync(t)
-		there.mustSync(t)
-
-		checkSame(t, here, there)
-		if there.has(two) != (left == two) || there.has(three) != (left == three) {
-			t.Errorf("the spike is in 2: %v, and in 3: %v, want it only in %s", there.has(two), there.has(three), left)
-		}
-		checkContent(t, there.root, left+"code/main.go", "package main\n")
-	}
-}
-
-func TestAnItemThatTwoIterationsHoldIsNotPutOverItsCopy(t *testing.T) {
-	here, there := withTwoIterations(t)
-	copied := dated("copied", "pending", "2026-01-01", "by hand")
-	byHand(t, here.root, "sample/it02/S001.md", copied)
-	here.git(t, "add", "--all")
-	here.git(t, "commit", "--quiet", "--message", "a copy")
-	mustWrite(t, there.Store, "change", story, dated("from there", "pending", "2026-01-01", "a"))
-	there.mustSync(t)
-
-	here.mustSync(t)
-
-	checkContent(t, here.root, "sample/it02/S001.md", copied)
-	checkContent(t, here.root, story, dated("from there", "pending", "2026-01-01", "a"))
 }
 
 func TestWhatIsAFileOnOneHostAndAFolderOnAnotherSaysWhatToDo(t *testing.T) {
@@ -528,7 +472,7 @@ func TestWhatIsAFileOnOneHostAndAFolderOnAnotherSaysWhatToDo(t *testing.T) {
 // By the lines alone, git puts the alternative that was refused among the criteria, with no conflict.
 func TestWhatOneRemovedAndTheOtherChangedIsAConflictWhateverTheLinesSay(t *testing.T) {
 	text := func(priority, criteria, refused string) string {
-		return "---\ntitle: a\nstatus: pending\n" + priority + "created_at: 2026-01-01\nupdated_at: 2026-01-01\n---\n\n## Acceptance criteria\n\n- It opens.\n" + criteria + refused + "\n## Decisions\n\nNone.\n"
+		return "---\nstatus: pending\n" + priority + "created_at: 2026-01-01\nupdated_at: 2026-01-01\n---\n# a\n\n## Acceptance criteria\n\n- It opens.\n" + criteria + refused + "\n## Decisions\n\nNone.\n"
 	}
 	const priority, refused = "priority: high\n", "\n## Refused\n\nA password.\n"
 	for name, test := range map[string]struct{ here, there, shows string }{
@@ -559,29 +503,8 @@ func TestWhatOneRemovedAndTheOtherChangedIsAConflictWhateverTheLinesSay(t *testi
 	}
 }
 
-// Each copy is as good as the other to take what came, so the person tells.
-func TestAnItemMovedToTwoIterationsTakesInNoneWhatAnotherHostChanged(t *testing.T) {
-	here, there := withTwoIterations(t)
-	mustWrite(t, here.Store, "create", "sample/it03/iteration.md", "---\ntitle: c\nstatus: open\n---\n")
-	content := contentOf(t, here.Path(story))
-	here.move(t, "it01/S001.md", "it02/S001.md")
-	byHand(t, here.root, "sample/it03/S001.md", content)
-	here.git(t, "add", "--all")
-	here.git(t, "commit", "--quiet", "--message", "two copies")
-	mustWrite(t, there.Store, "change", story, dated("from there", "pending", "2026-01-01", "a"))
-	there.mustSync(t)
-
-	out := here.Sync()
-
-	if len(out.Conflicts) != 1 || out.Conflicts[0] != here.Path(story) {
-		t.Errorf("Sync() = %+v, want a conflict in the place that the item left", out)
-	}
-	checkContent(t, here.root, "sample/it02/S001.md", content)
-	checkContent(t, here.root, "sample/it03/S001.md", content)
-}
-
 func TestAFileMadeExecutableOnOneSideAndChangedOnBothIsExecutable(t *testing.T) {
-	const script = "sample/it01/K003/run.sh"
+	const script = "sample/spikes/K003/run.sh"
 	gittest.HereAndOnWindows(t, func(t *testing.T) {
 		for _, executableHere := range []bool{true, false} {
 			here, there := withTwoIterations(t)

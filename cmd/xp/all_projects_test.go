@@ -46,14 +46,14 @@ func TestTheBacklogOfEveryProjectIsOneTableWithTheProjectOfEachItem(t *testing.T
 
 	printed := mustRun(t, checkout, "backlog", "-A")
 
-	if !strings.HasPrefix(printed, "# Every project of this repository\n") || !strings.Contains(printed, "- feature-a#1: ") {
+	if !strings.HasPrefix(printed, "# Every project of the organization\n") || !strings.Contains(printed, "- feature-a#1: ") {
 		t.Errorf("xp backlog -A printed %q, want its title and who has the item 1 of feature-a", printed)
 	}
 	checkRows(t, printed, "| PROJECT | NUMBER | TYPE | ITERATION |", "| feature-a | 1 | S | 1 |", "| feature-b | 1 | S | 1 |", "| feature-b | 2 | K | 1 |", "| feature-b | 3 | B | - |")
 	checkRows(t, mustRun(t, checkout, "backlog", "-A", "--sort", "priority,type"), "| PROJECT |", "| feature-b | 3 |", "| feature-a | 1 |", "| feature-b | 1 |", "| feature-b | 2 |")
 	checkRows(t, mustRun(t, checkout, "backlog", "-A", "--sort", "type,project"), "| PROJECT |", "| feature-a | 1 |", "| feature-b | 1 |", "| feature-b | 2 |", "| feature-b | 3 |")
 	checkRows(t, mustRun(t, checkout, "backlog", "-A", "--type", "K"), "| PROJECT |", "| feature-b | 2 |")
-	if none := mustRun(t, checkout, "backlog", "-A", "--tag", "docs"); !strings.Contains(none, "There is no open item with the tags docs in the projects of this repository.") {
+	if none := mustRun(t, checkout, "backlog", "-A", "--tag", "docs"); !strings.Contains(none, "There is no open item with the tags docs in the projects of the organization.") {
 		t.Errorf("xp backlog -A --tag docs printed %q", none)
 	}
 }
@@ -95,7 +95,7 @@ func TestTheListsAndTheSearchOfEveryProjectHaveAColumnOfTheProject(t *testing.T)
 		{[]string{"search", "-A", "sto"}, []string{"| PROJECT | NUMBER |", "| feature-a | 1 |", "| feature-b | 1 |", "| feature-b | 3 |"}},
 	} {
 		printed := mustRun(t, checkout, list.args...)
-		if !strings.HasPrefix(printed, "# Every project of this repository\n") {
+		if !strings.HasPrefix(printed, "# Every project of the organization\n") {
 			t.Errorf("xp %v printed %q, want its title", list.args, printed)
 		}
 		checkRows(t, printed, list.starts...)
@@ -106,7 +106,7 @@ func TestTheListsAndTheSearchOfEveryProjectHaveAColumnOfTheProject(t *testing.T)
 	if backlog := mustRun(t, checkout, "backlog", "-A"); !strings.Contains(backlog, "`xp list criteria --client -A`") {
 		t.Errorf("xp backlog -A printed %q, want the command that lists the validations of every project", backlog)
 	}
-	if none := mustRun(t, checkout, "search", "-A", "nowhere"); !strings.Contains(none, "in the projects of this repository.") {
+	if none := mustRun(t, checkout, "search", "-A", "nowhere"); !strings.Contains(none, "in the projects of the organization.") {
 		t.Errorf("xp search -A of nothing printed %q", none)
 	}
 }
@@ -175,10 +175,10 @@ func TestOnlyWhatListsShowsEveryProjectAndOnlyWithWhatIsOfNoneOfThem(t *testing.
 func TestEveryProjectOfARepositoryWithNoneIsRefusedAsOneIs(t *testing.T) {
 	checkout := checkoutWithProjects(t)
 
-	if _, stderr, status := runXP(t, checkout, "backlog", "-A"); status != 1 || !strings.Contains(stderr, "there is no project in this repository") {
+	if _, stderr, status := runXP(t, checkout, "backlog", "-A"); status != 1 || !strings.Contains(stderr, "there is no project of this repository") {
 		t.Errorf("xp backlog -A with no project: error output %q, exit status %d; want what to do and 1", stderr, status)
 	}
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

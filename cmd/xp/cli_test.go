@@ -20,13 +20,13 @@ import (
 const origin = "https://example.com/acme/sample.git"
 
 func recordPath(path string) string {
-	return filepath.Join(gittest.Home(), ".local/share/xp/acme/sample", filepath.FromSlash(path))
+	return filepath.Join(gittest.Home(), ".local/share/xp/acme/projects", filepath.FromSlash(path))
 }
 
 // createdOn is the day, on this host, that the item of that number was created, as the backlog shows it.
 func createdOn(t *testing.T, checkout, number string) string {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestTheBacklogIsCheckedAgainstTheDayTheItemWasCreatedAlsoWhenTheDayChangedS
 	now := time.Now()
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	lastMoment := midnight.Add(-time.Millisecond)
-	replaceInFile(t, recordPath("feature-a/it01/S001.md"), "created_at: "+story.CreatedAt, "created_at: "+lastMoment.UTC().Format("2006-01-02T15:04:05.000Z"))
+	replaceInFile(t, recordPath("feature-a/stories/S001.md"), "created_at: "+story.CreatedAt, "created_at: "+lastMoment.UTC().Format("2006-01-02T15:04:05.000Z"))
 
 	stdout := unpadded(mustRun(t, checkout, "backlog"))
 
@@ -80,7 +80,7 @@ func TestTheBacklogIsCheckedAgainstTheDayTheItemWasCreatedAlsoWhenTheDayChangedS
 func TestBacklogOfAProjectWithoutOpenIterationsSaysSoWithExitStatusZero(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 	checkout := gittest.NewCheckout(t, origin)
 
 	_, stderr, status := runXP(t, checkout, "backlog")
-	if want := "xp backlog: there is no project in this repository, whose records would be in " + recordPath("") +
+	if want := "xp backlog: there is no project of this repository in the records of the organization \"acme\", which are in " + recordPath("") +
 		"; if another machine has the records, bring them by naming their remote in " + filepath.Join(gittest.Home(), ".config", "xp", "config.toml") +
 		", as https://github.com/br-arruda/xp-mcp-server#two-machines explains; otherwise create one\n"; stderr != want || status != 1 {
 		t.Errorf("xp backlog without projects: error output %q, exit status %d; want %q and 1", stderr, status, want)
@@ -118,8 +118,10 @@ func TestBacklogFollowsTheProjectChoiceAndAcceptsTheProjectByItsLabel(t *testing
 		t.Fatal(err)
 	}
 
+	mustRun(t, checkout, "use", "--clear")
+
 	stdout, stderr, status := runXP(t, checkout, "backlog")
-	want := `xp backlog: there is more than one project in this repository; give the label of one of "feature-a", "feature-b"` + "\n"
+	want := `xp backlog: there is more than one project in this repository; give --project, with one of "feature-a", "feature-b", or set the one of this folder with xp use <project>` + "\n"
 	if stdout != "" || stderr != want || status != 1 {
 		t.Errorf("xp backlog with two projects: printed %q, error output %q, exit status %d; want nothing, %q and 1",
 			stdout, stderr, status, want)
@@ -145,9 +147,14 @@ func TestWithRecordsUnderAnotherHostTheRefusalsNameTheFlagThatCreatesAProjectBes
 			t.Errorf("xp %v: printed %q, error output %q, exit status %d; want nothing, the flag at the end and 1", args, stdout, stderr, status)
 		}
 	}
-	if stdout := mustRun(t, checkout, "create", "project", "--separate", "feature-b"); stdout != "Project \"feature-b\" created.\n" {
+	if stdout := mustRun(t, checkout, "create", "project", "--separate", "feature-b"); stdout != saysCreated(t, checkout, "feature-b")+"\n" {
 		t.Errorf("xp create project --separate printed %q", stdout)
 	}
+}
+
+func saysCreated(t *testing.T, checkout, project string) string {
+	t.Helper()
+	return "Project \"" + project + "\" created; it is now the default of " + topOf(t, checkout) + "."
 }
 
 func TestStatusChangesTheStatusOfAStoryAndConfirmsItInOneLine(t *testing.T) {
@@ -240,14 +247,15 @@ func TestStatusRefusesOnTheErrorOutputWithExitStatusOneNamingTheFlagForTheReason
 	checkout := gittest.NewCheckout(t, origin)
 	addSpike(t, projectWithAStory(t, checkout, "feature-a"), "feature-a")
 	projectWithAStory(t, checkout, "feature-b")
+	mustRun(t, checkout, "use", "--clear")
 
 	for _, refusal := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"status", "1", "done"},
-			`there is more than one project in this repository; give the label of one of "feature-a", "feature-b"`},
-		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in this repository; its records would be in ` + recordPath("feature-c")},
+			`there is more than one project in this repository; give --project, with one of "feature-a", "feature-b", or set the one of this folder with xp use <project>`},
+		{[]string{"status", "--project", "feature-c", "1", "done"}, `project "feature-c" does not exist in the organization "acme"; its records would be in ` + recordPath("feature-c")},
 		{[]string{"status", "--project", "feature-a", "9", "done"}, `story, spike or bug 9 does not exist in project "feature-a"`},
 		{[]string{"status", "--project", "feature-a", "1", "discarded"}, `discarding a story needs --reason`},
 		{[]string{"status", "--project", "feature-a", "--reason", "Shipped", "1", "done"},
@@ -343,7 +351,7 @@ func TestAnInvalidValueOfAFlagPrintsOnlyWhatIsWrongWithExitStatusTwo(t *testing.
 			`xp create: invalid value "two" for flag -points: use one of 1, 2, 3, 5, 8, 13 or 21`},
 		{[]string{"show", "--deleted=perhaps", "1"}, `xp show: invalid boolean value "perhaps" for -deleted: parse error`},
 		{[]string{"setup", "--skill-name", "a b"},
-			`xp setup: --skill-name "a b" is not the name of a skill: up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in -backlog or -contract`},
+			`xp setup: --skill-name "a b" is not the name of a skill: up to 55 lower-case letters, digits and hyphens, starting with a letter or a digit and not ending in -backlog, -contract or -wave`},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -406,7 +414,7 @@ func TestShowPrintsAStoryOrASpikeOfTheChosenProjectWhole(t *testing.T) {
 	projectWithAStory(t, checkout, "feature-b")
 
 	story, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "1")
-	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
+	if want := "# Story 1: Story one\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **File:** " + xp.Inline(recordPath("feature-a/stories/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It works.\n"; story != want || stderr != "" || status != 0 {
 		t.Errorf("xp show 1: printed %q, error output %q, exit status %d; want %q, nothing and 0", story, stderr, status, want)
 	}
 	spike, stderr, status := runXP(t, checkout, "show", "--project", "feature-a", "2")
@@ -426,12 +434,11 @@ func TestCreateProjectAndCreateIterationCreateTheRecordsWithTheRefusalsOfTheTool
 	for _, run := range []struct {
 		args, stdout, stderr []string
 	}{
-		{[]string{"create", "project", "feature-a"}, []string{`Project "feature-a" created.`}, nil},
+		{[]string{"create", "project", "feature-a"}, []string{saysCreated(t, checkout, "feature-a")}, nil},
 		{[]string{"create", "iteration", "First"}, []string{`Iteration 1 created.`}, nil},
-		{[]string{"create", "project", "feature-b"}, []string{`Project "feature-b" created.`}, nil},
+		{[]string{"create", "project", "feature-b"}, []string{saysCreated(t, checkout, "feature-b")}, nil},
 		{[]string{"create", "iteration", "--project", "feature-b", "Second"}, []string{"In project feature-b:", `Iteration 1 created.`}, nil},
-		{[]string{"create", "iteration", "Third"}, nil, []string{`xp create: there is more than one project ` +
-			`in this repository; give the label of one of "feature-a", "feature-b"`}},
+		{[]string{"create", "iteration", "Third"}, []string{"In project feature-b:", `Iteration 2 created.`}, nil},
 	} {
 		stdout, stderr, status := runXP(t, checkout, run.args...)
 
@@ -480,12 +487,12 @@ func TestCreateStoryAndCreateSpikeTakeTheFieldsOfTheDocumentAsFlagsWithTheRefusa
 	}
 	story, _, _ := runXP(t, checkout, "show", "1")
 	want := "# Story 1: Command line\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 13\n- **Origin:** review\n" +
-		"- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
+		"- **File:** " + xp.Inline(recordPath("feature-a/stories/S001.md")) + "\n\n## Acceptance criteria\n\n- [ ] It shows.\n- [ ] It edits.\n"
 	if story != want {
 		t.Errorf("xp show 1 printed %q, want %q", story, want)
 	}
 	spike, _, _ := runXP(t, checkout, "show", "2")
-	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + xp.Inline(recordPath("feature-a/it01/K002/README.md")) + "\n\n## Uncertainties\n\nDoes it work?\n"
+	want = "# Spike 2: Worktrees\n\n- **Iteration:** 1\n- **Status:** pending\n- **Time box:** 2h\n- **File:** " + xp.Inline(recordPath("feature-a/spikes/K002/README.md")) + "\n\n## Uncertainties\n\nDoes it work?\n"
 	if spike != want {
 		t.Errorf("xp show S1 printed %q, want %q", spike, want)
 	}
@@ -501,7 +508,7 @@ func TestEditChangesOnlyTheGivenFields(t *testing.T) {
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--title", "Terminal", "--acceptance-criteria", "- [x] It moves.", "--points", "3", "1")
 
-	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
+	want := "# Story 1: Terminal\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 3\n- **File:** " + xp.Inline(recordPath("feature-a/stories/S001.md")) + "\n\n## Acceptance criteria\n\n- [x] It moves.\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit: printed %q, error output %q, exit status %d; want %q, nothing and 0", edited, stderr, status, want)
 	}
@@ -592,7 +599,7 @@ func lines(texts []string) string {
 
 func projectWithAStory(t *testing.T, checkout, project string) core.Workspace {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -737,7 +744,7 @@ func TestAskingForHelpPrintsTheUsageOnTheStandardOutputWithExitStatusZero(t *tes
 		{[]string{"status", "--help"}, "usage: xp status [story|spike|bug] [flags] <number> <status>\n",
 			[]string{"-project", "-reason", "-findings", "-code", "-by"}},
 		{[]string{"delete", "--help"}, "usage: xp delete [story|spike|bug] [flags] <number>\n", []string{"-project", "-output"}},
-		{[]string{"use", "--help"}, "usage: xp use [flags] [<project>]\nMakes the project the default of this folder", []string{"-output"}},
+		{[]string{"use", "--help"}, "usage: xp use [flags] [<project>]\nMakes the project, with its organization, the default of this folder", []string{"-output"}},
 		{[]string{"recover", "--help"}, "usage: xp recover [story|spike|bug] [flags] <number> <status>\n", []string{"-project", "-output"}},
 	} {
 		stdout, stderr, status := runXP(t, checkout, help.args...)

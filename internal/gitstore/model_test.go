@@ -46,12 +46,12 @@ func chmod(t *testing.T, file string, mode os.FileMode) {
 
 func checkModel(t *testing.T, root, want string) {
 	t.Helper()
-	checkContent(t, root, "../../"+records.ModelFile, want)
+	checkContent(t, root, "../"+records.ModelFile, want)
 }
 
 func checkNewer(t *testing.T, err error, says ...string) {
 	t.Helper()
-	if _, isNewer := errors.AsType[records.Newer](err); !isNewer {
+	if _, isNewer := errors.AsType[records.OtherModel](err); !isNewer {
 		t.Fatalf("error = %v, want the records of a later model", err)
 	}
 	for _, part := range says {
@@ -62,26 +62,26 @@ func checkNewer(t *testing.T, err error, says ...string) {
 }
 
 func TestAWriteThatUsesALaterModelRaisesTheRecordsToItInTheSameCommit(t *testing.T) {
-	store, root := sample(t)
+	store, root := sampleOf(t, 0)
 
-	mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
+	mustWriteUsing(t, store, records.ModelMark{Version: 6, Release: "0.9.0"}, "tags", story, before+"tags\n")
 
 	checkCommits(t, root, "tags M "+story+" A "+records.ModelFile)
-	checkModel(t, root, "2\nxp 0.9.0\n")
+	checkModel(t, root, "6\nxp 0.9.0\n")
 	checkStatus(t, root, "")
 
-	for _, model := range []records.ModelMark{{Version: 1}, {Version: 2, Release: "0.9.1"}, {}} {
+	for _, model := range []records.ModelMark{{Version: 5}, {Version: 6, Release: "0.9.1"}, {}} {
 		mustWriteUsing(t, store, model, "more", story, before+"more "+model.Release+"\n")
 		checkCommits(t, root, "more M "+story)
 	}
-	checkModel(t, root, "2\nxp 0.9.0\n")
+	checkModel(t, root, "6\nxp 0.9.0\n")
 }
 
 func TestAWriteThatChangesNoRecordRaisesNoModel(t *testing.T) {
-	store, root := sample(t)
+	store, root := sampleOf(t, 0)
 	was := commits(t, root)
 
-	mustWriteUsing(t, store, records.ModelMark{Version: 2}, "nothing", story, before)
+	mustWriteUsing(t, store, records.ModelMark{Version: 6}, "nothing", story, before)
 
 	if now := commits(t, root); len(now) != len(was) {
 		t.Errorf("commits = %v, want none more", now)
@@ -89,31 +89,32 @@ func TestAWriteThatChangesNoRecordRaisesNoModel(t *testing.T) {
 	checkStatus(t, root, "")
 }
 
-func TestTheModelChangedByHandIsNotWrittenOver(t *testing.T) {
-	store, root := sample(t)
-	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "1\n")
+func TestTheModelTakenAwayByHandIsNotWrittenOver(t *testing.T) {
+	store, root := sampleOf(t, 6)
+	if err := os.Remove(filepath.Join(root, records.ModelFile)); err != nil {
+		t.Fatal(err)
+	}
 
-	err := writeUsing(store, records.ModelMark{Version: 2}, "tags", story, before+"tags\n")
+	err := writeUsing(store, records.ModelMark{Version: 6}, "tags", story, before+"tags\n")
 
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(root, records.ModelFile)) {
 		t.Errorf("Write() error = %v, want the file of the model named", err)
 	}
-	checkModel(t, root, "1\n")
 	checkContent(t, root, story, before)
 }
 
 func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
-	store, root := sample(t)
-	commitModelByHand(t, root, "6\nxp 0.10.0\n")
+	store, root := sampleOf(t, 0)
+	commitModelByHand(t, root, "7\nxp 0.10.0\n")
 	byHand(t, root, story, before+"by hand\n")
 	gittest.Git(t, root, "clean", "--quiet", "-fx", "--", hooksFile, markdownFile)
 	was, inFolder := commits(t, root), gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all", "--ignored")
 
-	written := write(store, "more", "sample/it01/S002.md", before)
+	written := write(store, "more", "sample/stories/S002.md", before)
 	_, prepared := store.Prepare()
 
 	for _, err := range []error{written, prepared} {
-		checkNewer(t, err, "the records in "+root+" are of model 6", "writes only up to model 5", "install xp 0.10.0 or a later release")
+		checkNewer(t, err, "the records in "+root+" are of model 7", "writes only up to model 6", "install xp 0.10.0 or a later release")
 	}
 	if now := commits(t, root); len(now) != len(was) {
 		t.Errorf("commits = %v, want none more", now)
@@ -125,20 +126,82 @@ func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
 		t.Errorf("Read() error = %v", err)
 	}
 	model, err := store.Model()
-	if err != nil || model != (records.ModelMark{Version: 6, Release: "0.10.0"}) {
+	if err != nil || model != (records.ModelMark{Version: 7, Release: "0.10.0"}) {
 		t.Errorf("Model() = %+v, %v, want version 5 of 0.10.0", model, err)
 	}
 }
 
-func TestAModelRaisedByADevelopmentBuildAsksForALaterRelease(t *testing.T) {
-	store, root := sample(t)
-	commitModelByHand(t, root, "6\n")
+const ofBefore = "are of model 5, which this xp does not read, so it changes nothing; before this version is used, " +
+	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
 
-	checkNewer(t, write(store, "more", story, before+"more\n"), "install a later release of xp, which writes model 6")
+func TestRecordsOfAModelOfBeforeAreNeitherReadNorWritten(t *testing.T) {
+	store, root := sampleOf(t, 0)
+	commitModelByHand(t, root, "5\nxp 0.23.0\n")
+	byHand(t, root, story, before+"by hand\n")
+	was, inFolder := commits(t, root), gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all", "--ignored")
+
+	written := write(store, "more", "sample/stories/S002.md", before)
+	_, prepared := store.Prepare()
+
+	read := store.Read(func(fs.FS) error { return nil })
+
+	for _, err := range []error{written, prepared, read} {
+		if err == nil || err.Error() != "the records in "+root+" "+ofBefore {
+			t.Errorf("error = %v, want the script that takes them to model 6", err)
+		}
+	}
+	if now := commits(t, root); len(now) != len(was) {
+		t.Errorf("commits = %v, want none more", now)
+	}
+	if now := gittest.Git(t, root, "status", "--porcelain", "--untracked-files=all", "--ignored"); now != inFolder {
+		t.Errorf("git status = %q, want the folder as it was, %q", now, inFolder)
+	}
+}
+
+func TestRecordsOfAModelOfBeforeOnTheRemoteAreNotJoinedWithWhatWaitsHere(t *testing.T) {
+	here, there, remote := twoHostsOf(t, 0)
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: 6}, "here", "sample/stories/S002.md", titled("here"))
+	gitstore.ModelsUpTo(t, 5)
+	mustWriteUsing(t, there.Store, records.ModelMark{Version: 5}, "there", story, titled("there"))
+	there.mustExchange(t)
+	gitstore.ModelsUpTo(t, 6)
+	was := gittest.Git(t, remote, "rev-parse", "main")
+
+	out := here.Exchange()
+
+	checkSays(t, out, 1, ofBefore)
+	checkContent(t, here.root, story, before)
+	if gittest.Git(t, remote, "rev-parse", "main") != was {
+		t.Error("something was sent")
+	}
+	if err := write(here.Store, "more", story, titled("more")); err == nil || !strings.Contains(err.Error(), ofBefore) {
+		t.Errorf("Write() error = %v, want the records of the remote refused", err)
+	}
+}
+
+func TestRecordsThatPassedToThisModelAreWrittenAndSentToARemoteThatHasOnlyTheOnesOfBefore(t *testing.T) {
+	gitstore.ModelsUpTo(t, 5)
+	here, _, remote := twoHostsOf(t, 5)
+	gitstore.ModelsUpTo(t, 6)
+	commitModelByHand(t, here.root, "6\n")
+
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: 6}, "after", story, titled("after"))
+	here.mustExchange(t)
+
+	if sent := gittest.Git(t, remote, "show", "main:"+records.ModelFile); sent != "6\n" {
+		t.Errorf("the remote has the model %q, want 6", sent)
+	}
+}
+
+func TestAModelRaisedByADevelopmentBuildAsksForALaterRelease(t *testing.T) {
+	store, root := sampleOf(t, 0)
+	commitModelByHand(t, root, "7\n")
+
+	checkNewer(t, write(store, "more", story, before+"more\n"), "install a later release of xp, which writes model 7")
 }
 
 func TestAFileOfTheModelThatCannotBeReadHoldsBackEveryWrite(t *testing.T) {
-	store, root := sample(t)
+	store, root := sampleOf(t, 0)
 	commitModelByHand(t, root, "two\n")
 
 	err := write(store, "more", story, before+"more\n")
@@ -151,18 +214,18 @@ func TestAFileOfTheModelThatCannotBeReadHoldsBackEveryWrite(t *testing.T) {
 	}
 }
 
-func TestWithoutItsFileTheRecordsAreOfTheFirstModel(t *testing.T) {
-	store, _ := sample(t)
+func TestWithoutItsFileTheRecordsAreOfNoModel(t *testing.T) {
+	store, _ := sampleOf(t, 0)
 
-	if model, err := store.Model(); err != nil || model != records.FirstModel {
-		t.Errorf("Model() = %+v, %v, want the first", model, err)
+	if model, err := store.Model(); err != nil || model != (records.ModelMark{}) {
+		t.Errorf("Model() = %+v, %v, want none", model, err)
 	}
 }
 
 func TestTheModelRaisedHereDoesNotTakeTheAcceptedHooksForOthers(t *testing.T) {
 	store, _, _ := withHooks(t)
 
-	mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
+	mustWriteUsing(t, store, records.ModelMark{Version: 6, Release: "0.9.0"}, "tags", story, before+"tags\n")
 	mustWrite(t, store, "more", story, before+"more\n")
 
 	if shown, err := store.ShowHooks(); err != nil || shown.Changes != "" {
@@ -174,7 +237,7 @@ func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 	// What is not a model, as xp writes it, may be a program that a hook runs.
 	changes := map[string]func(t *testing.T, root string){
 		"not a model":      func(t *testing.T, root string) { commitModelByHand(t, root, "run()\n") },
-		"no release after": func(t *testing.T, root string) { commitModelByHand(t, root, "2\nxp x; touch pwned\n") },
+		"no release after": func(t *testing.T, root string) { commitModelByHand(t, root, "6\nxp x; touch pwned\n") },
 		"a program": func(t *testing.T, root string) {
 			gittest.Git(t, root, "update-index", "--chmod=+x", records.ModelFile)
 			chmod(t, filepath.Join(root, records.ModelFile), 0o755)
@@ -191,7 +254,7 @@ func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
 			store, root, _ := withHooks(t)
-			mustWriteUsing(t, store, records.ModelMark{Version: 2, Release: "0.9.0"}, "tags", story, before+"tags\n")
+			mustWriteUsing(t, store, records.ModelMark{Version: 6, Release: "0.9.0"}, "tags", story, before+"tags\n")
 
 			change(t, root)
 
@@ -203,17 +266,17 @@ func TestAFileOfTheModelThatXPWouldNotWriteIsAFileOfTheHooks(t *testing.T) {
 }
 
 func TestTheRecordsOfALaterModelOnTheRemoteAreBroughtAndNothingElse(t *testing.T) {
-	here, there, remote := twoHosts(t)
-	gitstore.ModelsUpTo(t, 6)
-	mustWriteUsing(t, there.Store, records.ModelMark{Version: 6, Release: "0.10.0"}, "later", story, titled("later"))
+	here, there, remote := twoHostsOf(t, 0)
+	gitstore.ModelsUpTo(t, 7)
+	mustWriteUsing(t, there.Store, records.ModelMark{Version: 7, Release: "0.10.0"}, "later", story, titled("later"))
 	there.mustExchange(t)
-	gitstore.ModelsUpTo(t, 5)
+	gitstore.ModelsUpTo(t, 6)
 
 	here.mustExchange(t)
 
 	checkContent(t, here.root, story, titled("later"))
-	checkModel(t, here.root, "6\nxp 0.10.0\n")
-	checkNewer(t, write(here.Store, "more", "sample/it01/S002.md", titled("more")), "model 6")
+	checkModel(t, here.root, "7\nxp 0.10.0\n")
+	checkNewer(t, write(here.Store, "more", "sample/stories/S002.md", titled("more")), "model 7")
 	if out := here.mustExchange(t); out.Sent != 0 {
 		t.Errorf("Exchange() = %+v, want nothing sent", out)
 	}
@@ -221,95 +284,58 @@ func TestTheRecordsOfALaterModelOnTheRemoteAreBroughtAndNothingElse(t *testing.T
 }
 
 func TestWhatWaitsHereIsNotJoinedWithRecordsOfALaterModel(t *testing.T) {
-	here, there, remote := twoHosts(t)
-	mustWrite(t, here.Store, "here", "sample/it01/S002.md", titled("here"))
-	gitstore.ModelsUpTo(t, 6)
-	mustWriteUsing(t, there.Store, records.ModelMark{Version: 6, Release: "0.10.0"}, "later", story, titled("later"))
+	here, there, remote := twoHostsOf(t, 0)
+	mustWrite(t, here.Store, "here", "sample/stories/S002.md", titled("here"))
+	gitstore.ModelsUpTo(t, 7)
+	mustWriteUsing(t, there.Store, records.ModelMark{Version: 7, Release: "0.10.0"}, "later", story, titled("later"))
 	there.mustExchange(t)
-	gitstore.ModelsUpTo(t, 5)
+	gitstore.ModelsUpTo(t, 6)
 	was := gittest.Git(t, remote, "rev-parse", "main")
 
 	out := here.Exchange()
 
-	checkSays(t, out, 1, "are of model 6", "install xp 0.10.0 or a later release")
+	checkSays(t, out, 1, "are of model 7", "install xp 0.10.0 or a later release")
 	checkContent(t, here.root, story, before)
 	if gittest.Git(t, remote, "rev-parse", "main") != was {
 		t.Error("something was sent")
 	}
-	checkNewer(t, write(here.Store, "more", "sample/it01/S002.md", titled("more")), "model 6")
+	checkNewer(t, write(here.Store, "more", "sample/stories/S002.md", titled("more")), "model 7")
 }
 
-func TestTheJoinOfTwoHostsKeepsTheLaterModel(t *testing.T) {
-	gitstore.ModelsUpTo(t, 6)
-	for name, models := range map[string][2]records.ModelMark{
-		"later there":      {{Version: 2, Release: "0.9.0"}, {Version: 6, Release: "0.10.0"}},
-		"later here":       {{Version: 6, Release: "0.10.0"}, {Version: 2, Release: "0.9.0"}},
-		"the same, by two": {{Version: 2, Release: "0.9.1"}, {Version: 2, Release: "0.9.0"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			here, there, _ := twoHosts(t)
-			mustWriteUsing(t, there.Store, models[1], "there", story, titled("there"))
-			there.mustExchange(t)
-			mustWriteUsing(t, here.Store, models[0], "here", "sample/it01/S002.md", titled("here"))
+func TestTheJoinOfTwoHostsThatRaisedTheModelKeepsOneRelease(t *testing.T) {
+	here, there, _ := twoHostsOf(t, 0)
+	mustWriteUsing(t, there.Store, records.ModelMark{Version: 6, Release: "0.9.0"}, "there", story, titled("there"))
+	there.mustExchange(t)
+	mustWriteUsing(t, here.Store, records.ModelMark{Version: 6, Release: "0.9.1"}, "here", "sample/stories/S002.md", titled("here"))
 
-			here.mustExchange(t)
-			there.mustExchange(t)
+	here.mustExchange(t)
+	there.mustExchange(t)
 
-			want := models[0]
-			if models[1].Version > want.Version {
-				want = models[1]
-			}
-			checkSame(t, here, there)
-			checkModel(t, here.root, string(want.Content()))
-		})
-	}
+	checkSame(t, here, there)
+	checkModel(t, here.root, "6\nxp 0.9.1\n")
 }
 
-const insane = "---\ntitle: a\nstatus: pending\npriority: insane\n---\n\n## Acceptance criteria\n\na\n"
+const insane = "---\nstatus: pending\niteration: 1\npriority: insane\n---\n# a\n\n## Acceptance criteria\n\na\n"
 
-func TestAChangeByHandThatUsesALaterModelRaisesTheRecordsToItInItsCommit(t *testing.T) {
-	store, root := sample(t)
+func TestAChangeByHandRaisesTheRecordsToItInItsCommit(t *testing.T) {
+	store, root := sampleOf(t, 0)
 	byHand(t, root, story, insane)
 
-	mustWrite(t, store.OfRelease("0.17.0"), "another", "sample/it01/S002.md", before)
+	mustWrite(t, store.OfRelease("0.17.0"), "another", "sample/stories/S002.md", before)
 
-	checkCommits(t, root, "another A sample/it01/S002.md", "sample it01: S001 changed by hand M "+story+" A "+records.ModelFile)
-	checkModel(t, root, "3\nxp 0.17.0\n")
+	checkCommits(t, root, "another A sample/stories/S002.md", "sample it01: S001 changed by hand M "+story+" A "+records.ModelFile)
+	checkModel(t, root, "6\nxp 0.17.0\n")
 	checkStatus(t, root, "")
 }
 
-func TestASettingByHandThatALaterModelBroughtRaisesTheRecordsToIt(t *testing.T) {
-	store, root := sample(t)
-	byHand(t, root, "sample/project.md", "---\nworktrees: none\n---\n")
-
-	mustWrite(t, store, "another", "sample/it01/S002.md", before)
-
-	checkModel(t, root, "3\n")
-}
-
-func TestAChangeByHandThatUsesNothingNewLeavesTheModelAsItIs(t *testing.T) {
-	store, root := sample(t)
-	byHand(t, root, story, titled("by hand"))
-	was := len(commits(t, root))
-
-	mustWrite(t, store, "another", "sample/it01/S002.md", before)
-
-	if now := commits(t, root); len(now) != was+2 || strings.Contains(strings.Join(now, "\n"), records.ModelFile) {
-		t.Errorf("commits =\n%s\nwant two more, and none with the model", strings.Join(now, "\n"))
-	}
-	if model, err := store.Model(); err != nil || model != records.FirstModel {
-		t.Errorf("Model() = %+v, %v, want the first", model, err)
-	}
-}
-
-func TestAChangeByHandThatUsesALaterModelIsSentWithIt(t *testing.T) {
-	here, there, _ := twoHosts(t)
+func TestAChangeByHandIsSentWithTheModel(t *testing.T) {
+	here, there, _ := twoHostsOf(t, 0)
 	byHand(t, here.root, story, insane)
 
 	here.mustExchange(t)
 	there.mustExchange(t)
 
-	checkModel(t, there.root, "3\n")
+	checkModel(t, there.root, "6\n")
 	checkContent(t, there.root, story, insane)
 }
 
@@ -317,19 +343,19 @@ func TestAModelWrittenByHandIsCommittedWithTheRecordThatNeedsIt(t *testing.T) {
 	for name, write := range map[string]func(t *testing.T, here host){
 		"changed by hand, before a write": func(t *testing.T, here host) {
 			byHand(t, here.root, story, insane)
-			mustWrite(t, here.Store, "another", "sample/it01/S002.md", before)
+			mustWrite(t, here.Store, "another", "sample/stories/S002.md", before)
 		},
 		"changed by hand, before an exchange": func(t *testing.T, here host) {
 			byHand(t, here.root, story, insane)
 			here.mustExchange(t)
 		},
 		"written by xp": func(t *testing.T, here host) {
-			mustWriteUsing(t, here.Store, records.ModelMark{Version: 3}, "insane", story, insane)
+			mustWriteUsing(t, here.Store, records.ModelMark{Version: 6}, "insane", story, insane)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			here, _, _ := twoHosts(t)
-			gittest.WriteFile(t, filepath.Join(here.root, records.ModelFile), "3\n")
+			here, _, _ := twoHostsOf(t, 0)
+			gittest.WriteFile(t, filepath.Join(here.root, records.ModelFile), "6\n")
 
 			write(t, here)
 
@@ -340,15 +366,15 @@ func TestAModelWrittenByHandIsCommittedWithTheRecordThatNeedsIt(t *testing.T) {
 			if got := gittest.Git(t, here.root, "show", "--name-only", "--format=", commit); !strings.Contains(got, story) {
 				t.Errorf("the commit of the model has %q, want the record that needs it too", got)
 			}
-			checkModel(t, here.root, "3\n")
+			checkModel(t, here.root, "6\n")
 			checkStatus(t, here.root, "")
 		})
 	}
 }
 
 func TestAModelWrittenByHandThatNoRecordNeedsStaysAsItIs(t *testing.T) {
-	store, root := sample(t)
-	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "3\n")
+	store, root := sampleOf(t, 0)
+	gittest.WriteFile(t, filepath.Join(root, records.ModelFile), "6\n")
 
 	mustWrite(t, store, "change", story, titled("changed"))
 
@@ -357,11 +383,11 @@ func TestAModelWrittenByHandThatNoRecordNeedsStaysAsItIs(t *testing.T) {
 }
 
 func TestTheModelIsNotLeftRaisedWhenTheChangeByHandCannotBeCommitted(t *testing.T) {
-	store, root := sample(t)
+	store, root := sampleOf(t, 0)
 	byHand(t, root, story, insane)
 	gittest.BeforeGit(t, "commit --quiet", standin.Fail("it failed\n", 1))
 
-	err := write(store, "another", "sample/it01/S002.md", before)
+	err := write(store, "another", "sample/stories/S002.md", before)
 
 	if err == nil || !strings.Contains(err.Error(), "it failed") {
 		t.Errorf("Write() error = %v, want what git said", err)
@@ -373,8 +399,8 @@ func TestTheModelIsNotLeftRaisedWhenTheChangeByHandCannotBeCommitted(t *testing.
 }
 
 func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
-	const byHandWithRelease = "3\nxp 0.99.0\n"
-	later := records.ModelMark{Version: 3, Release: "0.17.0"}
+	const byHandWithRelease = "6\nxp 0.99.0\n"
+	later := records.ModelMark{Version: 6, Release: "0.17.0"}
 	other := func(t *testing.T, store gitstore.Store) { mustWrite(t, store, "other", secondStory, before) }
 	insaneByXP := func(t *testing.T, store gitstore.Store) {
 		mustWriteUsing(t, store, later, "insane", story, insane)
@@ -386,15 +412,15 @@ func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
 		// Which commit raises it, of all that has the file of the model.
 		commit string
 	}{
-		"by what xp writes": {nil, insaneByXP, "3\nxp 0.17.0\n", "insane M " + story + " A " + records.ModelFile},
+		"by what xp writes": {nil, insaneByXP, "6\nxp 0.17.0\n", "insane M " + story + " A " + records.ModelFile},
 		"by what was changed by hand": {
-			map[string]string{story: insane}, other, "3\nxp 0.17.0\n", "sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
+			map[string]string{story: insane}, other, "6\nxp 0.17.0\n", "sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
 		},
 		"written by hand, for what xp writes": {
-			map[string]string{"../../" + records.ModelFile: byHandWithRelease}, insaneByXP, byHandWithRelease, "insane M " + story + " A " + records.ModelFile,
+			map[string]string{"../" + records.ModelFile: byHandWithRelease}, insaneByXP, byHandWithRelease, "insane M " + story + " A " + records.ModelFile,
 		},
 		"written by hand, for what was changed by hand": {
-			map[string]string{story: insane, "../../" + records.ModelFile: byHandWithRelease}, other, byHandWithRelease,
+			map[string]string{story: insane, "../" + records.ModelFile: byHandWithRelease}, other, byHandWithRelease,
 			"sample it01: S001 changed by hand M " + story + " A " + records.ModelFile,
 		},
 		"by a new project": {nil, func(t *testing.T, store gitstore.Store) {
@@ -405,11 +431,11 @@ func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		}, "3\nxp 0.17.0\n", "third: created A third/project.md A " + records.ModelFile},
+		}, "6\nxp 0.17.0\n", "third: created A third/project.md A " + records.ModelFile},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gittest.HereAndOnWindows(t, func(t *testing.T) {
-				store, root, _ := withHooks(t)
+				store, root, _ := withHooksOf(t, 0)
 				for file, content := range test.byHand {
 					byHand(t, root, file, content)
 				}
@@ -424,7 +450,7 @@ func TestTheModelIsRaisedInTheCommitThatNeedsItAlsoWithTheHooks(t *testing.T) {
 					t.Errorf("git has the model %q, want %q", got, test.model)
 				}
 				checkStatus(t, root, "")
-				mustWrite(t, store, "the next one", "sample/it01/S003.md", before)
+				mustWrite(t, store, "the next one", "sample/stories/S003.md", before)
 			})
 		})
 	}
@@ -442,8 +468,8 @@ func commitsOfTheModel(t *testing.T, root string) []string {
 }
 
 func TestTwoProjectsThatRaiseTheModelAtTheSameTimeRaiseItOnce(t *testing.T) {
-	store, root, preCommit := twoProjects(t)
-	later := records.ModelMark{Version: 3, Release: "0.17.0"}
+	store, root, preCommit := twoProjectsOf(t, 0)
+	later := records.ModelMark{Version: 6, Release: "0.17.0"}
 	var ofOther error
 	var isSecond atomic.Bool
 	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) {
@@ -462,9 +488,102 @@ func TestTwoProjectsThatRaiseTheModelAtTheSameTimeRaiseItOnce(t *testing.T) {
 		t.Fatalf("Write() error = %v", err)
 	}
 	checkCommits(t, root, "sample M "+story, "other M "+storyOfOther+" A "+records.ModelFile)
-	checkModel(t, root, "3\nxp 0.17.0\n")
+	checkModel(t, root, "6\nxp 0.17.0\n")
 	checkStatus(t, root, "")
 	if err := store.RefuseOtherHooks(); err != nil {
 		t.Errorf("RefuseOtherHooks() = %v, want the hooks still accepted", err)
+	}
+}
+
+const withNoMark = "are of model 1, which this xp does not read, so it changes nothing; before this version is used, " +
+	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
+
+// recordsWithNoMark commits records in the form of before, as the releases that wrote no file of the model left them.
+func recordsWithNoMark(t *testing.T, root string) {
+	t.Helper()
+	gittest.WriteFile(t, filepath.Join(root, "acme/shop/web/project.md"), "---\nrepository: git@example.com:acme/shop.git\n---\n")
+	gittest.WriteFile(t, filepath.Join(root, "acme/shop/web/it01/S001.md"), before)
+	gittest.Git(t, root, "add", "--all")
+	gittest.Git(t, root, "-c", "user.name=me", "-c", "user.email=me@localhost", "commit", "--quiet", "--message", "of before")
+}
+
+func TestRecordsWithNoMarkInTheFormOfBeforeAreNeitherReadNorWritten(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	root := filepath.Join(t.TempDir(), "records")
+	gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+	recordsWithNoMark(t, root)
+	store := gitstore.New(root, "projects", "")
+
+	written := write(store, "create", story, before)
+	_, prepared := store.Prepare()
+	read := store.Read(func(fs.FS) error { return nil })
+
+	for _, err := range []error{written, prepared, read} {
+		if err == nil || err.Error() != "the records in "+root+" "+withNoMark {
+			t.Errorf("error = %v, want the script that takes them to model 6", err)
+		}
+	}
+	if now := commits(t, root); len(now) != 1 {
+		t.Errorf("commits = %v, want none more", now)
+	}
+	checkStatus(t, root, "")
+}
+
+func TestRecordsWithNoMarkInTheFormOfBeforeOnTheRemoteAreNotWrittenOver(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for _, isFetched := range []bool{true, false} {
+		folder := t.TempDir()
+		remote, old, root := filepath.Join(folder, "remote"), filepath.Join(folder, "old"), filepath.Join(folder, "records")
+		gittest.Git(t, "", "init", "--quiet", "--bare", "--initial-branch=main", remote)
+		gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", old)
+		recordsWithNoMark(t, old)
+		gittest.Git(t, old, "push", "--quiet", remote, "main")
+		was := gittest.Git(t, remote, "rev-parse", "main")
+		gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+		gittest.Git(t, root, "remote", "add", "origin", remote)
+		if isFetched {
+			gittest.Git(t, root, "fetch", "--quiet", "origin")
+		}
+		store := gitstore.New(root, "projects", remote)
+
+		err := write(store, "create", story, before)
+		out := store.Sync()
+
+		if isFetched && (err == nil || !strings.Contains(err.Error(), withNoMark)) {
+			t.Errorf("Write() error = %v, want the records of the remote refused", err)
+		}
+		if !isFetched && !strings.Contains(out.Reason, withNoMark) {
+			t.Errorf("Sync() = %+v, want the records of the remote refused", out)
+		}
+		if err := write(store, "more", "sample/stories/S002.md", before); err == nil || !strings.Contains(err.Error(), withNoMark) {
+			t.Errorf("Write() error = %v after the sync, want the records of before refused", err)
+		}
+		if gittest.Git(t, remote, "rev-parse", "main") != was {
+			t.Error("something was sent")
+		}
+	}
+}
+
+func TestNewRecordsWithNoMarkYetAreWritten(t *testing.T) {
+	store, root := sampleOf(t, 0)
+	// The code of a spike may have a file of any name.
+	byHand(t, root, "sample/spikes/K001/README.md", spikeText)
+	byHand(t, root, "sample/spikes/K001/docs/project.md", "of the code\n")
+
+	mustWriteUsing(t, store, records.ModelMark{Version: 6}, "tags", story, before+"tags\n")
+
+	checkModel(t, root, "6\n")
+}
+
+func TestAProjectOfBeforeInARepositoryNamedAsAFolderOfThisModelIsNotTakenForCode(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	root := filepath.Join(t.TempDir(), "records")
+	gittest.Git(t, "", "init", "--quiet", "--initial-branch=main", root)
+	gittest.WriteFile(t, filepath.Join(root, "acme/spikes/K001/project.md"), "---\nrepository: git.example.com/acme/spikes\n---\n")
+
+	err := write(gitstore.New(root, "projects", ""), "create", story, before)
+
+	if err == nil || !strings.Contains(err.Error(), withNoMark) {
+		t.Errorf("Write() error = %v, want the records of before refused", err)
 	}
 }

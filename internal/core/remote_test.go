@@ -36,7 +36,7 @@ func (h hosts) on(t *testing.T, name string) core.Workspace {
 	gittest.UseHome(t, h.homes[name])
 	t.Setenv("XP_HOST", name)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h.homes[name], ".config"))
-	configure(t, fmt.Sprintf("remote = %q\n", h.remote))
+	configure(t, fmt.Sprintf("[organizations.acme]\nremote = %q\n", h.remote))
 	return openWorkspace(t, h.checkout)
 }
 
@@ -77,7 +77,7 @@ func TestTheRecordsOfOneHostArriveInAnotherThatHasNone(t *testing.T) {
 
 func TestAProjectThatReachedTheRemoteRightAfterTheLastLookIsFound(t *testing.T) {
 	h := newHosts(t)
-	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "create one first")
+	checkRefused(t, "ReadBacklog() with an empty remote", errorOf(h.on(t, "here").ReadBacklog("")), "; create one")
 	createProject(t, h.on(t, "there"), "sample")
 
 	if backlog := readBacklog(t, h.on(t, "here")); backlog.Project != "sample" {
@@ -93,7 +93,7 @@ func TestAProjectNamedByTheVariableOrTheDefaultIsLookedForAgainBeforeItIsRefused
 			if _, err := here.UseProject(label); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp", "acme")); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -172,7 +172,7 @@ func TestACallThatChoseBeforeAnotherSettledTheSessionIsOfTheProjectOfTheSession(
 			var session core.Session
 			first := withDefault("alpha").InSession(&session)
 			// A project that has to be fetched leaves time between the choice of a write and what the session keeps.
-			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp")); err != nil {
+			if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local", "share", "xp", "acme")); err != nil {
 				t.Fatal(err)
 			}
 			h.remote = filepath.Join(t.TempDir(), "records.git")
@@ -180,7 +180,7 @@ func TestACallThatChoseBeforeAnotherSettledTheSessionIsOfTheProjectOfTheSession(
 			second := withDefault("beta").InSession(&session)
 			createProject(t, h.on(t, "there"), "alpha")
 			h.on(t, "here")
-			first, err := first.Again()
+			first, err := first.Again("")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -430,11 +430,11 @@ func TestAConflictIsSaidByEachCommandAndSolvedBySync(t *testing.T) {
 	checkNotices(t, here, "story 1 of sample", "run xp sync")
 
 	synced, err := here.Sync()
-	if err != nil || len(synced.Conflicts) != 1 || synced.Conflicts[0] != pathOf("sample/it01/S001.md") {
+	if err != nil || len(synced.Conflicts) != 1 || synced.Conflicts[0] != pathOf("sample/stories/S001.md") {
 		t.Fatalf("Sync() = %+v, %v, want the file in conflict", synced, err)
 	}
-	replaceByHand(t, "sample/it01/S001.md", "<<<<<<< this host\ntitle: here\n=======\n", "")
-	replaceByHand(t, "sample/it01/S001.md", ">>>>>>> another host\n", "")
+	replaceByHand(t, "sample/stories/S001.md", "<<<<<<< this host\n# here\n=======\n", "")
+	replaceByHand(t, "sample/stories/S001.md", ">>>>>>> another host\n", "")
 	if synced, err := here.Sync(); err != nil || !strings.Contains(strings.Join(synced.Done, "|"), "the merge was concluded") {
 		t.Errorf("Sync() = %+v, %v, want the merge concluded", synced, err)
 	}

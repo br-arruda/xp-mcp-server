@@ -16,6 +16,7 @@ import (
 
 	"github.com/br-arruda/xp-mcp-server/internal/editor"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
+	"github.com/br-arruda/xp-mcp-server/internal/records"
 	"github.com/br-arruda/xp-mcp-server/internal/userhome"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -24,37 +25,57 @@ import (
 type Place struct{ Folder, Remote string }
 
 type Config struct {
-	general  Place
-	projects map[string]Place
-	Programs program.Choice
+	folder              string
+	remotes             map[string]string
+	DefaultOrganization string
+	Programs            program.Choice
 	// Editor has no program when the person named none.
 	Editor editor.Editor
 	// Hooks has, by the folder of a repository of records, whether the person accepted its hooks on this host.
 	Hooks map[string]bool
 }
 
-func (c Config) Of(repository, project string) Place {
-	if place, hasItsOwn := c.projects[repository+"/"+project]; hasItsOwn {
-		return place
-	}
-	return c.general
+func (c Config) Of(organization string) Place {
+	return Place{Folder: filepath.Join(c.folder, filepath.FromSlash(organization)), Remote: c.remotes[organization]}
 }
 
-// AllOf answers, each once, the places where a project of the repository may be.
-func (c Config) AllOf(repository string) []Place {
-	places := []Place{c.general}
-	for _, name := range slices.Sorted(maps.Keys(c.projects)) {
-		place := c.projects[name]
-		if inRepository, _ := splitName(name); inRepository == repository && !slices.Contains(places, place) {
-			places = append(places, place)
+// RefuseRecordsOfBefore is for before anything is read or created. Before each organization had a repository of its own, the
+// folder of all of them was one, and a repository made inside it would take and send its files as if they were new.
+func (c Config) RefuseRecordsOfBefore() error {
+	for _, name := range []string{".git", records.ModelFile} {
+		if _, err := os.Lstat(filepath.Join(c.folder, name)); err == nil {
+			return fmt.Errorf("the records in %s are of before the model by organization, because that folder itself has %s, so xp reads and changes nothing; "+
+				"move that folder away first, and %s", c.folder, name, howToPass)
 		}
 	}
-	return places
+	return nil
 }
 
-func splitName(name string) (repository, project string) {
-	last := max(strings.LastIndex(name, "/"), 0)
-	return name[:last], strings.TrimPrefix(name[last:], "/")
+const howToPass = "pass its records to the new model by scripts/passage.nu of the repository of xp, as https://github.com/br-arruda/xp-mcp-server#records-of-before explains"
+
+func (c Config) Organizations() ([]string, error) {
+	entries, err := os.ReadDir(c.folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if _, notThere := os.Stat(filepath.Join(c.folder, entry.Name(), ".git", "HEAD")); notThere == nil && RefuseOrganization(entry.Name()) == nil {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, err
+}
+
+// With a name such as ../acme, the records would be looked for out of the folder of all of them.
+func RefuseOrganization(name string) error {
+	impossible := func(part string) bool {
+		return part == "" || strings.HasPrefix(part, ".") || strings.TrimSpace(part) != part
+	}
+	if strings.ContainsAny(name, `\:`) || slices.ContainsFunc(strings.Split(name, "/"), impossible) {
+		return fmt.Errorf("%q is not the name of an organization; write it as the origin of a repository has it, such as acme in git@example.com:acme/shop.git", name)
+	}
+	return nil
 }
 
 // wholePath says how a whole path starts on the system of this host, and aGit is a whole path of git there, in TOML.
@@ -67,11 +88,10 @@ var wholePath, aGit = func() (string, string) {
 
 var example = `write it as in:
 folder = "~/records"
-remote = "git@example.com:acme/records.git"
+default-organization = "acme"
 
-[projects."acme/repo/sample"]
-folder = "~/other-records"
-remote = "git@example.com:acme/other-records.git"
+[organizations.acme]
+remote = "git@example.com:acme/records.git"
 
 [programs]
 git = ` + aGit + `
@@ -81,15 +101,15 @@ command = "code"
 args = ["--wait"]
 
 [hooks]
-"~/records" = true`
+"~/records/acme" = true`
 
 type document[Folder, Remote, Program, Command any] struct {
-	Folder   Folder                           `toml:"folder"`
-	Remote   Remote                           `toml:"remote"`
-	Projects map[string]entry[Folder, Remote] `toml:"projects"`
-	Programs programs[Program]                `toml:"programs"`
-	Editor   *editorTable[Command]            `toml:"editor"`
-	Hooks    map[string]bool                  `toml:"hooks"`
+	Folder              Folder                          `toml:"folder"`
+	DefaultOrganization string                          `toml:"default-organization"`
+	Organizations       map[string]organization[Remote] `toml:"organizations"`
+	Programs            programs[Program]               `toml:"programs"`
+	Editor              *editorTable[Command]           `toml:"editor"`
+	Hooks               map[string]bool                 `toml:"hooks"`
 }
 
 type editorTable[Command any] struct {
@@ -106,8 +126,7 @@ type programs[Program any] struct {
 	Declined  []Program `toml:"declined"`
 }
 
-type entry[Folder, Remote any] struct {
-	Folder Folder `toml:"folder"`
+type organization[Remote any] struct {
 	Remote Remote `toml:"remote"`
 }
 
@@ -267,7 +286,11 @@ func withPlace(file string, err error, whatToWrite string) error {
 	text := strings.TrimPrefix(err.Error(), "toml: ")
 	if unknown, isUnknown := errors.AsType[*toml.StrictMissingError](err); isUnknown {
 		err = &unknown.Errors[0]
-		text = fmt.Sprintf("the key %q is unknown", strings.Join(unknown.Errors[0].Key(), "."))
+		key := unknown.Errors[0].Key()
+		text = fmt.Sprintf("the key %q is unknown", strings.Join(key, "."))
+		if key[0] == "remote" || key[0] == "projects" {
+			text += ", because it is of before the model by organization; if this machine has records of then, " + howToPass
+		}
 	}
 	if placed, hasPlace := errors.AsType[*toml.DecodeError](err); hasPlace {
 		line, _ := placed.Position()
@@ -280,45 +303,17 @@ func placesIn(written document[givenFolder, givenRemote, givenProgram, givenComm
 	if written.Folder.text == "" {
 		written.Folder.text = "~/.local/share/xp"
 	}
-	found := Config{general: Place{Folder: written.Folder.in(home), Remote: written.Remote.text}, projects: map[string]Place{}}
-	// A repository has one origin, whoever of its projects says it.
-	remotes := map[string]string{found.general.Folder: found.general.Remote}
-	for _, name := range slices.Sorted(maps.Keys(written.Projects)) {
-		given := written.Projects[name]
-		if err := refuseName(name); err != nil {
-			return Config{}, err
+	found := Config{folder: written.Folder.in(home), remotes: map[string]string{}, DefaultOrganization: written.DefaultOrganization}
+	if found.DefaultOrganization != "" {
+		if err := RefuseOrganization(found.DefaultOrganization); err != nil {
+			return Config{}, fmt.Errorf("default-organization: %w", err)
 		}
-		if given.Folder.text == "" {
-			if given.Remote.text != "" {
-				return Config{}, fmt.Errorf("the project %q has a remote and no folder; write the folder of the repository that has this remote", name)
-			}
-			continue
-		}
-		folder := given.Folder.in(home)
-		if known := remotes[folder]; known != "" && given.Remote.text != "" && known != given.Remote.text {
-			return Config{}, fmt.Errorf("the folder %s has two remotes, one of them in the project %q; write the same remote, or another folder", folder, name)
-		}
-		if given.Remote.text != "" {
-			remotes[folder] = given.Remote.text
-		}
-		found.projects[name] = Place{Folder: folder}
 	}
-	found.general.Remote = remotes[found.general.Folder]
-	for name, place := range found.projects {
-		found.projects[name] = Place{Folder: place.Folder, Remote: remotes[place.Folder]}
+	for _, name := range slices.Sorted(maps.Keys(written.Organizations)) {
+		if err := RefuseOrganization(name); err != nil {
+			return Config{}, fmt.Errorf("the table [organizations]: %w", err)
+		}
+		found.remotes[name] = written.Organizations[name].Remote.text
 	}
 	return found, nil
-}
-
-// A name that no repository can have would be as none, and the project would go to the general place.
-func refuseName(name string) error {
-	repository, _ := splitName(name)
-	impossible := func(part string) bool {
-		return part == "" || strings.HasPrefix(part, ".") || strings.Contains(part, `\`) || strings.TrimSpace(part) != part
-	}
-	if !strings.Contains(repository, "/") || slices.ContainsFunc(strings.Split(name, "/"), impossible) ||
-		strings.Contains(repository, ":") || strings.HasSuffix(repository, ".git") {
-		return fmt.Errorf(`the project %q is not named by its whole name; write [projects."<organization>/<repository>/<project>"]`, name)
-	}
-	return nil
 }

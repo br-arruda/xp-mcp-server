@@ -36,7 +36,7 @@ func TestWriterProcess(t *testing.T) {
 	if root == "" {
 		t.Skip("run only by the tests that need another process")
 	}
-	store := gitstore.New(root, "acme/repo", "").Doing("xp edit").WithHooks(os.Getenv(writerHooks) != "")
+	store := gitstore.New(root, "projects", "").Doing("xp edit").WithHooks(os.Getenv(writerHooks) != "")
 	name, _, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	_, count, _ := strings.Cut(os.Getenv("GITSTORE_TEST_WRITES"), ":")
 	writes, err := strconv.Atoi(count)
@@ -46,11 +46,8 @@ func TestWriterProcess(t *testing.T) {
 	for n := range writes {
 		line := fmt.Sprintf("- %s %d\n", name, n)
 		plan := func(tree fs.FS) (gitstore.Change, error) {
-			if path, moves := strings.CutPrefix(name, "move "); moves {
-				return moveToTheOther(tree, path, line)
-			}
 			var change gitstore.Change
-			for _, path := range []string{story, "sample/it01/S002.md"} {
+			for _, path := range []string{story, "sample/stories/S002.md"} {
 				content, err := fs.ReadFile(tree, path)
 				if err != nil {
 					return change, err
@@ -65,22 +62,6 @@ func TestWriterProcess(t *testing.T) {
 		}
 		fmt.Print("written " + line)
 	}
-}
-
-// The path is the one of the file of the record inside the iteration where it is now.
-func moveToTheOther(tree fs.FS, file, line string) (gitstore.Change, error) {
-	file, _, _ = strings.Cut(file, " ")
-	from, to := "sample/it01/", "sample/it02/"
-	content, err := fs.ReadFile(tree, from+file)
-	if errors.Is(err, fs.ErrNotExist) {
-		from, to = to, from
-		content, err = fs.ReadFile(tree, from+file)
-	}
-	moved, _, _ := strings.Cut(file, "/")
-	return gitstore.Change{
-		Message: line, Moves: []records.Move{{From: from + moved, To: to + moved}},
-		Files: []records.File{{Path: to + file, Content: append(content, line...)}},
-	}, err
 }
 
 func writerProcess(root, name string, writes int) (*exec.Cmd, *bytes.Buffer) {
@@ -104,8 +85,8 @@ func accepted(output string) []string {
 
 func checkHolds(t *testing.T, root string, lines []string) {
 	t.Helper()
-	for _, path := range []string{story, "sample/it01/S002.md"} {
-		content, err := os.ReadFile(filepath.Join(root, "acme/repo", path))
+	for _, path := range []string{story, "sample/stories/S002.md"} {
+		content, err := os.ReadFile(filepath.Join(root, "projects", path))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +102,7 @@ func checkHolds(t *testing.T, root string, lines []string) {
 
 func TestProcessesThatWriteAtOnceLoseNothing(t *testing.T) {
 	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	mustWrite(t, store, "create story", "sample/stories/S002.md", before)
 	const each = 15
 	var lines []string
 	first, firstOutput := writerProcess(root, "first", each)
@@ -143,7 +124,7 @@ func TestProcessesThatWriteAtOnceLoseNothing(t *testing.T) {
 
 func TestACommandKilledAtAnyMomentLosesNothingAndTheNextOneGoesOn(t *testing.T) {
 	store, root := sample(t)
-	mustWrite(t, store, "create story", "sample/it01/S002.md", before)
+	mustWrite(t, store, "create story", "sample/stories/S002.md", before)
 	var lines []string
 	for round := range 25 {
 		lines = append(lines, writeUntilKilled(t, root, fmt.Sprint("round ", round, " line"), round%2 == 0, round == 0)...)
@@ -211,64 +192,6 @@ func contentOf(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(content)
-}
-
-func TestAMoveKilledAtAnyMomentLeavesTheRecordWholeInOnePlaceAndTheNextCommandGoesOn(t *testing.T) {
-	store, root := sample(t)
-	mustWrite(t, store, "create iteration", "sample/it02/iteration.md", "---\ntitle: b\nstatus: open\n---\n")
-	byHand(t, root, "sample/it01/S002.md", before)
-	byHand(t, root, "sample/it01/K003/README.md", spikeText)
-	byHand(t, root, "sample/it01/K003/main.go", "package main")
-	mustWrite(t, store, "change", story, before+"more\n")
-	rounds := 24
-	if asked, err := strconv.Atoi(os.Getenv("GITSTORE_TEST_ROUNDS")); err == nil {
-		rounds = asked
-	}
-	lines := map[string][]string{}
-	for round := range rounds {
-		file := []string{"S002.md", "K003/README.md"}[round%2]
-		if round%4 > 1 {
-			moveByHand(t, store, strings.TrimSuffix(file, "/README.md"))
-		}
-		lines[file] = append(lines[file], writeUntilKilled(t, root, fmt.Sprint("move ", file, " round ", round), round%8 < 4, round < 2)...)
-	}
-
-	mustWrite(t, store, "the next one", story, before)
-
-	for file, written := range lines {
-		found, err := filepath.Glob(store.Path("sample", "it*", file))
-		if err != nil || len(found) != 1 {
-			t.Fatalf("%s is in %v (%v), want it in one iteration", file, found, err)
-		}
-		content, err := os.ReadFile(found[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, line := range written {
-			if strings.Count(string(content), line+"\n") != 1 {
-				t.Errorf("%s does not hold %q once", file, line)
-			}
-		}
-		if len(written) == 0 {
-			t.Errorf("no move of %s was accepted before its process was killed", file)
-		}
-	}
-	if found, _ := filepath.Glob(store.Path("sample", "it*", "K003", "main.go")); len(found) != 1 {
-		t.Errorf("the code of the spike is in %v, want it in one place", found)
-	}
-	checkStatus(t, root, "")
-	gittest.Git(t, root, "fsck", "--strict")
-}
-
-func moveByHand(t *testing.T, store gitstore.Store, name string) {
-	t.Helper()
-	from, to := store.Path("sample/it01", name), store.Path("sample/it02", name)
-	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
-		from, to = to, from
-	}
-	if err := os.Rename(from, to); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func waitForFile(t *testing.T, path string) {
@@ -357,7 +280,7 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 		}
 		return standin.Exit(0)
 	})
-	byHand(t, root, "sample/it01/notes.md", "mine")
+	byHand(t, root, "sample/stories/notes.md", "mine")
 	gittest.Git(t, root, "add", "--all")
 	person := exec.Command("git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--all")
 	// Git hands the editor to a shell, which takes the other slash of a path of Windows for an escape.
@@ -386,7 +309,7 @@ func TestTheLockOfAGitThatIsStillRunningIsLeftToIt(t *testing.T) {
 	if after != nil {
 		t.Errorf("Write() after the person finished error = %v", after)
 	}
-	checkCommits(t, root, "change M "+story, "by a person A sample/it01/notes.md")
+	checkCommits(t, root, "change M "+story, "by a person A sample/stories/notes.md")
 }
 
 // aGitAtWorkIn starts a git that works in the folder of a repository and holds no lock, until the function it answers or

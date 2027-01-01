@@ -179,6 +179,16 @@ func refuseInsane(held records.Item, priority string) error {
 	return fmt.Errorf("%s %d is in the backlog, and %s; %s", held.Type, held.Number, insaneIsPlanned, howToPlan(held.Number))
 }
 
+// refusePlan is for who wrote the iteration in the file, where what the item needs there is already asked for.
+func refusePlan(project records.Project, held, edited records.Item) error {
+	iteration := edited.Iteration
+	if iteration == held.Iteration {
+		return refuseInsane(held, edited.Priority)
+	}
+	edited.Iteration, edited.Status = held.Iteration, held.Status
+	return refuseMove(project, edited, iteration)
+}
+
 func howToPlan(number int) string {
 	return fmt.Sprintf("put it in one first, with xp move --iteration <number> %d, or change_item_iteration", number)
 }
@@ -188,9 +198,6 @@ func (d *draft) moveTogether(items []records.Item, iteration int) error {
 	var place string
 	var lines []string
 	for _, held := range items {
-		if err := d.edit(held.Path, records.SetField("updated_at", now())); err != nil {
-			return err
-		}
 		if err := d.moveTo(held, iteration); err != nil {
 			return err
 		}
@@ -203,24 +210,10 @@ func (d *draft) moveTogether(items []records.Item, iteration int) error {
 	return nil
 }
 
-// moveTo takes to the other iteration also what the draft has of the item, which is named as it was.
 func (d *draft) moveTo(item records.Item, iteration int) error {
-	move, err := d.project.MoveItem(item, iteration)
-	if err != nil {
+	if err := d.edit(item.Path, records.SetIteration(iteration), records.SetField("updated_at", now())); err != nil {
 		return err
 	}
-	d.change.Moves = append(d.change.Moves, move)
-	for n, file := range d.change.Files {
-		if inFolder(move.From)(file.Path) {
-			d.change.Files[n].Path = move.To + strings.TrimPrefix(file.Path, move.From)
-		}
-	}
-	for n, file := range d.change.Removed {
-		if inFolder(move.From)(file) {
-			d.change.Removed[n] = move.To + strings.TrimPrefix(file, move.From)
-		}
-	}
-	from, _ := records.Place(move.From)
-	d.says(move.To, "moved from "+from)
+	d.says(item.Path, "moved from "+records.PlaceOf(item.Iteration))
 	return nil
 }

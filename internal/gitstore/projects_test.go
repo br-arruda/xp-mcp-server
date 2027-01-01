@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	storyOfOther = "other/it01/S001.md"
-	secondStory  = "sample/it01/S002.md"
+	storyOfOther = "other/stories/S001.md"
+	secondStory  = "sample/stories/S002.md"
 )
 
 func writeIn(store gitstore.Store, project, message, path, content string) error {
@@ -36,10 +36,15 @@ func writeIn(store gitstore.Store, project, message, path, content string) error
 // twoProjects are sample and another project with a story of its own, with the hooks accepted.
 func twoProjects(t *testing.T) (store gitstore.Store, root, preCommit string) {
 	t.Helper()
-	store, root, preCommit = withHooks(t)
+	return twoProjectsOf(t, records.LastModel)
+}
+
+func twoProjectsOf(t *testing.T, model int) (store gitstore.Store, root, preCommit string) {
+	t.Helper()
+	store, root, preCommit = withHooksOf(t, model)
 	withoutHooks := store.WithHooks(false)
 	for path, content := range map[string]string{
-		"other/project.md": "---\n---\n", "other/it01/iteration.md": "---\ntitle: a\nstatus: open\n---\n", storyOfOther: before,
+		"other/project.md": "---\n---\n", "other/iterations/01.md": "---\nstatus: open\n---\n# a\n", storyOfOther: before,
 	} {
 		if err := writeIn(withoutHooks, "other", "create "+path, path, content); err != nil {
 			t.Fatal(err)
@@ -97,7 +102,7 @@ func TestTheHooksOfTwoProjectsRunAtTheSameTime(t *testing.T) {
 
 			failed := make(chan error)
 			go func() { failed <- writeIn(store, "sample", "one", secondStory, before) }()
-			go func() { failed <- writeIn(store, "other", "two", "other/it01/S002.md", before) }()
+			go func() { failed <- writeIn(store, "other", "two", "other/stories/S002.md", before) }()
 
 			if err := errors.Join(<-failed, <-failed); err != nil {
 				t.Errorf("Write() error = %v", err)
@@ -123,7 +128,7 @@ func TestInTheSameProjectAWriteWaitsForTheWholeOfTheOneBeforeItAndIsToldOfIt(t *
 
 	err := store.Doing("xp edit").Write("sample", appendTo(story, "first", &atomic.Int32{}), noAnswer)
 
-	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in acme/repo/sample) has held the lock of the project acme/repo/sample in %s since ", os.Getpid(), root))
+	checkRefusal(t, refused, fmt.Sprintf("process %d (xp edit in projects/sample) has held the lock of the project projects/sample in %s since ", os.Getpid(), root))
 	if asked.Load() != 0 {
 		t.Error("the write that waited looked at the records before the one before it ended")
 	}
@@ -171,7 +176,7 @@ func byAnEarlierXP(t *testing.T, root, file, content string) {
 			return
 		}
 	}
-	path := filepath.Join(root, "acme/repo", file)
+	path := filepath.Join(root, "projects", file)
 	if err := errors.Join(os.RemoveAll(filepath.Join(root, ".git", "xp-check")), os.WriteFile(path, []byte(content), 0o600)); err != nil {
 		t.Error(err)
 		return
@@ -201,13 +206,13 @@ func TestWhatChangesWhileTheHooksRunIsNeitherLostNorWrittenOver(t *testing.T) {
 		},
 		"an earlier xp takes the number": {
 			func(t *testing.T, _ gitstore.Store, root string) { byAnEarlierXP(t, root, secondStory, before) }, 2,
-			before + line + "\n", "sample/it01/S003.md",
-			[]string{line + " M " + story + " A sample/it01/S003.md", "by an earlier xp A " + secondStory},
+			before + line + "\n", "sample/stories/S003.md",
+			[]string{line + " M " + story + " A sample/stories/S003.md", "by an earlier xp A " + secondStory},
 		},
 		"a person takes the number": {
 			func(t *testing.T, _ gitstore.Store, root string) { byHand(t, root, secondStory, before) }, 2,
-			before + line + "\n", "sample/it01/S003.md",
-			[]string{line + " M " + story + " A sample/it01/S003.md", "sample it01: S002 changed by hand A " + secondStory},
+			before + line + "\n", "sample/stories/S003.md",
+			[]string{line + " M " + story + " A sample/stories/S003.md", "sample it01: S002 changed by hand A " + secondStory},
 		},
 		"this xp writes in another project": {
 			func(t *testing.T, store gitstore.Store, _ string) {
@@ -231,9 +236,8 @@ func TestWhatChangesWhileTheHooksRunIsNeitherLostNorWrittenOver(t *testing.T) {
 				if err != nil {
 					return change, err
 				}
-				entries, err := fs.ReadDir(tree, "sample/it01")
-				// The iteration is among them.
-				created := fmt.Sprintf("sample/it01/S%03d.md", len(entries))
+				entries, err := fs.ReadDir(tree, "sample/stories")
+				created := fmt.Sprintf("sample/stories/S%03d.md", len(entries)+1)
 				change.Files = append(change.Files, records.File{Path: created, Content: []byte(before)})
 				return change, err
 			}, noAnswer)
@@ -278,12 +282,12 @@ func TestAWriteIsDoneWhileAPersonSavesAnotherRecordOfTheProjectDuringEveryRunOfT
 	checkContent(t, root, secondStory, fmt.Sprintf("%ssaved %d\n", before, saves.Load()))
 	checkNoCheckIsLeft(t, root)
 	gittest.DuringTheHooks(t, preCommit, func(*standin.Call) {})
-	mustWrite(t, store, "the next one", "sample/it01/S003.md", before)
+	mustWrite(t, store, "the next one", "sample/stories/S003.md", before)
 	checkStatus(t, root, "")
 }
 
 func TestAChangeThatCanNoLongerBeMadeAfterTheHooksIsRefused(t *testing.T) {
-	const iteration = "sample/it01/iteration.md"
+	const iteration = "sample/iterations/01.md"
 	for name, test := range map[string]struct {
 		file string
 		// Whether the change can still be made.
@@ -298,7 +302,7 @@ func TestAChangeThatCanNoLongerBeMadeAfterTheHooksIsRefused(t *testing.T) {
 			return string(content) != titled("done")
 		}},
 		"for one that it finds in a folder": {secondStory, func(tree fs.FS) bool {
-			entries, _ := fs.ReadDir(tree, "sample/it01")
+			entries, _ := fs.ReadDir(tree, "sample/stories")
 			return !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == "S002.md" })
 		}},
 		"for one that was not there": {secondStory, func(tree fs.FS) bool {
@@ -440,14 +444,14 @@ func TestAProcessThatDiesAtAnyStepLeavesTheRecordsWholeAndNobodyWaiting(t *testi
 					restore := gitstore.GiveUpOnTheLockAfter(50 * time.Millisecond)
 					err := write(store, "behind the hook", secondStory, titled("b"))
 					restore()
-					checkRefusal(t, err, "which took the lock of the project acme/repo/sample in "+root, "ended, and what holds it now is something that it started")
+					checkRefusal(t, err, "which took the lock of the project projects/sample in "+root, "ended, and what holds it now is something that it started")
 				}
 				if err := writeIn(store.WithHooks(false), "other", "another project", storyOfOther, before+"other\n"); err != nil {
 					t.Errorf("the write of another project: %v", err)
 				}
 			}
 			letGo()
-			mustWrite(t, store, "the next one", "sample/it01/S003.md", before)
+			mustWrite(t, store, "the next one", "sample/stories/S003.md", before)
 
 			for _, file := range []string{story, secondStory} {
 				content := contentOf(t, store.Path(file))
@@ -496,7 +500,7 @@ func TestWhileTheHooksOfANewProjectRunNobodyElseWrites(t *testing.T) {
 	if err != nil {
 		t.Errorf("Create() error = %v", err)
 	}
-	checkRefusal(t, meanwhile, "in acme/repo/third) has held the lock of the records")
+	checkRefusal(t, meanwhile, "in projects/third) has held the lock of the records")
 	if got := commits(t, root); !slices.Contains(got, "third: created A third/project.md") {
 		t.Errorf("the commits are %q, want the one of the new project", got)
 	}

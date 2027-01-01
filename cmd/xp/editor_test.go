@@ -178,13 +178,13 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 	runXP(t, checkout, "create", "iteration", "First")
 	runXP(t, checkout, "create", "story", "--iteration", "1", "--tags", "cli", "--points", "2",
 		"--acceptance-criteria", "- [x] It works.\n- [ ] It is fast.", "Story one")
-	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	before := mustRead(t, recordPath("feature-a/stories/S001.md"))
 	seen := filepath.Join(t.TempDir(), "seen.md")
 	standInEditor(t, copiesTo(t, "", seen), replaces(t, "", "Story one", "Edited", "It works.", "It is edited.", "tags: [cli]", "origin: review"), adds(t, "", "\n## Notes\n"))
 
 	edited, stderr, status := runXP(t, checkout, "edit", "--project", "feature-a", "1")
 
-	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) +
+	want := "# Story 1: Edited\n\n- **Iteration:** 1\n- **Status:** pending\n- **Points:** 2\n- **Origin:** review\n- **File:** " + xp.Inline(recordPath("feature-a/stories/S001.md")) +
 		"\n\n## Acceptance criteria\n\n- [x] It is edited.\n- [ ] It is fast.\n\n## Notes\n"
 	if edited != want || stderr != "" || status != 0 {
 		t.Errorf("xp edit in the editor: printed %q, error output %q, exit status %d; want %q, nothing and 0",
@@ -193,7 +193,7 @@ func TestEditWithoutFieldFlagsOpensTheEditorOnTheWholeFileAndWritesWhatWasSavedI
 	if opened := mustRead(t, seen); opened != before {
 		t.Errorf("the editor opened\n%s\nwant the file as it is\n%s", opened, before)
 	}
-	if written := mustRead(t, recordPath("feature-a/it01/S001.md")); !strings.HasSuffix(written, "- [ ] It is fast.\n\n## Notes\n") {
+	if written := mustRead(t, recordPath("feature-a/stories/S001.md")); !strings.HasSuffix(written, "- [ ] It is fast.\n\n## Notes\n") {
 		t.Errorf("the file is\n%s\nwant the notes at its end", written)
 	}
 	log := gittest.Git(t, filepath.Dir(recordPath("feature-a")), "log", "-1", "--format=%s")
@@ -241,7 +241,7 @@ func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 			checkout := gittest.NewCheckout(t, origin)
 			projectWithAStory(t, checkout, "feature-a")
 			mustRun(t, checkout, slices.Concat([]string{"status"}, flags, []string{"1", status})...)
-			before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+			before := mustRead(t, recordPath("feature-a/stories/S001.md"))
 			standInEditor(t, replaces(t, "", "Story one", "Edited"))
 
 			stdout, stderr, exit := runXP(t, checkout, "edit", "1")
@@ -252,7 +252,7 @@ func TestADoneOrDiscardedItemOpensAndOnlyItsProseIsWritten(t *testing.T) {
 			}
 			standInEditor(t, adds(t, "", "\n## Notes\n"))
 			mustRun(t, checkout, "edit", "1")
-			if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before+"\n## Notes\n" {
+			if now := mustRead(t, recordPath("feature-a/stories/S001.md")); now != before+"\n## Notes\n" {
 				t.Errorf("the file is\n%s\nwant only the notes added to\n%s", now, before)
 			}
 		})
@@ -265,15 +265,15 @@ func TestARefusedChangeFromTheEditorWritesNothingSaysWhyAndKeepsTheTextInAFileWh
 		edits        []edit
 		reason, kept string
 	}{
-		{"not YAML", []edit{replaces(t, "", "title: Story one", "title: [")}, "xp edit: line 4: this line is not valid YAML", "title: [\n"},
-		{"a broken rule", []edit{rewrites(t, "", func(text string) string { return strings.Replace(text, "- [x] It works.\n", "", 1) })}, `xp edit: line 9: the section "## Acceptance criteria" is empty`, "## Acceptance criteria"},
+		{"not YAML", []edit{replaces(t, "", "points: 2", "points: [")}, "xp edit: line 6: this line is not valid YAML", "points: [\n"},
+		{"a broken rule", []edit{rewrites(t, "", func(text string) string { return strings.Replace(text, "- [x] It works.\n", "", 1) })}, `xp edit: line 10: the section "## Acceptance criteria" is empty`, "## Acceptance criteria"},
 		{"a field of another type", []edit{replaces(t, "", "points:", "time_box: 2h\npoints:")}, `xp edit: line 4: a story has no field "time_box"`, "time_box: 2h"},
 		{"points out of the scale", []edit{replaces(t, "", "points: 2", "points: 4")},
 			`xp edit: line 4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21`, "points: 4"},
 		{"a status", []edit{replaces(t, "", "status: pending", "status: done")},
-			`xp edit: line 3: the field "status" is written by xp alone; put back "pending"; "xp status 1 <status>" changes it`, "status: done"},
+			`xp edit: line 2: the field "status" is written by xp alone; put back "pending"; "xp status 1 <status>" changes it`, "status: done"},
 		{"a stale version", []edit{runsXP("edit", "--title", "Elsewhere", "1"), replaces(t, "", "Story one", "Mine")},
-			`xp edit: story 1 changed since it was read, and nothing was changed; this is `, "title: Mine"},
+			`xp edit: story 1 changed since it was read, and nothing was changed; this is `, "# Mine"},
 	} {
 		t.Run(refusal.name, func(t *testing.T) {
 			gittest.IsolateFromTheUser(t)
@@ -303,7 +303,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 	home := gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	usual, other := filepath.Join(home, ".local/share/xp/.drafts"), filepath.Join(t.TempDir(), "records")
+	usual, other := filepath.Join(home, ".local/share/xp/acme/.drafts"), filepath.Join(t.TempDir(), "records")
 	seen := filepath.Join(t.TempDir(), "seen")
 	names := func(folder string) []string {
 		entries, err := os.ReadDir(folder)
@@ -322,7 +322,7 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		return mustRead(t, seen), status
 	}
 
-	refused, status := open(writes(t, "", "title: ["), "1")
+	refused, status := open(writes(t, "", "points: ["), "1")
 	if name := `^feature-a-story-1-\d{8}-\d{6}-\d+\.md$`; status != 1 || filepath.Dir(refused) != usual ||
 		!regexp.MustCompile(name).MatchString(filepath.Base(refused)) {
 		t.Errorf("the editor opened %s (exit status %d), want a draft in %s with a name as %s", refused, status, usual, name)
@@ -348,13 +348,13 @@ func TestTheEditorOpensADraftBesideTheRecordsThatGoesOnlyWhenItIsWrittenOrNothin
 		t.Errorf("git status = %q, want nothing of the drafts", status)
 	}
 
-	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("[projects.\"acme/sample/feature-b\"]\nfolder = %q\n", other)+gittest.Programs(t))
+	mustWrite(t, filepath.Join(home, ".config/xp/config.toml"), fmt.Sprintf("folder = %q\n", other)+gittest.Programs(t))
 	if _, stderr, status := runXP(t, checkout, "create", "project", "feature-b"); status != 0 {
 		t.Fatal(stderr)
 	}
 	mustRun(t, checkout, "create", "iteration", "--project", "feature-b", "First")
 	opened, _ := open(endsWith(1), "text", "iteration", "--project", "feature-b", "1")
-	if left := names(filepath.Join(other, ".drafts")); len(left) != 1 || filepath.Join(other, ".drafts", left[0]) != opened ||
+	if left := names(filepath.Join(other, "acme", ".drafts")); len(left) != 1 || filepath.Join(other, "acme", ".drafts", left[0]) != opened ||
 		!strings.HasPrefix(left[0], "feature-b-iteration-1-") || !strings.HasSuffix(left[0], ".md") {
 		t.Errorf("the drafts of the folder of feature-b are %v, want the one that the editor opened, %s", left, opened)
 	}
@@ -364,7 +364,7 @@ func TestEditTextWithoutFromOpensTheEditorOnTheTextAndWritesWhatWasSaved(t *test
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	seen := filepath.Join(t.TempDir(), "seen.md")
 	standInEditor(t, copiesTo(t, "", seen), adds(t, "", "\n## Results\n"))
 
@@ -406,7 +406,7 @@ func TestEditTextSavedWithoutAChangeOrWithoutAnEditorWritesNothingAndSaysSo(t *t
 				t.Errorf("xp edit text %s: printed %q, error output %q, exit status %d; want %q, %q and %d",
 					run.name, stdout, stderr, status, run.stdout, run.stderr, run.status)
 			}
-			checkBody(t, recordPath("feature-a/it01/iteration.md"), "")
+			checkBody(t, recordPath("feature-a/iterations/01.md"), "")
 		})
 	}
 }
@@ -415,7 +415,7 @@ func TestEditTextOfATextChangedWhileTheEditorWasOpenWritesNothingAndKeepsThePers
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	version := versionOfText(t, checkout)
 	standInEditor(t, func(*standin.Call) int { return did(t, appendTo(story, "Theirs.\n")) }, writes(t, "", "Mine.\n"))
 
@@ -483,7 +483,7 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	before := mustRead(t, recordPath("feature-a/stories/S001.md"))
 	seen := editorOfManyOpenings(t,
 		each(replaces(t, "", "points: 2", "points: 4", "It works", "It is edited"), adds(t, "", "# xp: mine\n")),
 		// Above the reason, and then on it.
@@ -491,7 +491,7 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 		rewrites(t, "", func(text string) string {
 			lines := strings.Split(text, "\n")
 			lines[0] = strings.Replace(lines[0], "not written", "written", 1)
-			return strings.Replace(strings.Join(slices.Delete(lines, 2, 3), "\n"), "title: Story one", "title: Edited", 1)
+			return strings.Replace(strings.Join(slices.Delete(lines, 2, 3), "\n"), "# Story one", "# Edited", 1)
 		}))
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
@@ -505,8 +505,8 @@ func TestARefusedTextOpensAgainWithTheReasonAboveUntilItIsCorrected(t *testing.T
 	if want := reasonAbove + "# xp: line 3: the file must start with a line ---, followed by its fields and by another line ---\n" + above; seen(3) != want {
 		t.Errorf("the third opening showed\n%s\nwant\n%s", seen(3), want)
 	}
-	written := mustRead(t, recordPath("feature-a/it01/S001.md"))
-	if strings.Count(written, "# xp: ") != 1 || !strings.HasPrefix(written, "---\ntitle: Edited\n") || !strings.HasSuffix(written, "It is edited.\n# xp: mine\n") {
+	written := mustRead(t, recordPath("feature-a/stories/S001.md"))
+	if strings.Count(written, "# xp: ") != 1 || !strings.Contains(written, "\n---\n# Edited\n") || !strings.HasSuffix(written, "It is edited.\n# xp: mine\n") {
 		t.Errorf("the file is\n%s\nwant no line of the reason, and the one of the person", written)
 	}
 	checkDrafts(t)
@@ -516,7 +516,7 @@ func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	before := mustRead(t, recordPath("feature-a/it01/S001.md"))
+	before := mustRead(t, recordPath("feature-a/stories/S001.md"))
 	for status, says := range map[int]string{
 		0: "xp edit: line 4: the field \"points\" is \"4\"; write 1, 2, 3, 5, 8, 13 or 21\n", 3: "xp edit: the editor failed: exit status 3\n",
 	} {
@@ -530,7 +530,7 @@ func TestARefusedTextThatIsLeftAsItIsStaysInItsFileWithoutTheReason(t *testing.T
 		if text, want := mustRead(t, kept), strings.Replace(before, "points: 2", "points: 4", 1); text != want {
 			t.Errorf("the text that is kept is\n%s\nwant\n%s", text, want)
 		}
-		if now := mustRead(t, recordPath("feature-a/it01/S001.md")); now != before {
+		if now := mustRead(t, recordPath("feature-a/stories/S001.md")); now != before {
 			t.Errorf("the file is\n%s\nwant it as it was", now)
 		}
 		if err := os.Remove(kept); err != nil {
@@ -557,7 +557,7 @@ func TestARefusedTextWhoseFileIsGoneAfterTheSecondOpeningIsPutBack(t *testing.T)
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	want := strings.Replace(mustRead(t, recordPath("feature-a/it01/S001.md")), "points: 2", "points: 4", 1)
+	want := strings.Replace(mustRead(t, recordPath("feature-a/stories/S001.md")), "points: 2", "points: 4", 1)
 	editorOfManyOpenings(t, replaces(t, "", "points: 2", "points: 4"), removes(t, ""))
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
@@ -577,7 +577,7 @@ func TestAnItemThatChangedMeanwhileDoesNotOpenAgain(t *testing.T) {
 
 	printed, status := atATerminal(t, checkout, "", "edit 1")
 
-	checkSeen(t, printed, status, 1, "story 1 changed since it was read, and nothing was changed; this is "+recordPath("feature-a/it01/S001.md")+" now:\n---\ntitle: Theirs\n",
+	checkSeen(t, printed, status, 1, "story 1 changed since it was read, and nothing was changed; this is "+recordPath("feature-a/stories/S001.md")+" now:\n---\nstatus: pending\n",
 		"\nNothing was written; your text is kept in ")
 }
 
@@ -593,12 +593,12 @@ func TestTheTextAloneOpensAgainToo(t *testing.T) {
 	if want := "# xp: the section \"## Acceptance criteria\" is missing; write its heading and, below it, its text\n\n## Criteria\n"; !strings.Contains(seen(2), want) {
 		t.Errorf("the second opening showed\n%s\nwant %q", seen(2), want)
 	}
-	checkBody(t, recordPath("feature-a/it01/S001.md"), strings.Replace(storyText, "It works", "It is edited", 1))
+	checkBody(t, recordPath("feature-a/stories/S001.md"), strings.Replace(storyText, "It works", "It is edited", 1))
 }
 
 func checkDrafts(t *testing.T, want ...string) {
 	t.Helper()
-	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/.drafts/*"))
+	left, err := filepath.Glob(filepath.Join(gittest.Home(), ".local/share/xp/acme/.drafts/*"))
 	if err != nil || !slices.Equal(left, want) {
 		t.Errorf("the drafts are %v (%v), want %v", left, err, want)
 	}
@@ -719,7 +719,7 @@ func checkHeard(t *testing.T, heard <-chan []string, args ...string) {
 	select {
 	case got := <-heard:
 		file := got[len(got)-1]
-		if !slices.Equal(got[:len(got)-1], args) || !strings.HasSuffix(file, ".md") || !strings.Contains(file, filepath.Join(".local", "share", "xp", ".drafts")) {
+		if !slices.Equal(got[:len(got)-1], args) || !strings.HasSuffix(file, ".md") || !strings.Contains(file, filepath.Join(".local", "share", "xp", "acme", ".drafts")) {
 			t.Errorf("the editor was given %q, want %q and then the draft", got, args)
 		}
 	default:

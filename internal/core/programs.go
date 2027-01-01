@@ -40,6 +40,15 @@ func readConfig() (config.Config, error) {
 	return read, err
 }
 
+// RefuseRecordsOfBefore is for a command that asks about the programs before it opens the workspace.
+func RefuseRecordsOfBefore() error {
+	read, err := readConfig()
+	if err != nil {
+		return err
+	}
+	return read.RefuseRecordsOfBefore()
+}
+
 // Editor answers the editor that the person named on this host.
 func Editor() (editor.Editor, error) {
 	read, err := readConfig()

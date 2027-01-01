@@ -16,9 +16,9 @@ type expected struct {
 }
 
 const (
-	storyPath     = "sample/it06/S066.md"
-	spikePath     = "sample/it06/K074/README.md"
-	iterationPath = "sample/it06/iteration.md"
+	storyPath     = "sample/stories/S066.md"
+	spikePath     = "sample/spikes/K074/README.md"
+	iterationPath = "sample/iterations/06.md"
 	projectPath   = "sample/project.md"
 )
 
@@ -53,86 +53,85 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 		{"no closing mark", storyPath, "---\ntitle: a\n", []expected{{storyPath, 1, "has no closing line ---"}}},
 		{
 			"no closing mark, with another one in the text", storyPath,
-			"---\ntitle: a\nstatus: pending\npriority: high\n" + criteria + "\n---\n",
-			[]expected{{storyPath, 6, "closing line --- is missing before this heading"}},
+			"---\nstatus: pending\niteration: 6\n" + criteria + "\n---\n",
+			[]expected{{storyPath, 5, "closing line --- is missing before this heading"}},
 		},
 		{
-			"YAML that does not parse", storyPath, "---\nstatus: pending\ntitle: one: two\n---\n" + criteria,
+			"YAML that does not parse", storyPath, "---\nstatus: pending\norigin: one: two\n---\n# a\n" + criteria,
 			[]expected{{storyPath, 3, "between quotes"}},
 		},
 		{
-			"a quote that never closes", storyPath, "---\nstatus: pending\ntitle: 'one\npriority: high\n---\n" + criteria,
+			"a quote that never closes", storyPath, "---\nstatus: pending\norigin: 'one\niteration: 6\n---\n# a\n" + criteria,
 			[]expected{{storyPath, 3, "between quotes"}},
 		},
-		{"a control character", storyPath, "---\ntitle: \x01\n---\n", []expected{{storyPath, 0, "control characters"}}},
+		{"a control character", storyPath, "---\norigin: \x01\n---\n# a\n", []expected{{storyPath, 0, "control characters"}}},
 		{
-			"a line break that only YAML sees", storyPath, "---\nstatus: pending\ntitle: 'a\u2028b'\n---\n",
+			"a line break that only YAML sees", storyPath, "---\nstatus: pending\norigin: 'a\u2028b'\n---\n",
 			[]expected{{storyPath, 3, "U+2028"}},
 		},
-		{"a closing mark with text after it", storyPath, "---\ntitle: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
+		{"a closing mark with text after it", storyPath, "---\norigin: a\n--- b\n---\n", []expected{{storyPath, 0, "more than one"}}},
 		{"a byte order mark", storyPath, "\ufeff" + storyFile, []expected{{storyPath, 1, "byte order mark"}}},
 		{
-			"a position, which no item has any more", storyPath, "---\ntitle: a\nstatus: pending\nposition: 1\n---\n" + criteria,
+			"a position, which no item has any more", storyPath, "---\nstatus: pending\niteration: 6\nposition: 1\n---\n# a\n" + criteria,
 			[]expected{{storyPath, 4, `a story has no field "position"`}},
 		},
 		{"fields that are a list", storyPath, "---\n- title\n---\n", []expected{{storyPath, 2, "name: value"}}},
 		{"fields inside braces", storyPath, "---\n{title: a}\n---\n", []expected{{storyPath, 2, "start of its own line"}}},
-		{"two YAML documents", storyPath, "---\ntitle: a\n...\nstatus: pending\n---\n", []expected{{storyPath, 0, "more than one"}}},
+		{"two YAML documents", storyPath, "---\norigin: a\n...\nstatus: pending\n---\n", []expected{{storyPath, 0, "more than one"}}},
 		{
 			"nothing in it", storyPath, "---\n# nothing\n---\n",
 			[]expected{
-				{storyPath, 0, `"title" is missing`}, {storyPath, 0, `"status" is missing`},
-				{storyPath, 0, `"## Acceptance criteria" is missing`},
+				{storyPath, 0, `"status" is missing`}, {storyPath, 0, "the story has no title; write it in the first line below the fields"},
 			},
 		},
 		{
-			"empty fields", storyPath, "---\ntitle: \"\"\nstatus:\npriority: ~\norigin:\n---\n" + criteria,
-			[]expected{{storyPath, 2, `"title" is empty`}, {storyPath, 3, `"status" is empty`}},
+			"empty fields", storyPath, "---\nstatus:\npriority: ~\norigin:\n---\n# \n" + criteria,
+			[]expected{{storyPath, 2, `"status" is empty`}, {storyPath, 6, "the story has no title"}},
 		},
 		{
 			"fields with values that are not accepted", storyPath,
-			"---\ntitle: [a]\nstatus: doing\npriority: first\npoints: 4\ncreated_at: yesterday\n---\n" + criteria,
+			"---\niteration: it06\nstatus: doing\npriority: first\npoints: 4\ncreated_at: yesterday\n---\n# a\n" + criteria,
 			[]expected{
-				{storyPath, 2, `"title" holds a list`}, {storyPath, 3, "pending, in_progress, done, discarded or deleted"},
+				{storyPath, 2, "the number of an iteration, such as 6"}, {storyPath, 3, "pending, in_progress, done, discarded or deleted"},
 				{storyPath, 4, "insane, high, normal, low or lowest"}, {storyPath, 5, "1, 2, 3, 5, 8, 13 or 21"}, {storyPath, 6, "2026-01-31"},
 			},
 		},
 		{
 			"a field that a story does not have, and one twice", storyPath,
-			"---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\ntitle: b\n---\n" + criteria,
-			[]expected{{storyPath, 5, `a story has no field "time_box"`}, {storyPath, 6, `"title" is written twice`}},
+			"---\nstatus: pending\niteration: 6\ntime_box: 2h\nstatus: done\n---\n# a\n" + criteria,
+			[]expected{{storyPath, 4, `a story has no field "time_box"`}, {storyPath, 5, `"status" is written twice`}},
 		},
 		{
-			"a discard with no reason", storyPath, "---\ntitle: a\nstatus: discarded\npriority: high\n---\n" + criteria,
+			"a discard with no reason", storyPath, "---\nstatus: discarded\niteration: 6\n---\n# a\n" + criteria,
 			[]expected{{storyPath, 0, `"discard_reason" is missing`}},
 		},
 		{
-			"an empty section", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n\n## Acceptance criteria\n\n## Notes\n\na\n",
+			"an empty section", storyPath, "---\nstatus: pending\niteration: 6\n---\n# a\n\n## Acceptance criteria\n\n## Notes\n\na\n",
 			[]expected{{storyPath, 7, `"## Acceptance criteria" is empty`}},
 		},
 		{
-			"a section twice", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n" + criteria + criteria,
+			"a section twice", storyPath, "---\nstatus: pending\niteration: 6\n---\n# a\n" + criteria + criteria,
 			[]expected{{storyPath, 11, `"## Acceptance criteria" is written twice`}},
 		},
 		{
-			"a section only inside a code fence", storyPath, "---\ntitle: a\nstatus: pending\npriority: high\n---\n~~~" + criteria + "~~~\n",
+			"a section only inside a code fence", storyPath, "---\nstatus: pending\niteration: 6\n---\n# a\n~~~" + criteria + "~~~\n",
 			[]expected{{storyPath, 0, `"## Acceptance criteria" is missing`}},
 		},
 		{
 			"a done spike with no time box and no findings", spikePath,
-			"---\ntitle: a\nstatus: done\npriority: high\n---\n## Uncertainties\nOne\n",
+			"---\nstatus: done\niteration: 6\n---\n# a\n## Uncertainties\nOne\n",
 			[]expected{{spikePath, 0, `"time_box" is missing`}, {spikePath, 0, `"## Findings" is missing`}},
 		},
 		{
 			"a pending spike with empty findings", spikePath,
-			"---\ntitle: a\nstatus: pending\npriority: high\ntime_box: 2h\n---\n## Uncertainties\nOne\n## Findings\n", nil,
+			"---\nstatus: pending\niteration: 6\ntime_box: 2h\n---\n# a\n## Uncertainties\nOne\n## Findings\n", nil,
 		},
 		{
-			"a closed iteration with no ending", iterationPath, "---\ntitle: a\nstatus: closed\n---\n",
+			"a closed iteration with no ending", iterationPath, "---\nstatus: closed\n---\n# a\n",
 			[]expected{{iterationPath, 0, `"ending" is missing`}},
 		},
 		{
-			"an iteration that ended with no reason", iterationPath, "---\ntitle: a\nstatus: closed\nending: ended\n---\n",
+			"an iteration that ended with no reason", iterationPath, "---\nstatus: closed\nending: ended\n---\n# a\n",
 			[]expected{{iterationPath, 0, `"reason" is missing`}},
 		},
 		{
@@ -153,8 +152,8 @@ func TestABrokenRecordSaysWhereAndWhatToCorrectAndHidesNoOther(t *testing.T) {
 			project := read(t, tree)
 
 			checkProblems(t, project, c.want)
-			if len(project.Iterations) != 1 || len(project.Iterations[0].Items) != 2 {
-				t.Errorf("iterations = %+v, want every record", project.Iterations)
+			if len(project.Iterations) != 1 || len(project.Items()) != 2 {
+				t.Errorf("iterations = %+v and backlog = %+v, want every record", project.Iterations, project.Backlog)
 			}
 		})
 	}
@@ -172,22 +171,22 @@ func TestAValueThatIsNotAcceptedIsLeftEmptyAndTheOthersAreRead(t *testing.T) {
 }
 
 func TestTheSilentTrapsOfYAMLAreProblems(t *testing.T) {
-	rest := "status: pending # since Monday\npriority: high\n---\n## Acceptance criteria\nOne\n"
+	rest := "status: pending # since Monday\niteration: 6\n---\n# a\n## Acceptance criteria\nOne\n"
 	cases := []struct {
 		name, fields string
 		want         []expected
 	}{
-		{"a text cut by a comment", "title: closes #12 and # 13\n", []expected{{storyPath, 2, `"title" is cut`}}},
-		{"a text that is all a comment", "title: a\norigin: #12\n", []expected{{storyPath, 3, `"origin" is cut`}}},
-		{"a comment beside the name, with the value below", "title: a\norigin:   # why\n  K074\n", nil},
-		{"a text on two lines cut by a comment", "title: a\n  b # c\n", []expected{{storyPath, 2, `"title" is cut`}}},
-		{"a comment after a quoted text", "title: 'a # b' # c\n", nil},
-		{"a list item joined to the text above", "title: a\n  b\n\n  - c\n", []expected{{storyPath, 5, "joined"}}},
-		{"a list where one value goes", "title: a\norigin:\n  - b\n", []expected{{storyPath, 4, `"origin" holds a list`}}},
-		{"a dash inside a text on one line", "title: a - b\n", nil},
-		{"a text on two lines", "title: a -\n  b\n", nil},
-		{"a text that ends with a space that is not of YAML", "title: a\u00a0\n", nil},
-		{"a block with a dash", "title: >-\n  a\n  - b # c\n", nil},
+		{"a text cut by a comment", "origin: closes #12 and # 13\n", []expected{{storyPath, 2, `"origin" is cut`}}},
+		{"a text that is all a comment", "priority: low\norigin: #12\n", []expected{{storyPath, 3, `"origin" is cut`}}},
+		{"a comment beside the name, with the value below", "priority: low\norigin:   # why\n  K074\n", nil},
+		{"a text on two lines cut by a comment", "origin: a\n  b # c\n", []expected{{storyPath, 2, `"origin" is cut`}}},
+		{"a comment after a quoted text", "origin: 'a # b' # c\n", nil},
+		{"a list item joined to the text above", "origin: a\n  b\n\n  - c\n", []expected{{storyPath, 5, "joined"}}},
+		{"a list where one value goes", "priority: low\norigin:\n  - b\n", []expected{{storyPath, 4, `"origin" holds a list`}}},
+		{"a dash inside a text on one line", "origin: a - b\n", nil},
+		{"a text on two lines", "origin: a -\n  b\n", nil},
+		{"a text that ends with a space that is not of YAML", "origin: a\u00a0\n", nil},
+		{"a block with a dash", "origin: >-\n  a\n  - b # c\n", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -204,24 +203,24 @@ func TestANameThatAlmostIsTheNameOfARecordSaysTheRightOne(t *testing.T) {
 		path string
 		want []expected
 	}{
-		{"sample/it06/S67.md", []expected{{"sample/it06/S67.md", 0, "S067.md"}}},
-		{"sample/it06/S0067.md", []expected{{"sample/it06/S0067.md", 0, "S067.md"}}},
-		{"sample/it06/s067.md", []expected{{"sample/it06/s067.md", 0, "S067.md"}}},
-		{"sample/it06/S-7.md", []expected{{"sample/it06/S-7.md", 0, "S007.md"}}},
-		{"sample/it06/S067-retry.MD", []expected{{"sample/it06/S067-retry.MD", 0, "S067.md"}}},
-		{"sample/it06/S067/README.md", []expected{{"sample/it06/S067", 0, "S067.md"}}},
-		{"sample/it06/K075.md", []expected{{"sample/it06/K075.md", 0, "K075/README.md"}}},
-		{"sample/it06/K75/README.md", []expected{{"sample/it06/K75", 0, "K075/README.md"}}},
-		{"sample/it06/K075/readme.md", []expected{{"sample/it06/K075/README.md", 0, "does not exist"}}},
-		{"sample/it07/notes.md", []expected{{"sample/it07/iteration.md", 0, "does not exist"}}},
-		{"sample/it7/iteration.md", []expected{{"sample/it7", 0, "it07"}}},
-		{"sample/iteration-7/iteration.md", []expected{{"sample/iteration-7", 0, "it07"}}},
+		{"sample/stories/S67.md", []expected{{"sample/stories/S67.md", 0, "S067.md"}}},
+		{"sample/stories/S0067.md", []expected{{"sample/stories/S0067.md", 0, "S067.md"}}},
+		{"sample/stories/s067.md", []expected{{"sample/stories/s067.md", 0, "S067.md"}}},
+		{"sample/stories/S-7.md", []expected{{"sample/stories/S-7.md", 0, "S007.md"}}},
+		{"sample/stories/S067-retry.MD", []expected{{"sample/stories/S067-retry.MD", 0, "S067.md"}}},
+		{"sample/stories/S067/README.md", []expected{{"sample/stories/S067", 0, "S067.md"}}},
+		{"sample/spikes/K075.md", []expected{{"sample/spikes/K075.md", 0, "K075/README.md"}}},
+		{"sample/spikes/K75/README.md", []expected{{"sample/spikes/K75", 0, "K075/README.md"}}},
+		{"sample/spikes/K075/readme.md", []expected{{"sample/spikes/K075/README.md", 0, "does not exist"}}},
+		{"sample/iterations/7.md", []expected{{"sample/iterations/7.md", 0, "07.md"}}},
+		{"sample/iterations/it07.md", []expected{{"sample/iterations/it07.md", 0, "07.md"}}},
+		{"sample/iterations/iteration-7.md", []expected{{"sample/iterations/iteration-7.md", 0, "07.md"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.path, func(t *testing.T) {
 			tree := sampleTree()
 			content := storyFile
-			if strings.HasSuffix(c.path, "iteration.md") {
+			if strings.Contains(c.path, "iterations/") {
 				content = iterationFile
 			}
 			tree[c.path] = &fstest.MapFile{Data: []byte(content)}
@@ -233,18 +232,52 @@ func TestANameThatAlmostIsTheNameOfARecordSaysTheRightOne(t *testing.T) {
 
 func TestTheItemsOfAnIterationWithAnAlmostRightNameAreNotHidden(t *testing.T) {
 	tree := sampleTree()
-	tree["sample/it7/iteration.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
-	tree["sample/it7/S067.md"] = &fstest.MapFile{Data: []byte(storyFile)}
+	tree["sample/iterations/7.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
+	tree["sample/stories/S067.md"] = &fstest.MapFile{Data: []byte(inIteration(7, storyFile))}
 
 	iterations := read(t, tree).Iterations
 
-	if len(iterations) != 2 || len(iterations[1].Items) != 1 || iterations[1].Items[0].Path != "sample/it7/S067.md" {
+	if len(iterations) != 2 || len(iterations[1].Items) != 1 || iterations[1].Items[0].Path != "sample/stories/S067.md" {
 		t.Errorf("iterations = %+v, want the story 67 in the second", iterations)
 	}
 }
 
-func TestAnItemOutsideAnIterationIsAProblemAndItsNumberCounts(t *testing.T) {
+func inIteration(number int, content string) string {
+	return strings.Replace(content, "\niteration: 6\n", fmt.Sprintf("\niteration: %d\n", number), 1)
+}
+
+func TestAnItemOfAnIterationWithNoFileIsInItAndTheIterationIsAProblem(t *testing.T) {
+	tree := sampleTree()
+	tree["sample/stories/S067.md"] = &fstest.MapFile{Data: []byte(inIteration(9, storyFile))}
+
+	project := read(t, tree)
+
+	checkProblems(t, project, []expected{{"sample/iterations/09.md", 0, "the file does not exist, and sample/stories/S067.md says that it is in iteration 9"}})
+	if len(project.Iterations) != 2 || project.Iterations[1].Number != 9 || len(project.Iterations[1].Items) != 1 || len(project.Backlog) != 0 {
+		t.Errorf("iterations = %+v, want the story 67 in the one with no file", project.Iterations)
+	}
+}
+
+func TestAnItemWhoseIterationCannotBeReadSaysSo(t *testing.T) {
+	for content, want := range map[string]bool{
+		"": true, "---\nstatus: pending\niteration: six\n---\n# a\n": true, "---\nstatus: doing\n---\n# a\n": false, titleAlone(inSixth): false,
+	} {
+		tree := sampleTree()
+		tree[storyPath].Data = []byte(content)
+		for _, item := range read(t, tree).Items() {
+			if item.Number == 66 && item.IsIterationUntold() != want {
+				t.Errorf("IsIterationUntold() of %q = %v, want %v", content, !want, want)
+			}
+		}
+	}
+}
+
+func TestAnItemOutsideTheFolderOfItsTypeIsAProblemAndItsNumberCounts(t *testing.T) {
 	for file, place := range map[string]string{
+		"sample/it06/S099.md":          "sample/it06/S099.md",
+		"sample/bugs/S099.md":          "sample/bugs/S099.md",
+		"sample/stories/old/S099.md":   "sample/stories/old/S099.md",
+		"sample/iterations/S099.md":    "sample/iterations/S099.md",
 		"sample/S099.md":               "sample/S099.md",
 		"sample/K099/main.go":          "sample/K099",
 		"sample/drafts/old/S099.md":    "sample/drafts/old/S099.md",
@@ -254,9 +287,9 @@ func TestAnItemOutsideAnIterationIsAProblemAndItsNumberCounts(t *testing.T) {
 		tree[file] = &fstest.MapFile{Data: []byte(storyFile)}
 		project := read(t, tree)
 
-		checkProblems(t, project, []expected{{place, 0, "move it into the folder of an iteration"}})
+		checkProblems(t, project, []expected{{place, 0, "outside the folder of its type is not read; move it into sample/"}})
 		created, err := project.NewStory(records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a"})
-		checkPath(t, created, err, "sample/it06/S100.md")
+		checkPath(t, created, err, "sample/stories/S100.md")
 	}
 }
 
@@ -328,16 +361,16 @@ func TestAProjectWithoutItsFileIsAProblemAndItsRecordsAreRead(t *testing.T) {
 
 func TestANumberInTwoFilesIsAProblemNamingTheOther(t *testing.T) {
 	tree := sampleTree()
-	tree["sample/it06/K066/README.md"] = &fstest.MapFile{Data: []byte(spikeFile)}
-	tree["sample/it07/iteration.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
-	tree["sample/it07/S074.md"] = &fstest.MapFile{Data: []byte(storyFile)}
-	tree["sample/it7/iteration.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
+	tree["sample/spikes/K066/README.md"] = &fstest.MapFile{Data: []byte(spikeFile)}
+	tree["sample/iterations/07.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
+	tree["sample/stories/S074.md"] = &fstest.MapFile{Data: []byte(storyFile)}
+	tree["sample/iterations/7.md"] = &fstest.MapFile{Data: []byte(iterationFile)}
 
 	checkProblems(t, read(t, tree), []expected{
-		{"sample/it7", 0, "it07"},
-		{storyPath, 0, "66 is also the number of sample/it06/K066/README.md"},
-		{"sample/it07/S074.md", 0, "74 is also the number of " + spikePath},
-		{"sample/it7/iteration.md", 0, "7 is also the number of sample/it07/iteration.md"},
+		{"sample/iterations/7.md", 0, "07.md"},
+		{"sample/stories/S066.md", 0, "66 is also the number of sample/spikes/K066/README.md"},
+		{"sample/stories/S074.md", 0, "74 is also the number of " + spikePath},
+		{"sample/iterations/7.md", 0, "7 is also the number of sample/iterations/07.md"},
 	})
 }
 
@@ -352,8 +385,8 @@ func TestAProblemIsWrittenWithItsPathAndItsLineWhenThereIsOne(t *testing.T) {
 
 func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
 	tree := fstest.MapFS{
-		projectPath:              {Data: []byte("---\n---\n")},
-		"sample/it06/K074/a.txt": {Data: []byte("a")},
+		projectPath:                {Data: []byte("---\n---\n")},
+		"sample/spikes/K074/a.txt": {Data: []byte("a")},
 	}
 
 	project, err := records.Read(tree, "sample")
@@ -362,14 +395,14 @@ func TestAFolderWithoutItsFileIsToldByWhatItWouldBe(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkProblems(t, project, []expected{
-		{iterationPath, 0, "create it, or move the folder, with all that is in it, out of the records"}, {spikePath, 0, "create it, or move the folder, with all that is in it, out of the records"},
+		{spikePath, 0, "create it, or move the folder, with all that is in it, out of the records"},
 	})
 }
 
 func TestALineThatEndsInTwoCarriageReturnsIsToldAsAProblem(t *testing.T) {
-	content := strings.ReplaceAll("---\ntitle: a\nstatus: pending\norigin: b\n---\n", "\n", "\r\r\n")
+	content := strings.ReplaceAll("---\nstatus: pending\norigin: b\n---\n# a\n", "\n", "\r\r\n")
 
-	problems := read(t, sampleTree()).ProblemsWith("sample/backlog/S067.md", []byte(content))
+	problems := read(t, sampleTree()).ProblemsWith("sample/stories/S067.md", []byte(content))
 
 	if len(problems) != 1 || problems[0].Line != 2 || !strings.Contains(problems[0].Text, "U+000D") {
 		t.Errorf("the problems are %v, want the hidden character of the line 2", problems)

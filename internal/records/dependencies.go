@@ -19,7 +19,7 @@ func (i *inspection) checkNumbers(value *yaml.Node, name string) {
 		i.report(value.Line+1, "the field %q needs a list of numbers of stories, spikes and bugs, such as [63, 77]", name)
 		return
 	}
-	itemType, own := itemAt(i.file)
+	itemType, own, _ := ItemOf(i.file)
 	for _, each := range value.Content {
 		number, isNumber := numberOf(each)
 		switch {
@@ -41,15 +41,6 @@ func numberOf(node *yaml.Node) (int, bool) {
 	return number, node.Kind == yaml.ScalarNode && err == nil && number > 0
 }
 
-func itemAt(file string) (itemType string, number int) {
-	parts := strings.Split(file, "/")
-	if len(parts) < 3 {
-		return "", 0
-	}
-	itemType, number, _ = itemNamed(parts[2], len(parts) > 3)
-	return itemType, number
-}
-
 // listed answers nothing for no number, as the text of any field that is not given.
 func listed(numbers []int) string {
 	if len(numbers) == 0 {
@@ -60,6 +51,21 @@ func listed(numbers []int) string {
 		texts[n] = strconv.Itoa(number)
 	}
 	return "[" + strings.Join(texts, ", ") + "]"
+}
+
+// FollowIteration answers the file of an item with the new number of the iteration where it is, except where the base
+// already had the number, which then is of another iteration.
+func FollowIteration(file string, base, ours []byte, numbers map[int]int) []byte {
+	in := func(content []byte) int { return Project{}.ItemWith(Item{Path: file}, content).Iteration }
+	to := numbers[in(ours)]
+	if to == 0 || in(base) == in(ours) {
+		return ours
+	}
+	followed, err := Project{}.Change(file, ours, SetIteration(to))
+	if err != nil {
+		return ours
+	}
+	return followed
 }
 
 // FollowNumbers answers the file with the new number of each item that it depends on, except where the

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -107,19 +108,24 @@ func (f Folder) namedIn(saved map[string]File) named {
 			continue
 		}
 		for _, file := range []string{edit.read, edit.saved} {
-			iteration, item := records.Place(file)
-			given.iterations = append(given.iterations, iteration)
-			if edit.read != "" {
-				given.items = append(given.items, item)
+			if file == edit.read {
+				given.items = append(given.items, records.NameOf(file))
 			}
 		}
+		given.iterations = append(given.iterations, records.PlaceOf(iterationIn([]byte(was[edit.read].Text))), records.PlaceOf(f.iterationOf(is[edit.saved])))
 	}
 	for file := range was {
-		if iteration, item := records.Place(file); item == "" && was[file] != is[file] {
-			given.iterations = append(given.iterations, iteration)
+		if number := records.IterationAt(file); number > 0 && was[file] != is[file] {
+			given.iterations = append(given.iterations, records.PlaceOf(number))
 		}
 	}
 	return given
+}
+
+// iterationOf answers where an item goes with what was saved. A new one that says no iteration is of the one that the
+// person opened.
+func (f Folder) iterationOf(saved File) int {
+	return cmp.Or(iterationIn([]byte(saved.Text)), f.Iteration)
 }
 
 // folderDraft has the files of a folder by their whole paths.
@@ -197,8 +203,8 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 		for _, one := range code {
 			looked = append(looked, one.file)
 		}
-		if parts := strings.Split(edit.saved, "/"); edit.read == "" || edit.moved() {
-			receive = append(receive, path.Join(parts[0], parts[1], "iteration.md"))
+		if edit.saved != "" {
+			receive = append(receive, f.receiverOf(edit)...)
 		}
 	}
 	for file := range f.was {
@@ -206,7 +212,7 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 			looked = append(looked, file)
 		}
 	}
-	can, err := f.workspace.storeOf(f.project.Label).Executables(append(codeIn(looked), codeIn(receive)...))
+	can, err := f.workspace.store().Executables(append(codeIn(looked), codeIn(receive)...))
 	if err != nil {
 		return err
 	}
@@ -218,6 +224,22 @@ func (f *folderDraft) refuseChangedMeanwhile(edits []itemEdit) error {
 	}
 	slices.Sort(changed)
 	return f.changedMeanwhile(slices.Compact(changed))
+}
+
+// receiverOf answers the file of the iteration to which an item goes, when it is one of those that the person opened.
+func (f *folderDraft) receiverOf(edit itemEdit) []string {
+	to := iterationIn([]byte(f.is[edit.saved].Text))
+	if edit.read == "" {
+		to = f.folder.iterationOf(f.is[edit.saved])
+	} else if to == iterationIn([]byte(f.was[edit.read].Text)) {
+		return nil
+	}
+	for file := range f.was {
+		if number := records.IterationAt(file); number > 0 && number == to {
+			return []string{file}
+		}
+	}
+	return nil
 }
 
 func (f *folderDraft) isSameRecord(file string, can map[string]bool) bool {
@@ -271,52 +293,43 @@ func (f *folderDraft) changeItem(edit itemEdit) error {
 		f.did(record)
 		return nil
 	}
-	if err := f.refuse(edit.saved, f.refusalOfCode(held, code)); err != nil {
+	if err := f.refuse(edit.saved, refusalOfCode(f.folder, held, code)); err != nil {
 		return err
 	}
-	if content != f.was[edit.read] {
-		if !edit.moved() {
-			if err := f.refuse(edit.saved, byTheRules(refuseInsane(held, f.project.ItemWith(held, []byte(content.Text)).Priority))); err != nil {
-				return err
-			}
-		}
-		record.Changed = whatChanged(f.project, held.Path, []byte(f.was[edit.read].Text), []byte(content.Text))
-		f.says(held.Path, record.Changed+" changed")
-		if err := f.refuse(edit.saved, f.workspace.writeContent(f.draft, held, []byte(f.was[edit.read].Text), []byte(content.Text))); err != nil {
+	var changed []string
+	if was := f.was[edit.read]; content != was {
+		record.Iteration = iterationIn([]byte(content.Text))
+		changed = partsChanged(f.project, held.Path, []byte(was.Text), []byte(content.Text))
+		if err := f.refuse(edit.saved, f.workspace.writeContent(f.draft, held, []byte(was.Text), []byte(content.Text))); err != nil {
 			return err
 		}
 	}
 	if len(code) > 0 {
 		f.writeCode(code)
-		record.Changed = strings.TrimPrefix(record.Changed+", code", ", ")
-		f.says(held.Path, record.Changed+" changed")
+		changed = append(changed, "code")
 	}
-	if edit.moved() {
-		iteration, err := f.move(held, edit)
-		if err != nil {
-			return f.refuse(edit.saved, err)
-		}
-		record.Done, record.Iteration = doneMoved, iteration
-		if record.Changed != "" {
-			f.change.Message += ", " + record.Changed + " changed"
-		}
+	var said []string
+	if record.Iteration != held.Iteration {
+		record.Done = doneMoved
+		said = append(said, "moved from "+records.PlaceOf(held.Iteration))
+		changed = slices.DeleteFunc(changed, func(part string) bool { return part == "iteration" })
 	}
+	if record.Changed = strings.Join(changed, ", "); record.Changed != "" {
+		said = append(said, record.Changed+" changed")
+	}
+	f.says(held.Path, strings.Join(said, ", "))
 	f.did(record)
 	return nil
 }
 
-func (f *folderDraft) refusalOfCode(held records.Item, code []fileEdit) error {
-	var refused NotAccepted
-	var files []string
-	for _, one := range code {
-		files = append(files, f.folder.short(one.file))
-		if one.other != "" {
-			refused = append(refused, records.Problem{Text: twoVersions(f.folder.short(one.file), f.folder.short(one.other), held.Number)})
-		}
-	}
+func refusalOfCode(folder Folder, held records.Item, code []fileEdit) error {
 	closed := refuseIfClosed(held)
 	if closed == nil || len(code) == 0 {
-		return refused
+		return nil
+	}
+	var files []string
+	for _, one := range code {
+		files = append(files, folder.short(one.file))
 	}
 	return NotAccepted{{Text: closed.Error() + ", nor does its code: put back, or take out, " + strings.Join(files, ", ")}}
 }
@@ -329,37 +342,6 @@ func (f *folderDraft) writeCode(code []fileEdit) {
 			f.change.Removed = append(f.change.Removed, one.file)
 		}
 	}
-}
-
-func (f *folderDraft) move(held records.Item, edit itemEdit) (iteration int, err error) {
-	if err := refuseIfClosed(held); err != nil {
-		return 0, byTheRules(err)
-	}
-	iteration, err = iterationOf(edit.saved)
-	if err != nil {
-		return 0, err
-	}
-	saved := f.project.ItemWith(held, []byte(f.is[edit.saved].Text))
-	saved.Status = held.Status
-	if err := refuseMove(f.project, saved, iteration); err != nil {
-		return 0, byTheRules(err)
-	}
-	if err := refuseUnready(saved, iteration); err != nil {
-		return 0, byTheRules(err)
-	}
-	// What the person saved, when it changed too, is already in the draft.
-	written := slices.IndexFunc(f.change.Files, func(file records.File) bool { return file.Path == held.Path })
-	if written < 0 {
-		err = f.edit(held.Path, records.SetField("updated_at", now()))
-	} else {
-		f.change.Files[written].Content, err = f.project.Change(held.Path, f.change.Files[written].Content, records.SetField("updated_at", now()))
-	}
-	return iteration, errors.Join(err, f.moveTo(held, iteration))
-}
-
-func iterationOf(file string) (int, error) {
-	iteration, _ := records.Place(file)
-	return parsePlace(iteration)
 }
 
 func (f *folderDraft) create(files []string) error {
@@ -393,33 +375,19 @@ func (f *folderDraft) numbersFor(files []string) map[string]int {
 }
 
 func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) {
-	iteration, err := iterationOf(file)
-	if err != nil {
-		return EditedRecord{}, err
-	}
-	if err := refuseNotOpen(f.project, iteration); err != nil {
-		return EditedRecord{}, byTheRules(err)
-	}
-	itemType := storyType
-	switch {
-	case isSpike(file):
-		itemType = spikeType
-	case records.NumberInName(path.Base(file)) > 0:
-		itemType = records.TypeAt(file)
-	}
-	itemFile, err := f.project.ItemFile(iteration, itemType, number)
-	if err != nil {
-		return EditedRecord{}, err
-	}
-	item := records.Item{Path: itemFile, Type: itemType, Number: number, Iteration: iteration}
-	content, problems := f.project.NewItemFile(item.Path, []byte(f.is[file].Text), now())
-	refused := slices.Concat(fieldsOfXP([]byte(f.is[file].Text)), problems)
+	itemType := records.TypeIn(file)
+	item := records.Item{Path: f.project.ItemFile(itemType, number), Type: itemType, Number: number}
+	content, problems := f.project.NewItemFile(item.Path, f.folder.Iteration, []byte(f.is[file].Text), now())
+	refused := slices.Concat(fieldsOfXP(item.Path, []byte(f.is[file].Text)), problems)
 	if len(refused) > 0 {
 		return EditedRecord{}, refused
 	}
 	written := f.project.ItemWith(item, content)
+	if err := refuseNotOpen(f.project, written.Iteration); err != nil {
+		return EditedRecord{}, byTheRules(err)
+	}
 	if written.IsUnplanned() && written.Priority == insanePriority {
-		return EditedRecord{}, NotAccepted{{Text: insaneIsPlanned + "; save it in the folder of one"}}
+		return EditedRecord{}, NotAccepted{{Text: insaneIsPlanned + "; write its number in the field iteration"}}
 	}
 	if err := f.refuseNoPermalink(records.Item{}, written, f.is[file].Text); err != nil {
 		return EditedRecord{}, err
@@ -431,7 +399,8 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	if written.Code != "" {
 		edits = append(edits, editOfCode(f.project, item, written.Code))
 	}
-	if content, err = f.project.Change(item.Path, content, edits...); err != nil {
+	content, err := f.project.Change(item.Path, content, edits...)
+	if err != nil {
 		return EditedRecord{}, err
 	}
 	f.change.Files = append(f.change.Files, records.File{Path: item.Path, Content: content})
@@ -440,7 +409,7 @@ func (f *folderDraft) createItem(file string, number int) (EditedRecord, error) 
 	}
 	f.created[placeOf(item.Path)] = placeOf(file)
 	f.says(item.Path, doneCreated)
-	return EditedRecord{Type: itemType, Number: number, Iteration: iteration, Done: doneCreated, From: f.folder.short(file)}, nil
+	return EditedRecord{Type: itemType, Number: number, Iteration: written.Iteration, Done: doneCreated, From: f.folder.short(file)}, nil
 }
 
 func (f *folderDraft) createCode(from, to string) {
@@ -453,9 +422,9 @@ func (f *folderDraft) createCode(from, to string) {
 }
 
 // A copy of another item has its dates, which are written again, and may be of one that is not pending.
-func fieldsOfXP(content []byte) NotAccepted {
+func fieldsOfXP(file string, content []byte) NotAccepted {
 	var refused NotAccepted
-	for _, change := range records.FieldsChanged([]byte("---\nstatus: pending\n---\n"), content) {
+	for _, change := range records.FieldsChanged(file, []byte("---\nstatus: pending\n---\n"), content) {
 		if _, ofXP := writtenByXP[change.Name]; ofXP && change.Line > 0 && change.Name != "created_at" && change.Name != "updated_at" {
 			refused = append(refused, records.Problem{Line: change.Line, Text: fmt.Sprintf("a new item is pending, and xp writes the field %q; take it out", change.Name)})
 		}
@@ -484,6 +453,9 @@ func (f *folderDraft) changeOthers() error {
 }
 
 func (f *folderDraft) changeOther(file string, wasThere bool, was, is []byte) error {
+	if !wasThere && records.IterationAt(file) == 0 {
+		return NotAccepted{{Text: "a new item goes in the folder of its type: stories, bugs, or a folder of its own in spikes, with the name " + spikeReport + "; save it there, or take this file out"}}
+	}
 	if !wasThere {
 		return NotAccepted{{Text: `an iteration is created with "xp create iteration <title>"; take this file out`}}
 	}
@@ -495,12 +467,9 @@ func (f *folderDraft) changeOther(file string, wasThere bool, was, is []byte) er
 		return NotAccepted{problem}
 	}
 	record := EditedRecord{Type: "project", Done: doneChanged, Changed: whatChanged(f.project, file, was, is), file: file}
-	refused := settingsChanged(was, is)
+	refused := settingsChanged(file, was, is)
 	if file != f.project.Path {
-		number, err := iterationOf(file)
-		if err != nil {
-			return err
-		}
+		number := records.IterationAt(file)
 		held, err := findIteration(f.project, number)
 		if err != nil {
 			return err
@@ -511,7 +480,7 @@ func (f *folderDraft) changeOther(file string, wasThere bool, was, is []byte) er
 	if refused = slices.Concat(refused, f.project.ProblemsWith(file, is)); len(refused) > 0 {
 		return refused
 	}
-	if file != f.project.Path && len(records.FieldsChanged(was, is)) > 0 {
+	if file != f.project.Path && len(records.FieldsChanged(file, was, is)) > 0 {
 		var err error
 		if is, err = f.project.Change(file, is, records.SetField("updated_at", now())); err != nil {
 			return err
@@ -524,16 +493,17 @@ func (f *folderDraft) changeOther(file string, wasThere bool, was, is []byte) er
 }
 
 func refusedInIteration(held records.Iteration, was, is []byte) NotAccepted {
-	refused := changesOfXP(writtenInIterationByXP, held.Number, was, is)
-	if len(refused) == 0 && held.Status == statusClosed && len(records.FieldsChanged(was, is)) > 0 {
+	file := held.Path
+	refused := changesOfXP(writtenInIterationByXP, held.Path, held.Number, was, is)
+	if len(refused) == 0 && held.Status == statusClosed && len(records.FieldsChanged(file, was, is)) > 0 {
 		refused = NotAccepted{{Text: fmt.Sprintf("iteration %d is closed since %s, and only its text still changes; put its title back", held.Number, LocalTime(held.ClosedAt))}}
 	}
 	return refused
 }
 
-func settingsChanged(was, is []byte) NotAccepted {
+func settingsChanged(file string, was, is []byte) NotAccepted {
 	var refused NotAccepted
-	for _, change := range records.FieldsChanged(was, is) {
+	for _, change := range records.FieldsChanged(file, was, is) {
 		refused = append(refused, records.Problem{Line: change.Line,
 			Text: fmt.Sprintf(`the field %q is changed with "xp edit settings" alone; put it back as it was`, change.Name)})
 	}
@@ -554,5 +524,9 @@ func (f *folderDraft) sayTogether() {
 	for n, message := range f.messages {
 		lines[n] = strings.TrimPrefix(message, f.project.Label+" ")
 	}
-	f.change.Message = fmt.Sprintf("%s: %d records changed together\n\n%s", strings.ReplaceAll(f.folder.place, "/", " "), len(lines), strings.Join(lines, "\n"))
+	about := f.project.Label
+	if f.folder.Iteration > 0 {
+		about += " " + records.PlaceOf(f.folder.Iteration)
+	}
+	f.change.Message = fmt.Sprintf("%s: %d records changed together\n\n%s", about, len(lines), strings.Join(lines, "\n"))
 }

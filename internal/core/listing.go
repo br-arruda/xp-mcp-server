@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io/fs"
-	"path"
 	"slices"
 
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -379,9 +378,10 @@ func (w Workspace) ReadIteration(project, given, only string) (WholeIteration, e
 			whole.Proposals = proposalsIn(project, held)
 		}
 		whole.IsUnjudged = len(project.Problems) > 0
-		whole.IsBrokenElsewhere = len(concerning(project.Problems, inFolder(path.Dir(held.Path)))) < len(project.Problems)
+		concerns := mayBeOf(project, held)
+		whole.IsBrokenElsewhere = len(concerning(project.Problems, concerns)) < len(project.Problems)
 		whole.Sections, whole.IsUnreadable = sectionsOf(project, held.Path)
-		whole.Problems = w.problems(concerning(project.ToCorrect(), inFolder(path.Dir(held.Path))))
+		whole.Problems = w.problems(concerning(project.ToCorrect(), concerns))
 		return nil
 	})
 	return whole, err

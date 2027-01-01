@@ -19,7 +19,7 @@ type source struct {
 }
 
 func sourceFlags(flags *flag.FlagSet) source {
-	return source{projectFlag(flags), flags.Bool(everyFlag, false, "every project of this repository, with a column of the project; in JSON and YAML, projects has the answer of each. It comes before the variable and the default, and not with --project")}
+	return source{projectFlag(flags), flags.Bool(everyFlag, false, "every project of the organization, with a column of the project; in JSON and YAML, projects has the answer of each. It comes before the variable and the default, and not with --project")}
 }
 
 func (s source) check() error {
@@ -58,14 +58,14 @@ func readEvery[Answer any](workspace core.Workspace, read func(label string) (An
 
 func titleOfProject(label string) string {
 	if label == "" {
-		return "Every project of this repository"
+		return "Every project of the organization"
 	}
 	return "Project " + inline(label)
 }
 
 func inProjects(label string) string {
 	if label == "" {
-		return "in the projects of this repository"
+		return "in the projects of the organization"
 	}
 	return "in this project"
 }

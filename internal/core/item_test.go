@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,12 +26,12 @@ func TestAStoryAndASpikeAreCreatedPendingAtTheEndOfTheirIterationWithTheNextNumb
 	wantStory := core.Item{
 		Number: 1, Type: "story", Iteration: 1, Title: "Retry: an upload", Status: "pending", Points: 3, Tags: []string{"uploads"},
 		Origin: "a person", AcceptanceCriteria: "- [ ] One\n- [ ] Two", CreatedAt: story.CreatedAt, UpdatedAt: story.CreatedAt,
-		Project: "sample", Path: pathOf("sample/it01/S001.md"), Version: story.Version,
+		Project: "sample", Path: pathOf("sample/stories/S001.md"), Version: story.Version,
 	}
 	wantSpike := core.Item{
 		Number: 2, Type: "spike", Iteration: 1, Title: "Is it fast?", Status: "pending", TimeBox: "2h",
 		Uncertainties: "It may not be.", CreatedAt: spike.CreatedAt, UpdatedAt: spike.CreatedAt,
-		Project: "sample", Path: pathOf("sample/it01/K002/README.md"), Version: spike.Version,
+		Project: "sample", Path: pathOf("sample/spikes/K002/README.md"), Version: spike.Version,
 	}
 	if !reflect.DeepEqual(fieldsOf(story), wantStory) || !reflect.DeepEqual(fieldsOf(spike), wantSpike) {
 		t.Errorf("created =\n%+v\n%+v\nwant\n%+v\n%+v", story, spike, wantStory, wantSpike)
@@ -144,7 +145,7 @@ func TestAChangeThatBreaksARuleIsRefusedAndChangesNothing(t *testing.T) {
 		value any
 		says  string
 	}{
-		{story, "title", "", `"title" is missing`},
+		{story, "title", "", `has no title`},
 		{story, "points", 4, "13 or 21"},
 		{story, "points", "2h", "13 or 21"},
 		{story, "points", 2.5, "13 or 21"},
@@ -174,7 +175,7 @@ func TestAWriteFromAStaleVersionIsRefusedWithTheItemAsItIsNowAndChangesNothing(t
 	workspace := newProject(t)
 	stale := createStory(t, workspace, "1", "Story").Version
 	createStory(t, workspace, "1", "Other")
-	replaceByHand(t, "sample/it01/S001.md", "title: Story", "title: By hand")
+	replaceByHand(t, "sample/stories/S001.md", "# Story", "# By hand")
 	before := files(t)
 	current, err := json.Marshal(readItem(t, workspace, "1"))
 	if err != nil {
@@ -200,15 +201,16 @@ func TestTheStatusOfAnItemKeepsWhoStartedItAndWhenAndItsClosing(t *testing.T) {
 
 	started := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "in_progress", By: "agent: 7"})
 	want := created
+	want.Repositories = []string{here}
 	want.Status, want.StartedOn, want.StartedBy, want.StartedAt, want.UpdatedAt, want.Version = "in_progress", "laptop", "agent: 7", started.UpdatedAt, started.UpdatedAt, started.Version
 	if !reflect.DeepEqual(started, want) || started.StartedAt == "" {
 		t.Errorf("started = %+v, want %+v", started, want)
 	}
-	if content := files(t)["acme/repo/sample/it01/S001.md"]; !strings.Contains(content, "\nstarted_at: "+started.StartedAt+"\nstarted_on: laptop\nstarted_by: 'agent: 7'\n") {
+	if content := files(t)["projects/sample/stories/S001.md"]; !strings.Contains(content, "\nstarted_at: "+started.StartedAt+"\nstarted_on: laptop\nstarted_by: 'agent: 7'\n") {
 		t.Errorf("the file is\n%s\nwant when, where and by whom it was started", content)
 	}
 	returned := changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "pending"})
-	if content := files(t)["acme/repo/sample/it01/S001.md"]; strings.Contains(content, "started_") {
+	if content := files(t)["projects/sample/stories/S001.md"]; strings.Contains(content, "started_") {
 		t.Errorf("the file of what went back to pending is\n%s\nwant no start", content)
 	}
 	if returned.StartedAt != "" || returned.StartedOn != "" || returned.StartedBy != "" || returned.Status != "pending" {
@@ -302,14 +304,14 @@ func TestAFieldThatXPDoesNotHaveIsShownWithWhatToCorrectAndStaysInItsFile(t *tes
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Story")
 	createStory(t, workspace, "1", "Another")
-	replaceByHand(t, "sample/it01/S001.md", "\ntitle: ", "\ntheme: Access Control\ntitle: ")
+	replaceByHand(t, "sample/stories/S001.md", "\nstatus: ", "\ntheme: Access Control\nstatus: ")
 	before := files(t)[storyFile]
 
 	shown := readItem(t, workspace, "1")
 	_, err := changeFields(workspace, t, "1", map[string]any{"title": "Changed"})
 	_, other := changeFields(workspace, t, "2", map[string]any{"title": "Changed"})
 
-	says := []string{pathOf("sample/it01/S001.md"), `a story has no field "theme"; correct its name or remove it`}
+	says := []string{pathOf("sample/stories/S001.md"), `a story has no field "theme"; correct its name or remove it`}
 	checkRefused(t, "ChangeItem()", err, says...)
 	if len(shown.Problems) != 1 || !strings.Contains(shown.Problems[0], says[1]) || len(shown.Tags) != 0 {
 		t.Errorf("ReadItem() = %+v, want the field as its one problem, and no tag from it", shown)
@@ -323,8 +325,8 @@ func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Broken")
 	createStory(t, workspace, "1", "Other")
-	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: waiting")
-	problem := pathOf("sample/it01/S001.md") + `:3: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted`
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: waiting")
+	problem := pathOf("sample/stories/S001.md") + `:2: the field "status" is "waiting"; write pending, in_progress, done, discarded or deleted`
 
 	broken := readItem(t, workspace, "1")
 	backlog := readBacklog(t, workspace)
@@ -350,7 +352,7 @@ func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing
 	if status := strings.Count(lastCommits(t, "9"), "changed by hand"); status != 0 {
 		t.Error("the broken record was committed, want it to wait for its correction")
 	}
-	replaceByHand(t, "sample/it01/S001.md", "status: waiting", "status: in_progress")
+	replaceByHand(t, "sample/stories/S001.md", "status: waiting", "status: in_progress")
 	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
 	if log := lastCommits(t, "2"); log != "sample it01: S001 done\nsample it01: S001 changed by hand\n" {
 		t.Errorf("log = %q, want the correction and then the change", log)
@@ -360,7 +362,7 @@ func TestABrokenRecordIsShownWithWhatToCorrectAndWritingToItIsRefused(t *testing
 func TestANumberInTwoFilesIsNotWritten(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "First")
-	writeByHand(t, "sample/it02/S001.md", files(t)["acme/repo/sample/it01/S001.md"])
+	writeByHand(t, "sample/bugs/B001.md", strings.Replace(files(t)[storyFile], "## Acceptance criteria", "## Evidence", 1))
 
 	read := readItem(t, workspace, "1")
 
@@ -372,7 +374,7 @@ func TestANumberInTwoFilesIsNotWritten(t *testing.T) {
 
 func TestARecordWhoseNameIsWrongIsPointedAtWhenItIsNotFound(t *testing.T) {
 	workspace := newProject(t)
-	writeByHand(t, "sample/it01/S66.md", "a")
+	writeByHand(t, "sample/stories/S66.md", "a")
 
 	checkRefused(t, "ReadItem()", errorOf(workspace.ReadItem(core.ItemName{Number: "66"})), "story, spike or bug 66 does not exist", "could not be read, and the backlog says which")
 	if problems := readBacklog(t, workspace).Problems; len(problems) != 1 || !strings.Contains(problems[0], "rename it to S066.md") {
@@ -390,5 +392,25 @@ func TestTheVersionOfAnItemDoesNotCountItsProject(t *testing.T) {
 
 	if was.Project != "sample" || now.Project != "renamed" || was.Version != now.Version {
 		t.Errorf("the versions are %q in %q and %q in %q, want one version", was.Version, was.Project, now.Version, now.Project)
+	}
+}
+
+func TestTheRepositoriesOfAnItemStayThroughEveryWrite(t *testing.T) {
+	workspace := newProject(t)
+	createStory(t, workspace, "1", "Story")
+	const list = "repositories:\n  - git.example.com/acme/shop # the page\n  - git.example.com/acme/api\n"
+	replaceByHand(t, "sample/stories/S001.md", "status: pending\n", "status: pending\n"+list)
+
+	if _, err := changeFields(workspace, t, "1", map[string]any{"title": "Changed", "priority": "high"}); err != nil {
+		t.Fatal(err)
+	}
+	moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
+	changeStatus(t, workspace, core.StatusChange{Number: "1", Status: "done"})
+
+	if got := readItem(t, workspace, "1").Repositories; !slices.Equal(got, []string{"git.example.com/acme/shop", "git.example.com/acme/api"}) {
+		t.Errorf("repositories = %q, want the two of the file", got)
+	}
+	if !strings.Contains(files(t)[storyFile], list) {
+		t.Errorf("the file is\n%s\nwant the list as it was", files(t)[storyFile])
 	}
 }

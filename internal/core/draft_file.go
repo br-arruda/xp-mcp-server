@@ -9,12 +9,12 @@ import (
 // with the records of the project, so that a person has one folder to keep a copy of, and no write takes
 // it: only who created it removes it.
 func (w Workspace) NewDraft(project, record string) (path string, err error) {
-	return w.storeOf(project).NewDraft(nameOfDraft(project, record) + ".md")
+	return w.store().NewDraft(nameOfDraft(project, record) + ".md")
 }
 
 // NewDraftFolder creates the folder in which a person changes many records, as NewDraft does a file.
 func (w Workspace) NewDraftFolder(project, records string) (path string, err error) {
-	return w.storeOf(project).NewDraftFolder(nameOfDraft(project, records))
+	return w.store().NewDraftFolder(nameOfDraft(project, records))
 }
 
 // The end is a number that no other draft has.

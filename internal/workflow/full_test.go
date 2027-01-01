@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const wholeCI = "needs.full.outputs.all == 'true'"
+const wholeCI = "needs.full.outputs.all == 'true' && needs.changes.outputs.documents != 'true'"
 
 func TestAPullRequestStartsNoPartOfWindowsOrMacOSByItself(t *testing.T) {
 	jobs := read(t, "ci.yml").Jobs
@@ -28,7 +28,7 @@ func TestAPullRequestStartsNoPartOfWindowsOrMacOSByItself(t *testing.T) {
 	}
 	for _, name := range []string{"windows-parts", "macos-parts"} {
 		job := jobs[name]
-		if got := fmt.Sprint(job.Needs); got != "[full]" || job.If != wholeCI {
+		if got := fmt.Sprint(job.Needs); got != "[changes full]" || job.If != wholeCI {
 			t.Errorf("%s waits for %s and runs when %q", name, got, job.If)
 		}
 	}
@@ -38,9 +38,9 @@ func TestAPullRequestStartsNoPartOfWindowsOrMacOSByItself(t *testing.T) {
 func TestOnlyTheWholeCIReportsTheNamesThatMasterRequires(t *testing.T) {
 	jobs := read(t, "ci.yml").Jobs
 	for name, test := range map[string]struct{ required, condition, needs string }{
-		"windows":   {"Windows", "${{ always() && " + wholeCI + " }}", "[full check windows-parts]"},
-		"macos":     {"macOS", "${{ always() && " + wholeCI + " }}", "[full check macos-parts]"},
-		"sonarqube": {"SonarQube", "${{ always() }}", "[full check windows macos]"},
+		"windows":   {"Windows", "${{ always() && " + wholeCI + " }}", "[changes full check windows-parts]"},
+		"macos":     {"macOS", "${{ always() && " + wholeCI + " }}", "[changes full check macos-parts]"},
+		"sonarqube": {"SonarQube", "${{ always() && needs.changes.outputs.documents != 'true' }}", "[changes full check windows macos]"},
 	} {
 		job := jobs[name]
 		named := regexp.MustCompile(`^\$\{\{ ` + regexp.QuoteMeta(wholeCI) + ` && '(.+)' \|\| '(.+)' \}\}$`).FindStringSubmatch(job.Name)

@@ -175,7 +175,7 @@ func TestAnItemWhoseStatusCannotBeReadComesBeforeTheClosedOnes(t *testing.T) {
 	workspace := newProject(t)
 	createStories(t, workspace, "1", "high", " 4", "", "")
 	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "done"})
-	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: waiting")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: waiting")
 
 	items, err := workspace.ReadItems(core.ItemFilter{})
 
@@ -213,15 +213,15 @@ func TestAnItemWithAProblemInItsFileIsNeverTheNextOne(t *testing.T) {
 	createStories(t, workspace, "1", "high 3", "high", "")
 	createSpike(t, workspace, "1", "b")
 	changeStatus(t, workspace, core.StatusChange{Number: "2", Status: "in_progress"})
-	replaceByHand(t, "sample/it01/S001.md", "depends_on: [3]", "depends_on: 3")
-	replaceByHand(t, "sample/it01/S002.md", "status:", "points: many\nstatus:")
+	replaceByHand(t, "sample/stories/S001.md", "depends_on: [3]", "depends_on: 3")
+	replaceByHand(t, "sample/stories/S002.md", "status:", "points: many\nstatus:")
 
 	backlog := readBacklog(t, workspace)
 	if backlog.Next != 3 || len(backlog.Iterations[0].Items()) != 4 || len(backlog.Problems) != 2 {
 		t.Errorf("ReadBacklog() = %+v, want story 3 as the next and all the items", backlog)
 	}
 
-	writeByHand(t, "sample/it02/S003.md", "---\ntitle: a\nstatus: pending\n---\n\n## Acceptance criteria\n\na\n")
+	writeByHand(t, "sample/stories/S003.md", "---\nstatus: pending\niteration: 2\n---\n# a\n\n## Acceptance criteria\n\na\n")
 	if backlog := readBacklog(t, workspace); backlog.Next != 4 {
 		t.Errorf("ReadBacklog() = %+v, want spike 4 as the next, for two files have the number 3", backlog)
 	}
@@ -234,9 +234,9 @@ func TestTheAnswerOfTheBacklogHasOnlyWhatChoosingTheNextItemNeeds(t *testing.T) 
 	changeStatus(t, workspace, core.StatusChange{Number: "3", Status: "done"})
 	changeStatus(t, workspace, core.StatusChange{Number: "4", Status: "in_progress", By: "agent 7"})
 	createStories(t, workspace, "1", "")
-	replaceByHand(t, "sample/it01/S005.md", "status: pending", "status: waiting")
+	replaceByHand(t, "sample/stories/S005.md", "status: pending", "status: waiting")
 
-	startedAtNight(t, "sample/it01/K004/README.md", readItem(t, workspace, "4").StartedAt)
+	startedAtNight(t, "sample/spikes/K004/README.md", readItem(t, workspace, "4").StartedAt)
 
 	backlog := readBacklog(t, workspace)
 	backlog.Problems = nil

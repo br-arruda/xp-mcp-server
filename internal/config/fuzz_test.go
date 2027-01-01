@@ -64,7 +64,7 @@ var commentAtTheEnd = regexp.MustCompile(`#[^"']*$`)
 func checkTheRest(t *testing.T, before, after Config, content, written []byte, changed ...string) {
 	t.Helper()
 	before.Programs, after.Programs = program.Choice{Kept: before.Programs.Kept}, program.Choice{Kept: after.Programs.Kept}
-	if before.general != after.general || !maps.Equal(before.projects, after.projects) || !maps.Equal(before.Hooks, after.Hooks) ||
+	if before.folder != after.folder || before.DefaultOrganization != after.DefaultOrganization || !maps.Equal(before.remotes, after.remotes) || !maps.Equal(before.Hooks, after.Hooks) ||
 		!maps.Equal(before.Programs.Kept, after.Programs.Kept) ||
 		before.Editor.Program != after.Editor.Program || !slices.Equal(before.Editor.Args, after.Editor.Args) {
 		t.Errorf("what is read is %+v, want %+v:\n%s", after, before, written)

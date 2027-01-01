@@ -18,68 +18,68 @@ var writes = map[string]struct {
 }{
 	"status": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.ChangeItemStatus(core.StatusChange{Number: "1", Version: readItem(t, w, "1").Version, Status: "in_progress"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"discard": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.ChangeItemStatus(core.StatusChange{Number: "1", Version: readItem(t, w, "1").Version, Status: "discarded", Reason: "a"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"fields": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.ChangeItem(core.ItemChange{Number: "1", Version: readItem(t, w, "1").Version, Fields: map[string]any{"title": "b"}}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"sections": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.ChangeItem(core.ItemChange{Number: "1", Version: readItem(t, w, "1").Version, Fields: map[string]any{"acceptance_criteria": "b"}}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"text": {func(t *testing.T, w core.Workspace) error {
 		read, err := w.ReadText(core.ItemName{Number: "1"})
 		if err != nil {
 			return err
 		}
 		return errorOf(w.ChangeText(core.TextChange{Number: "1", Version: read.Version, Text: "\n## Acceptance criteria\n\nnew\n"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"text added": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.ChangeText(core.TextChange{Number: "1", Append: true, Text: "\n## Notes\n"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"text of an iteration": {func(t *testing.T, w core.Workspace) error {
 		read, err := w.ReadText(core.ItemName{Number: "1", Type: "iteration"})
 		if err != nil {
 			return err
 		}
 		return errorOf(w.ChangeText(core.TextChange{Number: "1", Type: "iteration", Version: read.Version, Text: "new\n"}))
-	}, "sample/it01/iteration.md"},
+	}, "sample/iterations/01.md"},
 	"move": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"close": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.CloseIteration(core.IterationClosing{Number: "3"}))
-	}, "sample/it03/iteration.md"},
+	}, "sample/iterations/03.md"},
 	"delete": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.DeleteItem(core.ItemName{Number: "1"}))
-	}, "sample/it01/S001.md"},
+	}, "sample/stories/S001.md"},
 	"recover": {func(t *testing.T, w core.Workspace) error {
 		return errorOf(w.RecoverItem(core.ItemRecovery{Number: "4", Status: "pending"}))
-	}, "sample/it01/S004.md"},
+	}, "sample/stories/S004.md"},
 	"settings": {func(t *testing.T, w core.Workspace) error {
-		settings, err := w.ReadSettings("")
+		settings, err := w.ReadSettings("sample")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return errorOf(w.ChangeSettings(core.SettingsChange{LanguageMode: "user", Version: settings.Version}))
+		return errorOf(w.ChangeSettings(core.SettingsChange{Project: "sample", LanguageMode: "user", Version: settings.Version}))
 	}, "sample/project.md"},
 }
 
-const almost, ignored = "in a folder with almost the name of an iteration", "ignored by the person"
+const ignored = "ignored by the person"
 
 // Each makes what is in a file wait, or keeps it out of the commits.
 var waits = map[string]func(t *testing.T, file string){
-	almost: func(t *testing.T, _ string) {
-		for _, folder := range []string{"it01", "it03"} {
-			renameByHand(t, "sample/"+folder, "sample/"+strings.Replace(folder, "0", "", 1))
+	"in an iteration whose file has almost its name": func(t *testing.T, _ string) {
+		for _, name := range []string{"1.md", "3.md"} {
+			renameByHand(t, "sample/iterations/0"+name, "sample/iterations/"+name)
 		}
 	},
 	"broken": func(t *testing.T, file string) {
 		replaceByHand(t, file, "---\n", "---\nstatus: [\n")
 	},
 	"with its number given twice": func(t *testing.T, file string) {
-		writeByHand(t, strings.Replace(strings.Replace(file, "it01", "it02", 1), "iteration.md", "S001.md", 1), files(t)["acme/repo/"+file])
+		writeByHand(t, strings.NewReplacer("stories/S", "bugs/B", "iterations/0", "iterations/it0").Replace(file), files(t)["projects/"+file])
 	},
 	ignored: func(t *testing.T, _ string) {
 		writeByHand(t, "sample/.gitignore", "*.md\n")
@@ -104,16 +104,13 @@ func TestNoWriteOfAnyKindLosesWhatWasAddedByHandToATargetThatWaits(t *testing.T)
 		for name, write := range writes {
 			t.Run(name+" "+place, func(t *testing.T) {
 				startAgainFrom(t, start)
-				writeByHand(t, write.target, files(t)["acme/repo/"+write.target]+"\n"+added+"\n")
+				writeByHand(t, write.target, files(t)["projects/"+write.target]+"\n"+added+"\n")
 				wait(t, write.target)
 
 				err := write.change(t, workspace)
 
 				if !isKept(t, added) {
 					t.Errorf("what was added by hand is in no file and no commit; the write answered %v", err)
-				}
-				if place == almost && name != "settings" {
-					checkRefused(t, name, err, filepath.FromSlash("sample/it"), "rename it to it0")
 				}
 				if place == ignored && err != nil {
 					t.Errorf("the write of what the person ignores error = %v", err)
@@ -140,16 +137,16 @@ func isKept(t *testing.T, text string) bool {
 	return strings.Contains(gittest.Git(t, repository(), "log", "--all", "--patch"), text)
 }
 
-func TestNothingIsCreatedInNorMovedToAFolderWithAlmostTheNameOfAnIteration(t *testing.T) {
+func TestNothingIsCreatedInNorMovedToAnIterationWhoseFileHasAlmostItsName(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "a")
-	renameByHand(t, "sample/it02", "sample/it2")
+	renameByHand(t, "sample/iterations/02.md", "sample/iterations/2.md")
 	before := files(t)
 
 	_, created := workspace.CreateStory(core.NewItem{Iteration: "2", Title: "b", AcceptanceCriteria: "b"})
 	_, moved := workspace.MoveItems(core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
 
-	checkRefused(t, "CreateStory()", created, filepath.FromSlash("sample/it2: "), "rename it to it02")
-	checkRefused(t, "MoveItems()", moved, filepath.FromSlash("sample/it2: "), "rename it to it02")
+	checkRefused(t, "CreateStory()", created, filepath.FromSlash("sample/iterations/2.md: "), "rename it to 02.md")
+	checkRefused(t, "MoveItems()", moved, filepath.FromSlash("sample/iterations/2.md: "), "rename it to 02.md")
 	checkSameFiles(t, before)
 }

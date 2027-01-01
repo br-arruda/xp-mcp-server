@@ -27,7 +27,7 @@ func TestATestThatForgetsToAskForAHomeWritesInOneMadeUpForItsPackageAndSendsNoth
 	// It stands for the home of the person, which no test may use, not even this one.
 	home, remote := t.TempDir(), filepath.Join(t.TempDir(), "remote.git")
 	gittest.Git(t, "", "init", "--quiet", "--bare", remote)
-	gittest.WriteFile(t, filepath.Join(home, ".config", "xp", "config.toml"), "remote = '"+remote+"'\n"+gittest.Programs(t))
+	gittest.WriteFile(t, filepath.Join(home, ".config", "xp", "config.toml"), "[organizations.acme]\nremote = '"+remote+"'\n"+gittest.Programs(t))
 	before := filesIn(t, home)
 	program, err := os.Executable()
 	if err != nil {

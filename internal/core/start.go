@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -58,7 +59,7 @@ type AlreadyStarted struct {
 }
 
 func (w Workspace) say(one gitstore.AlreadyStarted) AlreadyStarted {
-	one.Project = strings.TrimPrefix(one.Project, w.name()+"/")
+	one.Project = path.Base(one.Project)
 	if one.Undone != "" {
 		did := "started"
 		if one.Undone == statusPending {
@@ -86,14 +87,12 @@ func whatToDo(one gitstore.AlreadyStarted) string {
 
 // AlreadyStarted answers what this host started and is of another, and was not told yet.
 func (w Workspace) AlreadyStarted() []AlreadyStarted {
-	if w.exchanges == nil {
+	if w.exchanges == nil || !w.exchanges.isLookedAt && !w.exchanges.isSynced {
 		return nil
 	}
 	var all []AlreadyStarted
-	for _, place := range slices.Concat(w.exchanges.places, w.exchanges.synced) {
-		for _, one := range w.untoldStarts(place) {
-			all = append(all, w.say(one))
-		}
+	for _, one := range w.untoldStarts() {
+		all = append(all, w.say(one))
 	}
 	return all
 }
@@ -101,6 +100,6 @@ func (w Workspace) AlreadyStarted() []AlreadyStarted {
 // LostStart tells whether the item that was just written is of another host, which started it first.
 func (w Workspace) LostStart(item Item) bool {
 	return slices.ContainsFunc(w.exchanges.lost, func(one gitstore.AlreadyStarted) bool {
-		return one.Project == w.name()+"/"+item.Project && one.Number == item.Number
+		return path.Base(one.Project) == item.Project && one.Number == item.Number
 	})
 }

@@ -160,7 +160,7 @@ func (p Project) Sections(file string, content []byte) (sections []Section, isRe
 	if len(found) > 0 {
 		before = found[0].heading
 	}
-	if first, end := withoutEmpty(d.lines, d.closing+1, before); first < end {
+	if first, end := withoutEmpty(d.lines, d.textStart(schemaOf(file)), before); first < end {
 		sections = append(sections, Section{Text: plainText(strings.Join(d.lines[first:end], ""))})
 	}
 	for _, s := range found {

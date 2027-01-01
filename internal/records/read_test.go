@@ -9,8 +9,8 @@ import (
 )
 
 const storyFile = `---
-title: Retry an upload that was cut
 status: in_progress
+iteration: 6
 priority: low
 points: 3
 created_at: 2026-12-01T10:00:00.000Z
@@ -19,6 +19,7 @@ started_at: 2026-12-02T10:00:00.000Z
 started_by: ana
 origin: K074
 ---
+# Retry an upload that was cut
 
 ## Acceptance criteria
 
@@ -32,12 +33,13 @@ Nothing yet.
 `
 
 const spikeFile = `---
-title: Does the store confirm each part?
 status: done
+iteration: 6
 priority: high
 time_box: 2h
 closed_at: 2026-12-02
 ---
+# Does the store confirm each part?
 
 ## Uncertainties
 
@@ -49,10 +51,10 @@ It is not.
 `
 
 const iterationFile = `---
-title: Uploads
 status: open
 created_at: 2026-12-01
 ---
+# Uploads
 `
 
 const projectFile = `---
@@ -61,10 +63,10 @@ const projectFile = `---
 
 func sampleTree() fstest.MapFS {
 	return treeOf(map[string]string{
-		"sample/project.md":          projectFile,
-		"sample/it06/iteration.md":   iterationFile,
-		"sample/it06/S066.md":        storyFile,
-		"sample/it06/K074/README.md": spikeFile,
+		"sample/project.md":            projectFile,
+		"sample/iterations/06.md":      iterationFile,
+		"sample/stories/S066.md":       storyFile,
+		"sample/spikes/K074/README.md": spikeFile,
 	})
 }
 
@@ -98,17 +100,17 @@ func TestAProjectIsReadWithItsIterationsAndItsItemsByNumber(t *testing.T) {
 	project := readWithoutProblems(t, sampleTree())
 
 	want := []records.Iteration{{
-		Path: "sample/it06/iteration.md", Number: 6, Title: "Uploads", Status: "open", CreatedAt: "2026-12-01",
+		Path: "sample/iterations/06.md", Number: 6, Title: "Uploads", Status: "open", CreatedAt: "2026-12-01",
 		Items: []records.Item{
 			{
-				Path: "sample/it06/S066.md", Type: "story", Number: 66, Iteration: 6,
+				Path: "sample/stories/S066.md", Type: "story", Number: 66, Iteration: 6,
 				Title: "Retry an upload that was cut", Status: "in_progress", Priority: "low", Points: 3,
 				CreatedAt: "2026-12-01T10:00:00.000Z", UpdatedAt: "2026-12-02T10:00:00.000Z",
 				StartedAt: "2026-12-02T10:00:00.000Z", StartedBy: "ana", Origin: "K074",
 				AcceptanceCriteria: "- It continues from the last part.\n\n```md\n## Findings\n```",
 			},
 			{
-				Path: "sample/it06/K074/README.md", Type: "spike", Number: 74, Iteration: 6,
+				Path: "sample/spikes/K074/README.md", Type: "spike", Number: 74, Iteration: 6,
 				Title: "Does the store confirm each part?", Status: "done", Priority: "high", TimeBox: "2h", ClosedAt: "2026-12-02",
 				Uncertainties: "Is a confirmation lost when the line falls?", Findings: "It is not.",
 			},
@@ -121,13 +123,13 @@ func TestAProjectIsReadWithItsIterationsAndItsItemsByNumber(t *testing.T) {
 
 func TestIterationsAreReadByNumberAndNumbersGrowPastTheirZeros(t *testing.T) {
 	project := readWithoutProblems(t, treeOf(map[string]string{
-		"sample/project.md":          projectFile,
-		"sample/it100/iteration.md":  iterationFile,
-		"sample/it100/S1000.md":      storyFile,
-		"sample/it20/iteration.md":   iterationFile,
-		"another/it30/iteration.md":  iterationFile,
-		"another/project.md":         projectFile,
-		"sample/it20/K009/README.md": spikeFile,
+		"sample/project.md":            projectFile,
+		"sample/iterations/100.md":     iterationFile,
+		"sample/stories/S1000.md":      inIteration(100, storyFile),
+		"sample/iterations/20.md":      iterationFile,
+		"another/iterations/30.md":     iterationFile,
+		"another/project.md":           projectFile,
+		"sample/spikes/K009/README.md": inIteration(20, spikeFile),
 	}))
 
 	if len(project.Iterations) != 2 || project.Iterations[0].Number != 20 || project.Iterations[1].Number != 100 {
@@ -140,7 +142,7 @@ func TestIterationsAreReadByNumberAndNumbersGrowPastTheirZeros(t *testing.T) {
 
 func TestAFileWithWindowsLineEndsIsReadAsTheSameText(t *testing.T) {
 	tree := sampleTree()
-	tree["sample/it06/S066.md"].Data = withWindowsLineEnds(storyFile)
+	tree["sample/stories/S066.md"].Data = withWindowsLineEnds(storyFile)
 
 	got := readWithoutProblems(t, tree)
 
@@ -152,9 +154,9 @@ func TestAFileWithWindowsLineEndsIsReadAsTheSameText(t *testing.T) {
 func TestFilesThatAreNotRecordsAreIgnored(t *testing.T) {
 	tree := sampleTree()
 	for _, path := range []string{
-		"sample/notes.md", "sample/diagram.png", "sample/drafts/a.md", "sample/it06/notes.md", "sample/it06/S066.png",
-		"sample/it06/S066/screen.png", "sample/it06/k8s.md", "sample/it06/s3.md", "sample/it06/K074/main.go",
-		"sample/it06/K074/S001.md", "sample/it06/K074/sample/README.md", "sample/it06/README.md", "sample/items/x.md",
+		"sample/notes.md", "sample/diagram.png", "sample/drafts/a.md", "sample/stories/notes.md", "sample/iterations/notes.md", "sample/stories/S066.png",
+		"sample/stories/S066/screen.png", "sample/spikes/k8s.md", "sample/stories/s3.md", "sample/spikes/K074/main.go",
+		"sample/spikes/K074/S001.md", "sample/spikes/K074/sample/README.md", "sample/iterations/README.md", "sample/items/x.md",
 	} {
 		tree[path] = &fstest.MapFile{Data: []byte("not a record")}
 	}
@@ -184,11 +186,12 @@ sections:
   acceptance_criteria: Critérios de aceite
 ---
 `)
-	tree["sample/it06/S066.md"].Data = []byte(`---
-title: Título
+	tree["sample/stories/S066.md"].Data = []byte(`---
 status: pending
+iteration: 6
 priority: low
 ---
+# Título
 ## Critérios de aceite
 Um
 `)

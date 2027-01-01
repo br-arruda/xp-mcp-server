@@ -18,12 +18,12 @@ func contradictoryProject(t *testing.T) (workspace core.Workspace, open, noDate 
 	createStory(t, workspace, "1", "Left open")
 	createStory(t, workspace, "1", "Done")
 	createStory(t, workspace, "2", "Right")
-	replaceByHand(t, "sample/it01/iteration.md", "status: open", "status: closed\nending: finished")
-	replaceByHand(t, "sample/it01/S002.md", "status: pending", "status: done")
+	replaceByHand(t, "sample/iterations/01.md", "status: open", "status: closed\nending: finished")
+	replaceByHand(t, "sample/stories/S002.md", "status: pending", "status: done")
 	return workspace,
-		pathOf("sample/it01/S001.md") + ": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, " +
+		pathOf("sample/stories/S001.md") + ": the story is pending, but iteration 1 is closed; finish it, discard it or move it to an open iteration, " +
 			"or open the iteration again in its file",
-		pathOf("sample/it01/S002.md") + `: the story is done, but has no date in the field "closed_at"; write when it was done, such as 2026-01-31`
+		pathOf("sample/stories/S002.md") + `: the story is done, but has no date in the field "closed_at"; write when it was done, such as 2026-01-31`
 }
 
 func TestEveryReadingPointsToWhatContradictsInTheRecords(t *testing.T) {
@@ -78,7 +78,7 @@ func TestAnItemThatContradictsIsWrittenAsAnyOtherSoThatItCanBeCorrected(t *testi
 			if got := readBacklog(t, workspace).Problems; !reflect.DeepEqual(got, []string{noDate}) {
 				t.Errorf("the problems left are %q, want only %q", got, noDate)
 			}
-			if log := lastCommits(t, "2"); !strings.Contains(log, "S002, iteration.md changed by hand") {
+			if log := lastCommits(t, "2"); !strings.Contains(log, "01.md, S002 changed by hand") {
 				t.Errorf("log = %q, want the change by hand committed, and not held back", log)
 			}
 		})
@@ -88,7 +88,7 @@ func TestAnItemThatContradictsIsWrittenAsAnyOtherSoThatItCanBeCorrected(t *testi
 func TestAnIterationWithADoneItemWithNoDateIsClosed(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "Done")
-	replaceByHand(t, "sample/it01/S001.md", "status: pending", "status: done")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: done")
 
 	closeIteration(t, workspace, core.IterationClosing{Number: "1"})
 }
@@ -96,9 +96,9 @@ func TestAnIterationWithADoneItemWithNoDateIsClosed(t *testing.T) {
 func TestTheListsMarkTheItemThatHasSomethingToCorrect(t *testing.T) {
 	workspace, _, _ := contradictoryProject(t)
 	createStory(t, workspace, "2", "Broken")
-	replaceByHand(t, "sample/it02/S004.md", "status: pending", "status: waiting")
+	replaceByHand(t, "sample/stories/S004.md", "status: pending", "status: waiting")
 	createStory(t, workspace, "2", "Twice")
-	writeByHand(t, "sample/it02/K005/README.md", files(t)["acme/repo/sample/it02/S005.md"])
+	writeByHand(t, "sample/spikes/K005/README.md", files(t)["projects/sample/stories/S005.md"])
 
 	items, err := workspace.ReadItems(core.ItemFilter{})
 	if err != nil {
@@ -125,8 +125,8 @@ func TestTheListsMarkTheItemThatHasSomethingToCorrect(t *testing.T) {
 func TestAFolderWithNoRecordIsKeptOutOfTheRecordsAndWaitsForTheMergeThatIsOpen(t *testing.T) {
 	workspace := newProject(t)
 	createSpike(t, workspace, "1", "Probe")
-	writeByHand(t, "sample/it01/K001/code.py", "mine")
-	if err := os.Remove(pathOf("sample/it01/K001/README.md")); err != nil {
+	writeByHand(t, "sample/spikes/K001/code.py", "mine")
+	if err := os.Remove(pathOf("sample/spikes/K001/README.md")); err != nil {
 		t.Fatal(err)
 	}
 	says := "the file does not exist; create it, or move the folder, with all that is in it, out of the records"
@@ -135,7 +135,7 @@ func TestAFolderWithNoRecordIsKeptOutOfTheRecordsAndWaitsForTheMergeThatIsOpen(t
 			gittest.WriteFile(t, filepath.Join(repository(), ".git", "MERGE_HEAD"), "")
 		}
 		check, err := workspace.Check("")
-		if want := pathOf("sample/it01/K001/README.md") + ": " + before + says; err != nil || len(check.Problems) != 1 || check.Problems[0] != want {
+		if want := pathOf("sample/spikes/K001/README.md") + ": " + before + says; err != nil || len(check.Problems) != 1 || check.Problems[0] != want {
 			t.Errorf("Check() = %q (%v), want %q", check.Problems, err, want)
 		}
 	}

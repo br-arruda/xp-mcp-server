@@ -9,9 +9,9 @@ import (
 
 func TestWhatContradictsInFilesThatCanBeReadIsToldApartFromTheProblemsOfReading(t *testing.T) {
 	item := func(status, more string) string {
-		return "---\ntitle: a\nstatus: " + status + "\n" + more + "---\n## Acceptance criteria\nOne\n"
+		return "---\niteration: 6\nstatus: " + status + "\n" + more + "---\n# a\n## Acceptance criteria\nOne\n"
 	}
-	open, closed := "---\ntitle: a\nstatus: open\n---\n", "---\ntitle: a\nstatus: closed\nending: finished\n---\n"
+	open, closed := "---\nstatus: open\n---\n# a\n", "---\nstatus: closed\nending: finished\n---\n# a\n"
 	ended := strings.Replace(closed, "finished", "ended\nreason: b", 1)
 	date := "closed_at: 2026-12-02\n"
 	noDate := `has no date in the field "closed_at"`
@@ -52,7 +52,7 @@ func TestWhatContradictsInFilesThatCanBeReadIsToldApartFromTheProblemsOfReading(
 func TestADateThatIsNotAcceptedIsOneProblemAndNotAlsoADateThatIsMissing(t *testing.T) {
 	for _, date := range []string{"yesterday", "[2026-12-02]"} {
 		tree := sampleTree()
-		tree[storyPath].Data = []byte("---\ntitle: a\nstatus: done\nclosed_at: " + date + "\n---\n## Acceptance criteria\nOne\n")
+		tree[storyPath].Data = []byte("---\nstatus: done\niteration: 6\nclosed_at: " + date + "\n---\n# a\n## Acceptance criteria\nOne\n")
 
 		project := read(t, tree)
 

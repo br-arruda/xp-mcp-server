@@ -84,7 +84,7 @@ func checkForm(out *printer, folder string, files []string) ([]string, error) {
 // foldersOfDecisions is of the projects whose records are here. Without them, or without a repository, the form is
 // looked for beside each file, so to fail to open them is no failure of this command.
 func foldersOfDecisions(workingDir string) []string {
-	workspace, err := core.OpenWorkspace(workingDir)
+	workspace, err := core.OpenWorkspace(workingDir, "")
 	if err != nil {
 		return nil
 	}

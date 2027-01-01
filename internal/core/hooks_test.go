@@ -15,7 +15,7 @@ import (
 func withHooks(t *testing.T, workspace core.Workspace) core.Workspace {
 	t.Helper()
 	gittest.AcceptHooks(t)
-	with, err := workspace.Again()
+	with, err := workspace.Again("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestEveryWriteIsRefusedWithASecretAndNamesTheFileTheLineAndTheRule(t *testi
 		"ChangeText":       errorOf(workspace.ChangeText(core.TextChange{Number: "1", Text: "\n## Notes\n\n" + gittest.Secret + "\n", Append: true})),
 		"ChangeItemStatus": errorOf(workspace.ChangeItemStatus(core.StatusChange{Number: "1", Version: story.Version, Status: "discarded", Reason: gittest.Secret})),
 	} {
-		checkRefused(t, call, refused, "so nothing was written", pathOf("sample/it0"), "rule false-rule", "take it out")
+		checkRefused(t, call, refused, "so nothing was written", pathOf("sample/"), "rule false-rule", "take it out")
 		if refused != nil && strings.Contains(refused.Error(), gittest.Secret) {
 			t.Errorf("%s error = %v, want no secret in it", call, refused)
 		}
@@ -83,10 +83,10 @@ func TestWhatThePersonGaveWholeIsRefusedAtItsOwnLine(t *testing.T) {
 	checkLine(t, "ChangeItemFile", refused, last)
 
 	read, saved := readFolder(t, workspace, "1")
-	saved["S002.md"] += "\n" + gittest.Secret + "\n"
-	saved["mine.md"] = newStory + "\n" + gittest.Secret + "\n"
-	saved["probe/README.md"] = strings.NewReplacer("Acceptance criteria", "Uncertainties", "title: New", "title: New\ntime_box: 2h").Replace(newStory)
-	saved["probe/run.sh"] = "a\n" + gittest.Secret + "\n"
+	saved["stories/S002.md"] += "\n" + gittest.Secret + "\n"
+	saved["stories/mine.md"] = newStory + "\n" + gittest.Secret + "\n"
+	saved["spikes/probe/README.md"] = strings.NewReplacer("Acceptance criteria", "Uncertainties", "---\n---", "---\ntime_box: 2h\n---").Replace(newStory)
+	saved["spikes/probe/run.sh"] = "a\n" + gittest.Secret + "\n"
 	before := files(t)
 	_, err = workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
@@ -94,9 +94,9 @@ func TestWhatThePersonGaveWholeIsRefusedAtItsOwnLine(t *testing.T) {
 	if len(inFolder) != 3 {
 		t.Fatalf("ChangeFolder() error = %v, want three files refused", err)
 	}
-	checkLine(t, "S002.md", inFolder["S002.md"], strings.Count(saved["S002.md"], "\n"))
-	checkLine(t, "mine.md", inFolder["mine.md"], strings.Count(saved["mine.md"], "\n"))
-	checkLine(t, "probe/run.sh", inFolder["probe/run.sh"], 2)
+	checkLine(t, "S002.md", inFolder["stories/S002.md"], strings.Count(saved["stories/S002.md"], "\n"))
+	checkLine(t, "mine.md", inFolder["stories/mine.md"], strings.Count(saved["stories/mine.md"], "\n"))
+	checkLine(t, "probe/run.sh", inFolder["spikes/probe/run.sh"], 2)
 	checkSameFiles(t, before)
 }
 
@@ -111,17 +111,17 @@ func TestAReadingGoesOnWithASecretInAFileChangedByHand(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "One")
 	workspace = withHooks(t, workspace)
-	replaceByHand(t, "sample/it01/S001.md", "title: One", "title: "+gittest.Secret)
+	replaceByHand(t, "sample/stories/S001.md", "# One", "# "+gittest.Secret)
 
 	if read := readItem(t, workspace, "1"); read.Title != gittest.Secret {
 		t.Errorf("the title is %q, want it as it is in the file", read.Title)
 	}
-	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "changed by hand", pathOf("sample/it01/S001.md")+":2: ")
+	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "changed by hand", pathOf("sample/stories/S001.md")+":7: ")
 }
 
 func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgainAfterIt(t *testing.T) {
 	workspace := newProject(t)
-	if _, err := workspace.SetUp(""); err != nil {
+	if _, err := workspace.SetUp(); err != nil {
 		t.Fatal(err)
 	}
 	workspace = withHooks(t, workspace)
@@ -130,7 +130,7 @@ func TestWithoutItsConfigurationSetUpDownloadsNothingAndWhatWasAcceptedRunsAgain
 	}
 	checkRefused(t, "CreateIteration", errorOf(workspace.CreateIteration(core.NewIteration{Title: "Third"})), "xp setup --only hooks")
 
-	if _, err := workspace.SetUp(""); err != nil {
+	if _, err := workspace.SetUp(); err != nil {
 		t.Fatal(err)
 	}
 

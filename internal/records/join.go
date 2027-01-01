@@ -8,24 +8,17 @@ import (
 	"time"
 )
 
-// Numbered answers, by its number, the folder of each iteration and the place of each item that the
+// Numbered answers, by its number, the file of each iteration and the place of each item that the
 // paths of the files of one project name.
 func Numbered(files []string) (iterations, items map[int]string) {
 	iterations, items = map[int]string{}, map[int]string{}
 	for _, file := range files {
-		parts := strings.Split(file, "/")
-		if len(parts) < 3 {
-			continue
-		}
-		iteration, isIteration := numberIn(parts[1], iterationName, iterationFolder)
-		if !isIteration && parts[1] != Backlog {
-			continue
-		}
-		if isIteration {
-			iterations[iteration] = path.Join(parts[:2]...)
-		}
-		if _, item, isItem := itemNamed(parts[2], len(parts) > 3); isItem {
-			items[item] = path.Join(parts[:3]...)
+		if number := IterationAt(file); number > 0 {
+			iterations[number] = file
+		} else if RecordOf(file) != "" && TypeIn(file) != "" {
+			parts := strings.Split(file, "/")
+			_, number, _ := itemNamed(parts[2], len(parts) > 3)
+			items[number] = path.Join(parts[:3]...)
 		}
 	}
 	return iterations, items
@@ -47,7 +40,7 @@ func (p Project) lastItem() int { return slices.Max(append([]int{0}, p.taken...)
 // IterationPlace and ItemPlace answer where a record goes with another number; the one of an item is
 // beside where it is.
 func IterationPlace(place string, number int) string {
-	return path.Join(path.Dir(place), iterationFolder(number))
+	return path.Join(path.Dir(place), iterationFile(number))
 }
 
 func ItemPlace(place string, number int) string {
@@ -71,8 +64,7 @@ func Describe(file string) string {
 	if RecordOf(file) == "" {
 		return file
 	}
-	if len(parts) == 3 && parts[2] == iterationFile {
-		number, _ := numberIn(parts[1], iterationName, iterationFolder)
+	if number := IterationAt(file); number > 0 {
 		return fmt.Sprintf("iteration %d of %s", number, parts[0])
 	}
 	itemType, number, _ := itemNamed(parts[2], len(parts) > 3)

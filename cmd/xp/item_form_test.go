@@ -158,7 +158,7 @@ func projectToAskIn(t *testing.T) (checkout string) {
 
 func readItem(t *testing.T, checkout, number string) core.Item {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestAnItemThatIsOnlyConfirmedIsTheOneThatTheFlagsCreate(t *testing.T) {
 	}
 	dates := regexp.MustCompile(`(?m)^(cre|upd)ated_at: .*$`)
 	written := func(number string) string {
-		return dates.ReplaceAllString(mustRead(t, recordPath("feature-a/it01/B00"+number+".md")), "")
+		return dates.ReplaceAllString(mustRead(t, recordPath("feature-a/bugs/B00"+number+".md")), "")
 	}
 	for plain, asked := range map[string]string{"3": "4", "5": "6"} {
 		if written(plain) != written(asked) {
@@ -609,9 +609,9 @@ func TestTheSearchFitsANarrowAndLowTerminal(t *testing.T) {
 
 func TestATitleOfTheRecordsIsShownAndNotObeyed(t *testing.T) {
 	checkout := projectToAskIn(t)
-	for _, file := range []string{"feature-a/it01/iteration.md", "feature-a/it01/S001.md"} {
+	for _, file := range []string{"feature-a/iterations/01.md", "feature-a/stories/S001.md"} {
 		path := recordPath(file)
-		mustWrite(t, path, regexp.MustCompile(`title: .*`).ReplaceAllString(mustRead(t, path), `title: "bad \e[31m\n title"`))
+		mustWrite(t, path, regexp.MustCompile(`(?m)^# .*`).ReplaceAllString(mustRead(t, path), "# bad \x1b[31m<br> title"))
 	}
 	person := answeredWith(t, "Sign in<enter><enter>One<tab><ctrl+c><ctrl+c>")
 

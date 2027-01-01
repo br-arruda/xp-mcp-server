@@ -88,11 +88,7 @@ func (w writer) there(files []string) []string {
 }
 
 func (w writer) refuseIgnoredCode(change Change) error {
-	var files []string
-	for _, file := range change.written() {
-		files = append(files, change.sourceOf(file))
-	}
-	ignored, err := w.ignoredCode(files)
+	ignored, err := w.ignoredCode(change.Paths())
 	if err != nil || len(ignored) == 0 {
 		return err
 	}
@@ -100,31 +96,14 @@ func (w writer) refuseIgnoredCode(change Change) error {
 		"leave it out, or correct the .gitignore, and try again", w.paths(ignored))
 }
 
-// goAlong answers the code that git ignores in a place, and where it goes when the place moves.
-func (w writer) goAlong(move records.Move) (hidden []records.Move, err error) {
-	others, err := w.run(nil, "ls-files", "--others", "-z", "--", move.From)
-	if err != nil {
-		return nil, err
-	}
-	ignored, err := w.ignoredCode(split(others))
-	for _, file := range ignored {
-		hidden = append(hidden, records.Move{From: file, To: move.To + strings.TrimPrefix(file, move.From)})
-	}
-	return hidden, err
-}
-
-// refuseNoLongerIgnored looks at what git ignored, where it goes: the rule may be of the place that is left, and the
-// next write would commit what it kept out. The rules are nil for who already did the moves.
-func (w writer) refuseNoLongerIgnored(hidden []records.Move, rules map[string]string, again string) error {
+// refuseNoLongerIgnored looks at what git ignores, where it goes: the rule may be of the place that is left, and the next
+// write would commit what it kept out.
+func (w writer) refuseNoLongerIgnored(hidden []records.Move, rules map[string]string) error {
 	var places []string
 	for _, file := range hidden {
 		places = append(places, file.To)
 	}
-	ask := w.ignoredCode
-	if rules != nil {
-		ask = func(files []string) ([]string, error) { return w.ignoredBy(rules, files) }
-	}
-	ignored, err := ask(places)
+	ignored, err := w.ignoredBy(rules, places)
 	if err != nil {
 		return err
 	}
@@ -147,7 +126,7 @@ func (w writer) refuseNoLongerIgnored(hidden []records.Move, rules map[string]st
 		return nil
 	}
 	return fmt.Errorf("git ignores files of a spike now, and would not ignore them after this: %s; "+
-		"nothing was changed; put the rule in the .gitignore of the spike, or, when it is already there, move them out of the spike, and %s", strings.Join(seen, "; "), again)
+		"nothing was changed; put the rule in the .gitignore of the spike, or, when it is already there, move them out of the spike, and run xp sync", strings.Join(seen, "; "))
 }
 
 func (w writer) paths(files []string) string {

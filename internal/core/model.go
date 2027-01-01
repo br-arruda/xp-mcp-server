@@ -4,7 +4,6 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
 )
 
@@ -16,47 +15,29 @@ func SetRelease(given string) { release = given }
 // modelWarnings holds what was said of each repository of records, so that a long session says it once.
 var modelWarnings sync.Map
 
-// ModelNotices say once that the records are of a model that this xp only reads, or that the file of the model cannot be read.
+// ModelNotices say once that the records are of a model that this xp does not write, or that the file of the model cannot be read.
 func (w Workspace) ModelNotices() []string {
-	if w.exchanges == nil {
+	if w.exchanges == nil || !w.exchanges.isLookedAt {
 		return nil
 	}
-	var notices []string
-	for _, place := range w.exchanges.places {
-		err := w.storeIn(place).LaterModel()
-		if err == nil {
-			continue
-		}
-		text := err.Error()
-		if later, isLater := errors.AsType[records.Newer](err); isLater {
-			text = later.Warning()
-		}
-		if _, said := modelWarnings.LoadOrStore(place.Folder+"\x00"+text, true); !said {
-			notices = append(notices, text)
-		}
+	err := w.store().OtherModel()
+	if err == nil {
+		return nil
 	}
-	return notices
+	text := err.Error()
+	if other, isOther := errors.AsType[records.OtherModel](err); isOther {
+		text = other.Warning()
+	}
+	if _, said := modelWarnings.LoadOrStore(w.place().Folder+"\x00"+text, true); said {
+		return nil
+	}
+	return []string{text}
 }
 
-// refusedForModel keeps the refusal of a write as the warning, which would say the same again.
+// refusedForModel keeps a refusal as the warning, which would say the same again.
 func refusedForModel(err error) error {
-	if later, isLater := errors.AsType[records.Newer](err); isLater {
-		modelWarnings.Store(later.Root+"\x00"+later.Warning(), true)
+	if other, isOther := errors.AsType[records.OtherModel](err); isOther {
+		modelWarnings.Store(other.Root+"\x00"+other.Warning(), true)
 	}
 	return err
-}
-
-// modelOf answers the model that the project uses once the change is written.
-func modelOf(project records.Project, change gitstore.Change) records.ModelMark {
-	var items []records.Item
-	version := project.Model()
-	for _, file := range change.Files {
-		if file.Path == project.Path {
-			version = max(version, project.SettingsWith(file.Content).Model())
-		}
-		if itemType, number, isItem := records.ItemOf(file.Path); isItem {
-			items = append(items, project.ItemWith(records.Item{Path: file.Path, Type: itemType, Number: number}, file.Content))
-		}
-	}
-	return records.ModelMark{Version: max(version, records.ModelOf(items...)), Release: release}
 }

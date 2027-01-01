@@ -176,7 +176,7 @@ func updateTheSkills(name string, stderr io.Writer) error {
 	var failed []error
 	for _, skill := range skillsOfAnotherBuild(home) {
 		var told core.Setup
-		parts := fmt.Sprintf("the skill %q, the small skills %q and %q and its agents", skill.name, skill.name+backlogSuffix, skill.name+contractSuffix)
+		parts := fmt.Sprintf("the skill %q, the small skills %q, %q and %q and its agents", skill.name, skill.name+backlogSuffix, skill.name+contractSuffix, skill.name+waveSuffix)
 		line := fmt.Sprintf("Updated %s, which were of xp %s, to xp %s", parts, skill.build, buildDescription())
 		failure := fmt.Sprintf("%s are of xp %s, and were not installed again", parts, skill.build)
 		switch {

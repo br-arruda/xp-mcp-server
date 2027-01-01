@@ -16,7 +16,7 @@ func TestShowPrintsWhatARecordIsAndThenAllItsTextInTheOrderOfTheFile(t *testing.
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story, iteration := recordPath("feature-a/it01/S001.md"), recordPath("feature-a/it01/iteration.md")
+	story, iteration := recordPath("feature-a/stories/S001.md"), recordPath("feature-a/iterations/01.md")
 	changeBody(t, story, wholeText)
 	changeBody(t, iteration, "## Review\n\nReviewed\tup to 1a2b3c4.\n")
 
@@ -51,8 +51,8 @@ func TestShowForAProgramHasAlsoTheSectionsThatHaveNoFieldOfTheirOwn(t *testing.T
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	changeBody(t, recordPath("feature-a/it01/S001.md"), wholeText)
-	changeBody(t, recordPath("feature-a/it01/iteration.md"), "## Review\n\nReviewed.\n")
+	changeBody(t, recordPath("feature-a/stories/S001.md"), wholeText)
+	changeBody(t, recordPath("feature-a/iterations/01.md"), "## Review\n\nReviewed.\n")
 	section := func(heading, text string) any { return map[string]any{"heading": heading, "text": text} }
 
 	for _, format := range []string{"json", "yaml"} {
@@ -74,8 +74,8 @@ func TestOnlyTheSectionsNamedArePrintedBelowTheTitle(t *testing.T) {
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
 	mustRun(t, checkout, "edit", "settings", "--heading", "Outcome", "result")
-	changeBody(t, recordPath("feature-a/it01/S001.md"), strings.Replace(wholeText, "## Result", "## Outcome", 1))
-	changeBody(t, recordPath("feature-a/it01/iteration.md"), "## Goal\n\nSpeed.\n\n## Review\n\nReviewed.\n\n## Outcome\n\nFast.\n")
+	changeBody(t, recordPath("feature-a/stories/S001.md"), strings.Replace(wholeText, "## Result", "## Outcome", 1))
+	changeBody(t, recordPath("feature-a/iterations/01.md"), "## Goal\n\nSpeed.\n\n## Review\n\nReviewed.\n\n## Outcome\n\nFast.\n")
 	const story, iteration = "# Story 1: Story one\n", "# Iteration 1: First\n"
 
 	for _, run := range []struct {
@@ -101,7 +101,7 @@ func TestANameThatIsOfNoSectionIsRefusedWithTheOnesThereAre(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	changeBody(t, recordPath("feature-a/it01/S001.md"), wholeText)
+	changeBody(t, recordPath("feature-a/stories/S001.md"), wholeText)
 
 	for _, run := range []struct {
 		args []string
@@ -120,7 +120,7 @@ func TestANameIsNotSaidToBeOfNoSectionWhenTheFileCannotBeRead(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	writeFile(t, recordPath("feature-a/it01/S001.md"), "No fields."+storyText)
+	writeFile(t, recordPath("feature-a/stories/S001.md"), "No fields."+storyText)
 
 	_, stderr, status := runXP(t, checkout, "show", "--only", "result", "1")
 
@@ -133,7 +133,7 @@ func TestAFileWithNoSectionIsNotSaidToBeUnreadableForWhatIsWrongInItsFieldsOrInA
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	fields, _ := splitRecord(t, story)
 	writeFile(t, story, strings.Replace(fields, "pending", "waiting", 1))
 
@@ -152,7 +152,7 @@ func TestOnlyTheSectionsOfAFileWithSomethingToCorrectStillSayWhat(t *testing.T) 
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	changeBody(t, story, storyText+"\n## Acceptance criteria\n\nAgain.\n")
 
 	shown := mustRun(t, checkout, "show", "--only", "acceptance-criteria", "1")
@@ -166,8 +166,8 @@ func TestOnlyTheSectionsNamedGoToAProgramWithWhatNamesTheRecordAndItsVersion(t *
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	changeBody(t, recordPath("feature-a/it01/S001.md"), wholeText)
-	changeBody(t, recordPath("feature-a/it01/iteration.md"), "## Goal\n\nSpeed.\n\n## Review\n\nReviewed.\n")
+	changeBody(t, recordPath("feature-a/stories/S001.md"), wholeText)
+	changeBody(t, recordPath("feature-a/iterations/01.md"), "## Goal\n\nSpeed.\n\n## Review\n\nReviewed.\n")
 	version := decode(t, mustRun(t, checkout, "show", "--output", "json", "1"))["version"]
 
 	for _, format := range []string{"json", "yaml"} {

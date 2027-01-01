@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
-	"github.com/br-arruda/xp-mcp-server/internal/config"
 	"github.com/br-arruda/xp-mcp-server/internal/gitstore"
 	"github.com/br-arruda/xp-mcp-server/internal/program"
 	"github.com/br-arruda/xp-mcp-server/internal/records"
@@ -54,51 +54,36 @@ type Remote struct {
 
 func (r Remote) Sentences(show func(Commit) string) []string { return inSentences(r.said, show) }
 
-// exchanges gathers what each network step of one command did, by the place of the records.
+// exchanges gathers what each network step of one command did.
 type exchanges struct {
-	places, synced, brought []config.Place
-	last                    map[config.Place]gitstore.Outcome
+	isLookedAt, isSynced, isBrought bool
+	last                            gitstore.Outcome
 	// The numbers that changed in this command, and the starts that were lost after its write.
 	renumbered []Renumbered
 	lost       []gitstore.AlreadyStarted
 	// What the answer has to tell, also of a command that was interrupted before it did.
-	given   map[config.Place]gitstore.Notices
+	given   gitstore.Notices
 	met     gitstore.Met
 	wroteIn string
 }
 
-func (w Workspace) exchange(place config.Place) gitstore.Outcome {
-	return w.keep(place, w.storeIn(place).Exchange())
-}
+func (w Workspace) exchange() gitstore.Outcome { return w.keep(w.store().Exchange()) }
 
 // BringNow is for who judges by what every host has now, as before a start. It is done once in a command, so
 // that what was read after it is what is written over.
-func (w Workspace) BringNow(label string) {
-	if w.exchanges == nil {
+func (w Workspace) BringNow() {
+	if w.exchanges == nil || w.exchanges.isBrought {
 		return
 	}
-	// What is wrong with the choice of the project is said by the reading that follows.
-	named, _ := w.nameProject(label)
-	for _, place := range w.placesOf(named.label) {
-		if !slices.Contains(w.exchanges.brought, place) {
-			w.exchanges.brought = append(w.exchanges.brought, place)
-			w.keep(place, w.storeIn(place).ExchangeNow())
-		}
-	}
+	w.exchanges.isBrought = true
+	w.keep(w.store().ExchangeNow())
 }
 
-func (w Workspace) keep(place config.Place, out gitstore.Outcome) gitstore.Outcome {
-	w.tellOf(place)
-	w.exchanges.last[place] = out
+func (w Workspace) keep(out gitstore.Outcome) gitstore.Outcome {
+	w.exchanges.isLookedAt = true
+	w.exchanges.last = out
 	w.exchanges.renumbered = append(w.exchanges.renumbered, out.Renumbered...)
 	return out
-}
-
-// tellOf makes the answer give also what waits to be told of a place.
-func (w Workspace) tellOf(place config.Place) {
-	if !slices.Contains(w.exchanges.places, place) {
-		w.exchanges.places = append(w.exchanges.places, place)
-	}
 }
 
 // Told forgets what was to be told, after the person or the assistant has it. What it cannot forget is told again.
@@ -106,85 +91,60 @@ func (w Workspace) Told() error {
 	if w.exchanges == nil {
 		return nil
 	}
-	var failed []error
-	for place, given := range w.exchanges.given {
-		failed = append(failed, w.storeIn(place).Briefly(&w.exchanges.met).Told(given))
-	}
-	clear(w.exchanges.given)
-	return errors.Join(failed...)
+	given := w.exchanges.given
+	w.exchanges.given = gitstore.Notices{}
+	return w.store().Briefly(&w.exchanges.met).Told(given)
 }
 
 // untoldStarts and untoldNumbers pass over a file that cannot be read, which the next join writes again.
-func (w Workspace) untoldStarts(place config.Place) []gitstore.AlreadyStarted {
-	untold, _ := w.storeIn(place).Untold()
-	given := w.exchanges.given[place]
-	given.Started = untold.Started
-	w.exchanges.given[place] = given
+func (w Workspace) untoldStarts() []gitstore.AlreadyStarted {
+	untold, _ := w.store().Untold()
+	w.exchanges.given.Started = untold.Started
 	return untold.Started
 }
 
-func (w Workspace) untoldNumbers(place config.Place) []Renumbered {
-	untold, _ := w.storeIn(place).Untold()
-	given := w.exchanges.given[place]
-	given.Renumbered = untold.Renumbered
-	w.exchanges.given[place] = given
-	shown := w.storeIn(place).WithCommits(untold.Renumbered)
+func (w Workspace) untoldNumbers() []Renumbered {
+	untold, _ := w.store().Untold()
+	w.exchanges.given.Renumbered = untold.Renumbered
+	shown := w.store().WithCommits(untold.Renumbered)
 	for n := range shown {
-		shown[n].Project = strings.TrimPrefix(shown[n].Project, w.name()+"/")
+		shown[n].Project = path.Base(shown[n].Project)
 	}
 	return shown
 }
 
-// placesOf answers where the project may be; without its label, any place of this repository may have it.
-func (w Workspace) placesOf(label string) []config.Place {
-	if label != "" {
-		return []config.Place{w.config.Of(w.name(), label)}
-	}
-	return w.config.AllOf(w.name())
-}
-
 // refresh passes over what BringNow already brought in this command, or could not.
-func (w Workspace) refresh(places []config.Place) {
-	for _, place := range places {
-		if !slices.Contains(w.exchanges.brought, place) {
-			w.keep(place, w.toRead(place).Exchange())
-		}
+func (w Workspace) refresh() {
+	if !w.exchanges.isBrought {
+		w.keep(w.toRead().Exchange())
 	}
 }
 
-func (w Workspace) mayLackWhatIsRemote(place config.Place) bool {
-	return place.Remote != "" && !w.exchanges.last[place].UpToDate
+func (w Workspace) mayLackWhatIsRemote() bool {
+	return w.place().Remote != "" && !w.exchanges.last.UpToDate
 }
 
-// lookAgain asks each remote that the last step passed over with nothing to say, because another look was recent or
-// another command was at it. It answers whether there was one.
-func (w Workspace) lookAgain(places []config.Place) (looked bool) {
-	for _, place := range places {
-		if w.mayLackWhatIsRemote(place) && w.exchanges.last[place].Reason == "" {
-			w.keep(place, w.toRead(place).ExchangeNow())
-			looked = true
-		}
+// lookAgain asks the remote that the last step passed over with nothing to say, because another look was recent or
+// another command was at it. It answers whether it did.
+func (w Workspace) lookAgain() bool {
+	if !w.mayLackWhatIsRemote() || w.exchanges.last.Reason != "" {
+		return false
 	}
-	return looked
+	w.keep(w.toRead().ExchangeNow())
+	return true
 }
 
 // Remote answers nothing when all is sent and what is here is what the remote has, or when there is none.
 func (w Workspace) Remote() *Remote {
-	if w.exchanges == nil {
+	if w.exchanges == nil || !w.exchanges.isLookedAt {
 		return nil
 	}
 	var remote Remote
-	for _, place := range w.exchanges.places {
-		remote.Renumbered = append(remote.Renumbered, w.untoldNumbers(place)...)
-	}
-	remote.said = w.sayRenumbered(remote.Renumbered)
-	for _, place := range w.exchanges.places {
-		remote.said = append(remote.said, w.saySecondBacklogs(place)...)
-		out := w.exchanges.last[place]
-		remote.Waiting += out.Waiting
-		if text := waits(out); text != "" {
-			remote.said = append(remote.said, said{text: text})
-		}
+	remote.Renumbered = w.untoldNumbers()
+	remote.said = append(w.sayRenumbered(remote.Renumbered), w.saySecondBacklogs()...)
+	remote.Waiting = w.exchanges.last.Waiting
+	if text := waits(w.exchanges.last); text != "" {
+		remote.said = append(remote.said, said{text: text})
 	}
 	if len(remote.said) == 0 {
 		return nil
@@ -245,12 +205,11 @@ func (n named) has(record Renumbered) bool {
 // refuseOldNumbers is for who was not told yet that a number it gives is of another record now, because the
 // command that found it out was interrupted. The refusal tells it, so it comes once.
 func (w Workspace) refuseOldNumbers(label string, names named) error {
-	place := w.config.Of(w.name(), label)
-	untold, _ := w.storeIn(place).Untold()
-	if !slices.ContainsFunc(untold.Renumbered, func(one Renumbered) bool { return one.Project == w.name()+"/"+label && names.has(one) }) {
+	untold, _ := w.store().Untold()
+	if !slices.ContainsFunc(untold.Renumbered, func(one Renumbered) bool { return path.Base(one.Project) == label && names.has(one) }) {
 		return nil
 	}
-	w.tellOf(place)
+	w.exchanges.isLookedAt = true
 	return errRenumbered
 }
 
@@ -272,19 +231,18 @@ func (n newNumbers) of(number int, iteration bool) int {
 // sendAnd answers again when something arrived, because the record that was written may have another
 // number, or also what another host changed.
 func (w Workspace) sendAnd(label string, answer func(records.Project, newNumbers) error) error {
-	place := w.config.Of(w.name(), label)
-	out := w.exchange(place)
+	out := w.exchange()
 	w.exchanges.lost = out.Started
 	if out.Arrived == 0 && len(out.Renumbered) == 0 {
 		return nil
 	}
 	var numbers newNumbers
 	for _, record := range out.Renumbered {
-		if record.Project == w.name()+"/"+label {
+		if path.Base(record.Project) == label {
 			numbers = append(numbers, record)
 		}
 	}
-	err := w.storeIn(place).Briefly(&w.exchanges.met).Read(func(tree fs.FS) error {
+	err := w.store().Briefly(&w.exchanges.met).Read(func(tree fs.FS) error {
 		project, err := records.Read(tree, label)
 		if err != nil {
 			return err
@@ -313,40 +271,26 @@ func (s Synced) Sentences(show func(Commit) string) []string { return inSentence
 // Sync sends and brings everything now. It fails when that could not be done, except when it opened a
 // merge, which is what it does with a conflict.
 func (w Workspace) Sync() (Synced, error) {
-	if w.repository == (Repository{}) {
+	if w.organization == "" {
 		return Synced{}, errNotOpened
 	}
-	var synced Synced
-	var refusals []error
-	hasRemote := false
-	for _, place := range w.config.AllOf(w.name()) {
-		if place.Remote == "" {
-			continue
-		}
-		hasRemote = true
-		out := w.storeIn(place).Sync()
-		if !slices.Contains(slices.Concat(w.exchanges.places, w.exchanges.synced), place) {
-			w.exchanges.synced = append(w.exchanges.synced, place)
-		}
-		renumbered := w.untoldNumbers(place)
-		synced.Conflicts = append(synced.Conflicts, out.Conflicts...)
-		synced.Waiting += out.Waiting
-		synced.Renumbered = append(synced.Renumbered, renumbered...)
-		synced.said = slices.Concat(synced.said, w.sayRenumbered(renumbered), whatWasDone(out), w.saySecondBacklogs(place))
-		if text := waits(out); text != "" && len(out.Conflicts) > 0 {
-			synced.said = append(synced.said, said{text: text})
-		} else if text != "" {
-			refusals = append(refusals, errors.New(text))
-		}
+	if w.place().Remote == "" {
+		return Synced{}, fmt.Errorf("the records of the organization %q have no remote; write its address as remote in the table [organizations.%[1]q] of the config.toml of xp",
+			w.organization)
 	}
-	if !hasRemote {
-		return Synced{}, errors.New("the records of this repository have no remote; write its address as remote in the config.toml of xp")
+	out := w.store().Sync()
+	w.exchanges.isSynced = true
+	renumbered := w.untoldNumbers()
+	synced := Synced{Conflicts: out.Conflicts, Waiting: out.Waiting, Renumbered: renumbered}
+	synced.said = slices.Concat(w.sayRenumbered(renumbered), whatWasDone(out), w.saySecondBacklogs())
+	var refused error
+	if text := waits(out); text != "" && len(out.Conflicts) > 0 {
+		synced.said = append(synced.said, said{text: text})
+	} else if text != "" {
+		refused = errors.New(text)
 	}
 	synced.Done = synced.Sentences(PlainCommit)
-	if len(refusals) > 0 {
-		return synced, errors.Join(refusals...)
-	}
-	return synced, nil
+	return synced, refused
 }
 
 func whatWasDone(out gitstore.Outcome) []said {

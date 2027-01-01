@@ -102,14 +102,14 @@ func TestEveryListIsNarrowedByTheLocalDaysOfTheCreationAndOfTheConclusionBothEnd
 	mustRun(t, checkout, "status", "--reason", "Not needed", "2", "discarded")
 	mustRun(t, checkout, "close", "iteration", "2")
 	// Of the first instant of the 16th and of the last of the 17th, where the person is.
-	setField(t, recordPath("feature-a/it01/S001.md"), "created_at", "2026-12-16T03:00:00.000Z")
-	setField(t, recordPath("feature-a/it01/S001.md"), "closed_at", "2026-12-18T02:59:59.999Z")
-	setField(t, recordPath("feature-a/it01/K002/README.md"), "created_at", "2026-12-16T02:59:59.999Z")
-	setField(t, recordPath("feature-a/it01/K002/README.md"), "closed_at", "2026-12-18")
-	setField(t, recordPath("feature-a/it01/S003.md"), "created_at", "2026-12-17")
-	setField(t, recordPath("feature-a/it01/iteration.md"), "created_at", "2026-12-15")
-	setField(t, recordPath("feature-a/it02/iteration.md"), "created_at", "2026-12-16")
-	setField(t, recordPath("feature-a/it02/iteration.md"), "closed_at", "2026-12-18T03:00:00.000Z")
+	setField(t, recordPath("feature-a/stories/S001.md"), "created_at", "2026-12-16T03:00:00.000Z")
+	setField(t, recordPath("feature-a/stories/S001.md"), "closed_at", "2026-12-18T02:59:59.999Z")
+	setField(t, recordPath("feature-a/spikes/K002/README.md"), "created_at", "2026-12-16T02:59:59.999Z")
+	setField(t, recordPath("feature-a/spikes/K002/README.md"), "closed_at", "2026-12-18")
+	setField(t, recordPath("feature-a/stories/S003.md"), "created_at", "2026-12-17")
+	setField(t, recordPath("feature-a/iterations/01.md"), "created_at", "2026-12-15")
+	setField(t, recordPath("feature-a/iterations/02.md"), "created_at", "2026-12-16")
+	setField(t, recordPath("feature-a/iterations/02.md"), "closed_at", "2026-12-18T03:00:00.000Z")
 
 	for _, run := range []struct {
 		args []string
@@ -163,10 +163,10 @@ func projectWithOutcomes(t *testing.T, checkout string) {
 	mustRun(t, checkout, "status", "--findings", "It does.", "--decisions", "none", "--result", "A report.", "2", "done")
 	mustRun(t, checkout, "status", "--findings", "Because.", "--decisions", "none", "--result", "Another.", "4", "done")
 	mustRun(t, checkout, "status", "--reason", "Not needed", "5", "discarded")
-	setField(t, recordPath("feature-a/it01/S001.md"), "closed_at", "2026-12-17T10:00:00.000Z")
-	setField(t, recordPath("feature-a/it01/K002/README.md"), "closed_at", "2026-12-15T10:00:00.000Z")
-	setField(t, recordPath("feature-a/it02/K004/README.md"), "closed_at", "2026-12-16T10:00:00.000Z")
-	setField(t, recordPath("feature-a/it01/S005.md"), "closed_at", "2026-12-14T10:00:00.000Z")
+	setField(t, recordPath("feature-a/stories/S001.md"), "closed_at", "2026-12-17T10:00:00.000Z")
+	setField(t, recordPath("feature-a/spikes/K002/README.md"), "closed_at", "2026-12-15T10:00:00.000Z")
+	setField(t, recordPath("feature-a/spikes/K004/README.md"), "closed_at", "2026-12-16T10:00:00.000Z")
+	setField(t, recordPath("feature-a/stories/S005.md"), "closed_at", "2026-12-14T10:00:00.000Z")
 }
 
 func TestAListOfSectionsHasTheItemsInTheOrderInWhichTheyWereDoneAndThenWhatIsOpen(t *testing.T) {
@@ -205,7 +205,7 @@ func TestAnItemDoneBeforeThereWereDecisionsAndResultsSaysThatItHasNone(t *testin
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	setField(t, story, "status", "done\nclosed_at: 2026-12-01")
 	changeBody(t, story, storyText+"\n## Result\n\n## Notes, by hand\n\nSlow.\n")
 
@@ -232,7 +232,7 @@ func TestAListOfSectionsSaysWhichFileCouldNotBeReadAndNotThatItHasNoSection(t *t
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	writeFile(t, story, "No fields."+storyText)
 
 	listed := mustRun(t, checkout, "list", "items", "--only", "result")
@@ -250,7 +250,7 @@ func TestAListOfSectionsForAProgramHasTheItemsOfTheListWithTheirSections(t *test
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithOutcomes(t, checkout)
-	changeBody(t, recordPath("feature-a/it01/S003.md"), storyText+"\n## Notes\n\nSlow.\n")
+	changeBody(t, recordPath("feature-a/stories/S003.md"), storyText+"\n## Notes\n\nSlow.\n")
 
 	for _, format := range []string{"json", "yaml"} {
 		answer := decodeOutput(t, format, mustRun(t, checkout, "list", "stories", "--only", "result,notes", "--output", format))
@@ -285,7 +285,15 @@ func setField(t *testing.T, path, name, value string) {
 	writeFile(t, path, string(line.ReplaceAll(content, []byte(name+": "+value))))
 }
 
-func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
+// setTitle changes the title of a record as a person does.
+func setTitle(t *testing.T, path, title string) {
+	t.Helper()
+	above, body := splitRecord(t, path)
+	fields, _, _ := strings.Cut(above, "\n---\n# ")
+	writeFile(t, path, fields+"\n---\n# "+title+"\n"+body)
+}
+
+func TestListProjectsPrintsTheProjectsOfTheOrganization(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	none, _, _ := runXP(t, checkout, "list", "projects")
@@ -294,7 +302,7 @@ func TestListProjectsPrintsTheProjectsOfThisRepository(t *testing.T) {
 
 	listed, stderr, status := runXP(t, checkout, "list", "projects")
 
-	if want := "# Projects\n\nThere is no project in this repository.\n"; none != want {
+	if want := "# Projects\n\nThere is no project in the organization.\n"; none != want {
 		t.Errorf("xp list projects without projects printed %q, want %q", none, want)
 	}
 	if want := "# Projects\n\n| LABEL     |\n| --------- |\n| feature-a |\n| feature-b |\n"; listed != want || stderr != "" || status != 0 {
@@ -332,7 +340,7 @@ func TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 	projectWithAStory(t, checkout, "feature-a")
-	story := recordPath("feature-a/it01/S001.md")
+	story := recordPath("feature-a/stories/S001.md")
 	content, err := os.ReadFile(story)
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +350,7 @@ func TestARecordThatHasToBeCorrectedIsSaidByEveryListThatHasIt(t *testing.T) {
 	}
 
 	for _, args := range [][]string{{"backlog"}, {"list", "items"}, {"list", "iterations"}, {"show", "iteration", "1"}, {"show", "1"}} {
-		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\n**To correct by hand:**\n\n- "+xp.Inline(story+":3: ")) {
+		if printed := mustRun(t, checkout, args...); !strings.Contains(printed, "\n\n**To correct by hand:**\n\n- "+xp.Inline(story+":2: ")) {
 			t.Errorf("xp %v printed %q, want what to correct in %s", args, printed, story)
 		}
 	}
@@ -373,7 +381,7 @@ func TestAListWithNothingInItSaysSoInsteadOfPrintingAnEmptyTable(t *testing.T) {
 
 func mustOpen(t *testing.T, checkout string) core.Workspace {
 	t.Helper()
-	workspace, err := core.OpenWorkspace(checkout)
+	workspace, err := core.OpenWorkspace(checkout, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,31 +14,57 @@ const (
 	spike = "spike"
 	bug   = "bug"
 
-	projectFile   = "project.md"
-	iterationFile = "iteration.md"
-	spikeFile     = "README.md"
+	projectFile = "project.md"
+	spikeFile   = "README.md"
+	// The folder of a project where its iterations are.
+	iterationsFolder = "iterations"
 
-	// Backlog is the folder of the items that are in no iteration.
+	// Backlog names, in what a person gives and is answered, the place of the items that are in no iteration.
 	Backlog = "backlog"
 )
 
 var (
-	iterationName = regexp.MustCompile(`^it(\d{2,9})$`)
+	iterationName = regexp.MustCompile(`^(\d{2,9})\.md$`)
 	storyName     = regexp.MustCompile(`^S(\d{3,9})\.md$`)
 	bugName       = regexp.MustCompile(`^B(\d{3,9})\.md$`)
 	spikeName     = regexp.MustCompile(`^K(\d{3,9})$`)
 
-	almostIteration = regexp.MustCompile(`^(?i:it|iteration)[-_ ]?(\d{1,9})(?:[-_ ].*)?$`)
+	almostIteration = regexp.MustCompile(`^(?i:(?:it|iteration)?[-_ ]?(\d{1,9})(?:[-_ ].*)?\.md)$`)
 	// A short number after a small letter is left out: notes are named s3.md or k8s.md.
 	almostItem = regexp.MustCompile(`^([SKBskb])[-_ ]?(\d{2,9})(?:\D.*)?$|^([SKB])[-_ ]?(\d)(?:[-_ .].*)?$`)
 )
+
+// The path of a record starts below it.
+const ProjectsFolder = "projects"
 
 func ProjectPath(label string) string {
 	return path.Join(label, projectFile)
 }
 
-func iterationFolder(number int) string {
-	return fmt.Sprintf("it%02d", number)
+func iterationFile(number int) string {
+	return fmt.Sprintf("%02d.md", number)
+}
+
+func iterationPath(label string, number int) string {
+	return path.Join(label, iterationsFolder, iterationFile(number))
+}
+
+// It has, by the type of an item, the folder of the project where its items are.
+var folders = map[string]string{story: "stories", spike: "spikes", bug: "bugs"}
+
+// TypeIn answers the type of the items of the folder where a file is, from its path in the folder that holds the
+// projects, or nothing.
+func TypeIn(file string) string {
+	parts := strings.Split(file, "/")
+	if len(parts) < 3 {
+		return ""
+	}
+	for itemType, folder := range folders {
+		if parts[1] == folder {
+			return itemType
+		}
+	}
+	return ""
 }
 
 // It has, by the type of an item, the letter that its name starts with.
@@ -65,11 +91,12 @@ func itemName(itemType string, number int) string {
 	return name + ".md"
 }
 
-func itemPath(folder, itemType string, number int) string {
+func itemPath(label, itemType string, number int) string {
+	place := path.Join(label, folders[itemType], itemName(itemType, number))
 	if itemType == spike {
-		return path.Join(folder, itemName(itemType, number), spikeFile)
+		return path.Join(place, spikeFile)
 	}
-	return path.Join(folder, itemName(itemType, number))
+	return place
 }
 
 // A name with more zeros than it needs is not the name of the number, or one number would have two.
@@ -95,37 +122,46 @@ func itemNamed(name string, isFolder bool) (itemType string, number int, isItem 
 }
 
 // RecordOf names the record a file belongs to, from its path in the folder that holds the projects, or
-// answers nothing. An item has the same name in every iteration and in the backlog, and the code beside the README of
-// a spike belongs to the spike. A path that ends in a slash is of a folder.
+// answers nothing. The code beside the README of a spike belongs to the spike. A path that ends in a slash is of a
+// folder.
 func RecordOf(file string) string {
 	parts := strings.Split(file, "/")
-	if len(parts) == 2 && parts[1] == projectFile {
+	if len(parts) == 2 && parts[1] == projectFile || IterationAt(file) > 0 {
 		return file
 	}
 	if len(parts) < 3 || parts[len(parts)-1] == "" {
 		return ""
 	}
-	_, isIteration := numberIn(parts[1], iterationName, iterationFolder)
-	if !isIteration && parts[1] != Backlog {
-		return ""
-	}
-	if isIteration && len(parts) == 3 && parts[2] == iterationFile {
-		return file
-	}
-	if _, _, isItem := itemNamed(parts[2], len(parts) > 3); isItem {
+	if itemType, _, isItem := itemNamed(parts[2], len(parts) > 3); isItem && itemType == TypeIn(file) {
 		return parts[2]
 	}
 	return ""
 }
 
+// The file may have a name that is only almost the one of an iteration.
+func isIteration(file string) bool {
+	parts := strings.Split(file, "/")
+	return len(parts) == 3 && parts[1] == iterationsFolder
+}
+
+// IterationAt answers the number of the iteration whose file this is, from its path in the folder that holds the
+// projects, or 0.
+func IterationAt(file string) int {
+	if !isIteration(file) {
+		return 0
+	}
+	number, _ := numberIn(path.Base(file), iterationName, iterationFile)
+	return number
+}
+
 // ItemOf answers the item whose own file this is, from its path in the folder that holds the projects.
 func ItemOf(file string) (itemType string, number int, isItem bool) {
-	parts := strings.Split(file, "/")
-	if len(parts) < 3 || RecordOf(file) == "" {
+	if RecordOf(file) == "" || TypeIn(file) == "" {
 		return "", 0, false
 	}
-	itemType, number, isItem = itemNamed(parts[2], len(parts) > 3)
-	return itemType, number, isItem && file == itemPath(path.Join(parts[:2]...), itemType, number)
+	parts := strings.Split(file, "/")
+	itemType, number, _ = itemNamed(parts[2], len(parts) > 3)
+	return itemType, number, file == itemPath(parts[0], itemType, number)
 }
 
 // IsCode answers whether the file is beside the report of a spike, from its path in the folder that holds the projects.
@@ -134,17 +170,27 @@ func IsCode(file string) bool {
 	return !isItem && RecordOf(file) != "" && strings.Count(file, "/") > 2
 }
 
-// Place answers the iteration of a record, or Backlog, and the name of its item, each empty when the file is not
-// in one.
-func Place(file string) (iteration, item string) {
-	parts := strings.Split(file, "/")
-	if len(parts) < 3 {
-		return "", ""
+// IsProjectOfBefore tells, by a path from the root of the repository, the settings of a project of a model before this
+// one, which was in the folder of its repository. Now only the code of a spike may have a file of that name so deep.
+func IsProjectOfBefore(file string) bool {
+	inside, isInside := strings.CutPrefix(file, ProjectsFolder+"/")
+	return path.Base(file) == projectFile && strings.Count(file, "/") > 2 && (!isInside || !IsCode(inside))
+}
+
+// NameOf answers the name of the item that a file belongs to, such as S012 or K003, or nothing.
+func NameOf(file string) string {
+	if TypeIn(file) == "" {
+		return ""
 	}
-	if parts[2] == iterationFile {
-		return parts[1], ""
+	return strings.TrimSuffix(strings.Split(file, "/")[2], ".md")
+}
+
+// PlaceOf names an iteration or, with 0, the backlog, as a person gives it.
+func PlaceOf(iteration int) string {
+	if iteration == 0 {
+		return Backlog
 	}
-	return parts[1], strings.TrimSuffix(parts[2], ".md")
+	return fmt.Sprintf("it%02d", iteration)
 }
 
 func numberAlmostIn(name string, pattern *regexp.Regexp) (int, bool) {
@@ -169,7 +215,8 @@ func itemAlmostNamed(tree fs.FS, folder string, entry fs.DirEntry) (string, int)
 	if err != nil {
 		return "", 0
 	}
-	return itemPath("", TypeAt(entry.Name()), number), number
+	itemType := TypeAt(entry.Name())
+	return strings.TrimPrefix(itemPath("", itemType, number), folders[itemType]+"/"), number
 }
 
 // NumberInName answers the number in the name of a story, a spike or a bug, also when the name is only almost the one

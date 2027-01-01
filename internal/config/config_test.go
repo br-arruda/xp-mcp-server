@@ -41,58 +41,61 @@ func read(t *testing.T, home string) config.Config {
 	return found
 }
 
-func TestWithoutTheFileOrWithoutAKeyTheRecordsAreInTheUsualFolderWithoutARemote(t *testing.T) {
+func TestWithoutTheFileOrWithoutAKeyTheRecordsOfAnOrganizationAreInTheFolderOfItsNameWithoutARemote(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	usual := config.Place{Folder: filepath.Join(home, ".local/share/xp")}
+	usual := config.Place{Folder: filepath.Join(home, ".local/share/xp/acme")}
 
-	if got := read(t, home).Of("acme/repo", "sample"); got != usual {
+	if got := read(t, home).Of("acme"); got != usual {
 		t.Errorf("Of() without the file = %+v, want %+v", got, usual)
 	}
-	for _, content := range []string{"", "# nothing\n", "[projects]\n", "[projects.\"acme/repo/sample\"]\n"} {
+	for _, content := range []string{"", "# nothing\n", "[organizations]\n", "[organizations.acme]\n"} {
 		writeConfig(t, filepath.Join(home, ".config"), content)
-		if got := read(t, home).Of("acme/repo", "sample"); got != usual {
-			t.Errorf("Of() with %q = %+v, want %+v", content, got, usual)
+		if got := read(t, home); got.Of("acme") != usual || got.DefaultOrganization != "" {
+			t.Errorf("Read() of %q = %+v, want %+v and no default", content, got, usual)
 		}
-	}
-	writeConfig(t, filepath.Join(home, ".config"), "remote = \"/backup\"\n")
-	if got := read(t, home).Of("acme/repo", "sample"); got.Folder != usual.Folder || got.Remote != "/backup" {
-		t.Errorf("Of() with a remote alone = %+v, want it in the usual folder", got)
 	}
 }
 
-func TestTheFolderAndTheRemoteAreOfEveryProjectExceptOneThatHasItsOwn(t *testing.T) {
+func TestEachOrganizationHasItsFolderAndItsRemoteAndOneIsTheDefault(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
-	writeConfig(t, filepath.Join(home, ".config"), onThisSystem(`
+	writeConfig(t, filepath.Join(home, ".config"), `
 folder = "~/records/"
+default-organization = "acme"
+
+[organizations.acme]
 remote = "git@example.com:acme/records.git"
 
-[projects."acme/repo/shared"]
-folder = "/srv/shared"
-remote = "git@example.com:acme/shared.git"
-
-[projects."acme/group/repo/alone"]
-folder = "~"
-
-[projects."acme/repo/same"]
-folder = "~/records"
-
-[projects."acme/repo/with-shared"]
-folder = "/srv/shared/"
-`))
+[organizations."beta/team"]
+remote = "git@example.com:beta/records.git"
+`)
 	found := read(t, home)
 
-	general := config.Place{Folder: filepath.Join(home, "records"), Remote: "git@example.com:acme/records.git"}
-	shared := config.Place{Folder: gittest.Whole("/srv/shared"), Remote: "git@example.com:acme/shared.git"}
-	for project, want := range map[[2]string]config.Place{
-		{"acme/repo", "sample"}: general, {"acme/repo", "same"}: general, {"acme/other", "shared"}: general,
-		{"acme/repo", "shared"}: shared, {"acme/repo", "with-shared"}: shared, {"acme/group/repo", "alone"}: {Folder: home},
+	for organization, want := range map[string]config.Place{
+		"acme":      {Folder: filepath.Join(home, "records", "acme"), Remote: "git@example.com:acme/records.git"},
+		"beta/team": {Folder: filepath.Join(home, "records", "beta", "team"), Remote: "git@example.com:beta/records.git"},
+		"other":     {Folder: filepath.Join(home, "records", "other")},
 	} {
-		if got := found.Of(project[0], project[1]); got != want {
-			t.Errorf("Of(%v) = %+v, want %+v", project, got, want)
+		if got := found.Of(organization); got != want {
+			t.Errorf("Of(%s) = %+v, want %+v", organization, got, want)
 		}
 	}
-	if got, want := found.AllOf("acme/repo"), []config.Place{general, shared}; !slices.Equal(got, want) {
-		t.Errorf("AllOf() = %+v, want each place once, %+v", got, want)
+	if found.DefaultOrganization != "acme" {
+		t.Errorf("the default organization is %q, want acme", found.DefaultOrganization)
+	}
+}
+
+func TestTheOrganizationsOfAHostAreTheRepositoriesInTheFolderOfTheRecords(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	if names, err := read(t, home).Organizations(); err != nil || names != nil {
+		t.Errorf("Organizations() with no folder = %v, %v, want none", names, err)
+	}
+	folder := filepath.Join(home, ".local/share/xp")
+	for _, made := range []string{"beta/.git/HEAD", "acme/.git/HEAD", "notes/read.me", ".old/.git/HEAD", "left/.git/xp-lock"} {
+		gittest.WriteFile(t, filepath.Join(folder, made), "")
+	}
+
+	if names, err := read(t, home).Organizations(); err != nil || !slices.Equal(names, []string{"acme", "beta"}) {
+		t.Errorf("Organizations() = %v, %v, want acme and beta", names, err)
 	}
 }
 
@@ -102,48 +105,43 @@ func TestTheFileIsTheOneOfXDGConfigHomeWhenItIsAnAbsolutePath(t *testing.T) {
 	writeConfig(t, filepath.Join(home, ".config"), onThisSystem("folder = \"/usual\"\n"))
 	writeConfig(t, other, onThisSystem("folder = \"/other\"\n"))
 
-	for value, want := range map[string]string{other: gittest.Whole("/other"), "": gittest.Whole("/usual"), "relative": gittest.Whole("/usual")} {
+	for value, want := range map[string]string{other: gittest.Whole("/other/acme"), "": gittest.Whole("/usual/acme"), "relative": gittest.Whole("/usual/acme")} {
 		t.Setenv("XDG_CONFIG_HOME", value)
-		if got := read(t, home).Of("acme/repo", "sample").Folder; got != want {
+		if got := read(t, home).Of("acme").Folder; got != want {
 			t.Errorf("folder with XDG_CONFIG_HOME=%q = %q, want %q", value, got, want)
 		}
 	}
 }
 
 func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
-	const project = "[projects.\"acme/repo/sample\"]\n"
+	const notAName = "is not the name of an organization"
 	for name, test := range map[string]struct{ content, says, write string }{
 		"does not parse":                  {"# mine\nfolder = ~/records\n", ":2: ", `folder = "~/records"`},
 		"a key twice":                     {"folder = \"/a\"\nfolder = \"/b\"\n", ":2: ", `folder = "~/records"`},
 		"unknown key":                     {"\nfolders = \"/a\"\n", `:2: the key "folders" is unknown`, `folder = "~/records"`},
-		"unknown key of a project":        {project + "path = \"/a\"\n", `:2: the key "projects.acme/repo/sample.path" is unknown`, `folder = "~/records"`},
-		"a project without quotes":        {"[projects.acme.repo]\nfolder = \"/a\"\n", ":", `[projects."acme/repo/sample"]`},
+		"unknown key of an organization":  {"[organizations.acme]\nfolder = \"/a\"\n", `:2: the key "organizations.acme.folder" is unknown`, `[organizations.acme]`},
+		"the one remote of before":        {"remote = \"/b\"\n", `:1: the key "remote" is unknown`, "scripts/passage.nu"},
+		"the table of projects of before": {"[projects.\"acme/repo/sample\"]\n", `:1: the key "projects`, "scripts/passage.nu"},
 		"a number for a folder":           {"folder = 3\n", ":1: ", `folder = "~/records"`},
 		"a relative folder":               {"\nfolder = \"records\"\n", `:2: the folder "records" is relative`, wholePath},
 		"the folder of another person":    {"folder = \"~other/records\"\n", `:1: the folder "~other/records" is relative`, wholePath},
-		"an empty folder":                 {project + "folder = \"\"\n", `:2: the folder "" is relative`, wholePath},
-		"an empty remote":                 {"remote = \"\"\n", ":1: the remote is empty", "write its address, or take the key out"},
-		"an empty remote of a project":    {project + "folder = \"/a\"\nremote = \"\"\n", ":3: the remote is empty", "take the key out"},
-		"a name without the repository":   {"[projects.sample]\nfolder = \"/a\"\n", `: the project "sample"`, `<organization>/<repository>/<project>`},
-		"a name with an empty part":       {"[projects.\"acme//sample\"]\nfolder = \"/a\"\n", `: the project "acme//sample"`, `<organization>/<repository>/<project>`},
-		"a name that is an address":       {"[projects.\"git@example.com:acme/repo/sample\"]\n", `: the project "git@example.com:acme/repo/sample"`, `<organization>/<repository>/<project>`},
-		"a name with .git":                {"[projects.\"acme/repo.git/sample\"]\n", `: the project "acme/repo.git/sample"`, `<organization>/<repository>/<project>`},
-		"a name with a space at an end":   {"[projects.\"acme/repo /sample\"]\n", `: the project "acme/repo /sample"`, `<organization>/<repository>/<project>`},
-		"a name with a relative part":     {"[projects.\"./acme/repo/sample\"]\n", `: the project "./acme/repo/sample"`, `<organization>/<repository>/<project>`},
-		"a name with the other slash":     {"[projects.'acme\\repo/x/sample']\n", `: the project "acme\\repo/x/sample"`, `<organization>/<repository>/<project>`},
-		"a remote without a folder":       {project + "remote = \"/b\"\n", `: the project "acme/repo/sample" has a remote and no folder`, "write the folder"},
-		"two remotes for the same folder": {"folder = \"/a\"\nremote = \"/b\"\n" + project + "folder = \"/a/\"\nremote = \"/c\"\n", `: the folder /a has two remotes`, "write the same remote"},
-		"two projects that do not agree":  {project + "folder = \"/a\"\nremote = \"/b\"\n[projects.\"acme/repo/z\"]\nfolder = \"/a\"\nremote = \"/c\"\n", `: the folder /a has two remotes`, "write the same remote"},
+		"an empty folder":                 {"folder = \"\"\n", `:1: the folder "" is relative`, wholePath},
+		"an empty remote":                 {"[organizations.acme]\nremote = \"\"\n", ":2: the remote is empty", "write its address, or take the key out"},
+		"a name with an empty part":       {"[organizations.'acme//team']\n", ": the table [organizations]: ", notAName},
+		"a name that is an address":       {"[organizations.'git@example.com:acme']\n", ": the table [organizations]: ", notAName},
+		"a name with a space at an end":   {"[organizations.'acme ']\n", ": the table [organizations]: ", notAName},
+		"a name that leads out":           {"[organizations.'../acme']\n", ": the table [organizations]: ", notAName},
+		"a name with the other slash":     {"[organizations.'acme\\team']\n", ": the table [organizations]: ", notAName},
+		"a default that is no name":       {"default-organization = \"/acme\"\n", ": default-organization: ", notAName},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := gittest.IsolateOnANewHost(t)
 			path := writeConfig(t, filepath.Join(home, ".config"), onThisSystem(test.content))
-			says := strings.ReplaceAll(test.says, "the folder /a ", "the folder "+gittest.Whole("/a")+" ")
 
 			_, err := config.Read(home)
 
-			if err == nil || !strings.HasPrefix(err.Error(), path+says) || !strings.Contains(err.Error(), test.write) {
-				t.Errorf("Read() error = %v, want %q and %q", err, path+says, test.write)
+			if err == nil || !strings.HasPrefix(err.Error(), path+test.says) || !strings.Contains(err.Error(), test.write) {
+				t.Errorf("Read() error = %v, want %q and %q", err, path+test.says, test.write)
 			}
 		})
 	}
@@ -190,7 +188,7 @@ func TestAFolderIsTakenAsAWholePathOfTheSystemOrFromTheHomeAndARelativeOneIsRefu
 	}
 	for written, want := range taken {
 		writeConfig(t, filepath.Join(home, ".config"), "folder = "+written+"\n")
-		if got := read(t, home).Of("acme/repo", "sample").Folder; got != want {
+		if got := read(t, home).Of("acme").Folder; got != filepath.Join(want, "acme") {
 			t.Errorf("the folder written as %s is %q, want %q", written, got, want)
 		}
 	}

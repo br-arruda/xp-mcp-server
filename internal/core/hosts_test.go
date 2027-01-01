@@ -193,7 +193,9 @@ func (m *manyHosts) as(name string) core.Workspace {
 	return m.on(m.T, name)
 }
 
-func (m *manyHosts) root(name string) string { return filepath.Join(m.homes[name], ".local/share/xp") }
+func (m *manyHosts) root(name string) string {
+	return filepath.Join(m.homes[name], ".local/share/xp/acme")
+}
 
 var markOfItem = regexp.MustCompile(`item-\d+-`)
 
@@ -401,14 +403,11 @@ func (m *manyHosts) meet(name string) {
 		for _, file := range synced.Conflicts {
 			m.solve(file)
 		}
-		for _, file := range synced.Conflicts {
-			m.leaveInOnePlace(file)
-		}
 	}
 	m.Fatalf("%s does not stop having conflicts", name)
 }
 
-// Of a field one value stays, and of a text what both sides have.
+// Of a field and of the title one value stays, and of a text what both sides have.
 func (m *manyHosts) solve(file string) {
 	m.Helper()
 	content, err := os.ReadFile(file)
@@ -423,7 +422,7 @@ func (m *manyHosts) solve(file string) {
 			theirs = false
 		case line == "=======\n":
 			theirs = true
-		case !fields || !theirs:
+		case !theirs || !fields && !strings.HasPrefix(line, "# "):
 			kept.WriteString(line)
 		}
 		if n > 0 && line == "---\n" {
@@ -431,22 +430,6 @@ func (m *manyHosts) solve(file string) {
 		}
 	}
 	if err := os.WriteFile(file, []byte(kept.String()), 0o600); err != nil {
-		m.Fatal(err)
-	}
-}
-
-func (m *manyHosts) leaveInOnePlace(file string) {
-	m.Helper()
-	parts := strings.Split(file, "/"+projectAtRandom+"/")
-	inside := strings.Split(parts[len(parts)-1], "/")
-	if len(inside) < 2 || inside[1] == "iteration.md" {
-		return
-	}
-	places, err := filepath.Glob(filepath.Join(parts[0], projectAtRandom, "it*", inside[1]))
-	if err != nil || len(places) < 2 {
-		return
-	}
-	if err := os.RemoveAll(places[m.random.IntN(len(places))]); err != nil {
 		m.Fatal(err)
 	}
 }
@@ -497,7 +480,7 @@ func (m *manyHosts) checkNeeds(name string) {
 
 func (m *manyHosts) checkWords(name string) {
 	m.Helper()
-	places, err := filepath.Glob(filepath.Join(m.root(name), "*/*", projectAtRandom, "it*/[SK]*"))
+	places, err := filepath.Glob(filepath.Join(m.root(name), "projects", projectAtRandom, "s*s/[SK]*"))
 	if err != nil {
 		m.Fatal(err)
 	}

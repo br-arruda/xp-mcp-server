@@ -23,12 +23,12 @@ func checkFile(t *testing.T, file records.File, err error, path, content string)
 func TestAnIterationIsCreatedOpenWithTheNextNumber(t *testing.T) {
 	file, err := read(t, sampleTree()).NewIteration(records.NewIteration{Title: "Downloads", CreatedAt: createdAt})
 
-	checkFile(t, file, err, "sample/it07/iteration.md", `---
-title: Downloads
+	checkFile(t, file, err, "sample/iterations/07.md", `---
 status: open
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
 ---
+# Downloads
 `)
 }
 
@@ -38,14 +38,15 @@ func TestAStoryIsCreatedPendingInItsIterationWithTheNextNumber(t *testing.T) {
 		AcceptanceCriteria: "- One\n- Two\n",
 	})
 
-	checkFile(t, file, err, "sample/it06/S075.md", `---
-title: 'Stop: at 3'
+	checkFile(t, file, err, "sample/stories/S075.md", `---
 status: pending
+iteration: 6
 points: 2
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
 origin: K074
 ---
+# Stop: at 3
 
 ## Acceptance criteria
 
@@ -59,13 +60,14 @@ func TestASpikeIsCreatedInItsOwnFolder(t *testing.T) {
 		Iteration: 6, Title: "Is it fast?", TimeBox: "2h", CreatedAt: createdAt, Uncertainties: "One",
 	})
 
-	checkFile(t, file, err, "sample/it06/K075/README.md", `---
-title: Is it fast?
+	checkFile(t, file, err, "sample/spikes/K075/README.md", `---
 status: pending
+iteration: 6
 time_box: 2h
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
 ---
+# Is it fast?
 
 ## Uncertainties
 
@@ -76,12 +78,12 @@ One
 func TestTheFirstRecordsOfAProjectHaveTheNumberOne(t *testing.T) {
 	tree := treeOf(map[string]string{"sample/project.md": projectFile})
 	iteration, err := read(t, tree).NewIteration(records.NewIteration{Title: "First", CreatedAt: createdAt})
-	checkPath(t, iteration, err, "sample/it01/iteration.md")
+	checkPath(t, iteration, err, "sample/iterations/01.md")
 	tree[iteration.Path] = &fstest.MapFile{Data: iteration.Content}
 
 	story, err := read(t, tree).NewStory(records.NewStory{Iteration: 1, Title: "a", CreatedAt: createdAt, AcceptanceCriteria: "b"})
 
-	checkPath(t, story, err, "sample/it01/S001.md")
+	checkPath(t, story, err, "sample/stories/S001.md")
 }
 
 func checkPath(t *testing.T, file records.File, err error, path string) {
@@ -93,8 +95,8 @@ func checkPath(t *testing.T, file records.File, err error, path string) {
 
 func TestTheNextNumberCountsBrokenRecordsAndNamesThatAreAlmostRight(t *testing.T) {
 	for path, want := range map[string]string{
-		"sample/it06/S080.md": "sample/it06/S081.md",
-		"sample/it06/S90.md":  "sample/it06/S091.md",
+		"sample/stories/S080.md": "sample/stories/S081.md",
+		"sample/stories/S90.md":  "sample/stories/S091.md",
 	} {
 		tree := sampleTree()
 		tree[path] = &fstest.MapFile{Data: []byte("broken")}
@@ -112,7 +114,7 @@ func TestANewRecordThatWouldBeBrokenIsRefused(t *testing.T) {
 		story records.NewStory
 		says  string
 	}{
-		{"no title", records.NewStory{Iteration: 6, AcceptanceCriteria: "a"}, `"title" is`},
+		{"no title", records.NewStory{Iteration: 6, AcceptanceCriteria: "a"}, "has no title"},
 		{"points out of the scale", records.NewStory{Iteration: 6, Title: "a", Points: 4, AcceptanceCriteria: "a"}, "13 or 21"},
 		{"no criteria", records.NewStory{Iteration: 6, Title: "a"}, `"## Acceptance criteria" is empty`},
 		{"a heading in the criteria", records.NewStory{Iteration: 6, Title: "a", AcceptanceCriteria: "a\n\n## Notes\n\nb"}, "heading of level 2"},
@@ -139,24 +141,10 @@ func TestATitleOfAnyCharactersSurvives(t *testing.T) {
 			}
 			tree[file.Path] = &fstest.MapFile{Data: file.Content}
 
-			if got := readWithoutProblems(t, tree).Iterations[0].Items[2].Title; got != title {
-				t.Errorf("title = %q, want %q, from\n%s", got, title, file.Content)
+			if got := readWithoutProblems(t, tree).Iterations[0].Items[2].Title; got != asATitle(title) {
+				t.Errorf("title = %q, want %q, from\n%s", got, asATitle(title), file.Content)
 			}
 		})
-	}
-}
-
-func TestATitleIsQuotedOnlyWhenYAMLNeedsIt(t *testing.T) {
-	for title, want := range map[string]string{
-		"Retry \U0001F680 an upload, (again)": "title: Retry \U0001F680 an upload, (again)\n",
-		"\U0001F680: it's #1 # now":           "title: '\U0001F680: it''s #1 # now'\n",
-		"no":                                  "title: 'no'\n",
-	} {
-		file, err := read(t, sampleTree()).NewStory(records.NewStory{Iteration: 6, Title: title, CreatedAt: createdAt, AcceptanceCriteria: "a"})
-
-		if err != nil || !strings.Contains(string(file.Content), want) {
-			t.Errorf("file = %s (%v), want %s", file.Content, err, want)
-		}
 	}
 }
 
@@ -166,13 +154,14 @@ func TestABugIsCreatedBesideTheStoriesWithItsEvidenceAndItsCriteriaOnlyWhenGiven
 			Iteration: 6, Title: "It stops", Priority: "high", CreatedAt: createdAt, Evidence: "It says \"no\".", AcceptanceCriteria: criteria,
 		})
 
-		checkFile(t, file, err, "sample/it06/B075.md", `---
-title: It stops
+		checkFile(t, file, err, "sample/bugs/B075.md", `---
 status: pending
+iteration: 6
 priority: high
 created_at: 2026-12-16T10:00:00.000Z
 updated_at: 2026-12-16T10:00:00.000Z
 ---
+# It stops
 
 ## Evidence
 

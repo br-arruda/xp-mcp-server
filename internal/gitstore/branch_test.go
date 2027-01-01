@@ -25,9 +25,9 @@ func sendsRecordsOn(t *testing.T, remote, branch string) (there host) {
 	t.Helper()
 	there = newHost(t, remote)
 	mustWrite(t, there.Store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, there.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+	mustWrite(t, there.Store, "create iteration", "sample/iterations/01.md", "---\nstatus: open\n---\n# a\n")
 	mustWrite(t, there.Store, "create story", story, before)
-	mustWrite(t, there.Store, "create story", "sample/it01/S002.md", titled("b"))
+	mustWrite(t, there.Store, "create story", "sample/stories/S002.md", titled("b"))
 	if branch != "main" {
 		there.git(t, "branch", "--move", branch)
 	}
@@ -47,10 +47,10 @@ func emptyRemoteThatNames(t *testing.T, branch string) string {
 func preparedBeforeTheRemote(t *testing.T, remote string) host {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "records")
-	if _, err := gitstore.New(root, "acme/repo", "").Prepare(); err != nil {
+	if _, err := gitstore.New(root, "projects", "").Prepare(); err != nil {
 		t.Fatalf("Prepare() error = %v", err)
 	}
-	return host{gitstore.New(root, "acme/repo", remote), root}
+	return host{gitstore.New(root, "projects", remote), root}
 }
 
 func branchesOf(t *testing.T, repository string) []string {
@@ -91,9 +91,9 @@ func TestRecordsCreatedOnABranchOfAnotherNameJoinTheDefaultBranchOfTheRemoteAndC
 		t.Errorf("Exchange() = %+v, want the five commits of the remote arrived, and the three of the preparation sent with their join", out)
 	}
 	checkContent(t, here.root, story, before)
-	checkContent(t, here.root, "sample/it01/S002.md", titled("b"))
+	checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
 	for _, file := range []string{".gitignore", hooksFile, markdownFile} {
-		if !here.has("../../" + file) {
+		if !here.has("../" + file) {
 			t.Errorf("%s is gone, want what this host had kept", file)
 		}
 	}
@@ -116,10 +116,10 @@ func TestItemsCreatedOnABranchOfAnotherNameJoinThoseOfTheRemoteAndNoneIsLost(t *
 	remote, there := remoteWithRecordsOn(t, "master")
 	here := preparedBeforeTheRemote(t, "")
 	mustWrite(t, here.Store, "create project", "sample/project.md", "---\n---\n")
-	mustWrite(t, here.Store, "create iteration", "sample/it01/iteration.md", "---\ntitle: a\nstatus: open\n---\n")
+	mustWrite(t, here.Store, "create iteration", "sample/iterations/01.md", "---\nstatus: open\n---\n# a\n")
 	mustWrite(t, here.Store, "create story", story, titled("of this host"))
 	mustWrite(t, here.Store, "create project", "other/project.md", "---\n---\n")
-	here = host{gitstore.New(here.root, "acme/repo", remote), here.root}
+	here = host{gitstore.New(here.root, "projects", remote), here.root}
 
 	out := here.mustExchange(t)
 
@@ -127,14 +127,14 @@ func TestItemsCreatedOnABranchOfAnotherNameJoinThoseOfTheRemoteAndNoneIsLost(t *
 		t.Errorf("Exchange() = %+v, want the story 1 of this host told as 3", out)
 	}
 	checkContent(t, here.root, story, before)
-	checkContent(t, here.root, "sample/it01/S002.md", titled("b"))
-	checkContent(t, here.root, "sample/it01/S003.md", titled("of this host"))
+	checkContent(t, here.root, "sample/stories/S002.md", titled("b"))
+	checkContent(t, here.root, "sample/stories/S003.md", titled("of this host"))
 	checkContent(t, here.root, "other/project.md", "---\n---\n")
 	checkBranches(t, here, remote, "master")
 	checkSentAll(t, here, remote)
 	there.mustExchange(t)
 	checkSame(t, here, there)
-	checkContent(t, there.root, "sample/it01/S003.md", titled("of this host"))
+	checkContent(t, there.root, "sample/stories/S003.md", titled("of this host"))
 }
 
 func TestAHostWithNoRecordsTakesThoseOfARemoteWhoseBranchHasAnotherName(t *testing.T) {
@@ -330,7 +330,7 @@ func TestTheOnlyBranchOfARemoteIsTakenWhenItsHeadNamesNoneWithCommits(t *testing
 			}
 
 			checkContent(t, here.root, story, before)
-			if !here.has("../../" + hooksFile) {
+			if !here.has("../" + hooksFile) {
 				t.Errorf("%s is gone, want what this host had kept", hooksFile)
 			}
 			checkBranches(t, here, remote, "master")

@@ -12,14 +12,14 @@ func TestAPersonAtTheTerminalTakesAStoryAndASpikeFromCreationToAClosedIteration(
 	gittest.IsolateFromTheUser(t)
 	checkout := gittest.NewCheckout(t, origin)
 
-	story := "- **File:** " + xp.Inline(recordPath("feature-a/it01/S001.md")) + "\n"
-	spike := "- **File:** " + xp.Inline(recordPath("feature-a/it01/K002/README.md")) + "\n"
+	story := "- **File:** " + xp.Inline(recordPath("feature-a/stories/S001.md")) + "\n"
+	spike := "- **File:** " + xp.Inline(recordPath("feature-a/spikes/K002/README.md")) + "\n"
 
 	for _, step := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"create", "project", "feature-a"}, `Project "feature-a" created.`},
+		{[]string{"create", "project", "feature-a"}, saysCreated(t, checkout, "feature-a")},
 		{[]string{"create", "iteration", "First"}, `Iteration 1 created.`},
 		{[]string{"create", "story", "--iteration", "1", "--acceptance-criteria", "- [x] It works.", "--points", "2", "Story one"},
 			`Story 1 created in iteration 1.`},

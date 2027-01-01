@@ -106,6 +106,8 @@ func editsOf(project records.Project, held records.Item, fields map[string]any, 
 			return nil, ArgumentError{Before: "a block needs a reason in ", Argument: blockedField, After: ": what the item waits for; nothing at all takes the block away"}
 		case slices.Contains(sectionNames, name):
 			edits = append(edits, records.SetSection(name, text))
+		case name == "title":
+			edits = append(edits, records.SetTitle(text))
 		case text == "":
 			edits = append(edits, records.RemoveField(name))
 			if name == blockedField {

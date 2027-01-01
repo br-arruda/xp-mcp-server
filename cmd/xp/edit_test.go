@@ -58,7 +58,7 @@ func TestAStartFromAReadOlderThanAnotherStartIsToldWhoHasTheItem(t *testing.T) {
 func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 	t.Helper()
 	gittest.IsolateFromTheUser(t)
-	workspace, err := core.OpenWorkspace(gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	workspace, err := core.OpenWorkspace(gittest.NewCheckout(t, "https://example.com/acme/sample.git"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func storyChangedElsewhere(t *testing.T) (core.Workspace, core.Item) {
 
 func TestASettingsChangeFromAStaleReadIsRefusedShowingTheSettingsAsTheyAreNow(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	workspace, err := core.OpenWorkspace(gittest.NewCheckout(t, "https://example.com/acme/sample.git"))
+	workspace, err := core.OpenWorkspace(gittest.NewCheckout(t, "https://example.com/acme/sample.git"), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 
 func TestTheDateOfABlockIsNoConflictAndStaysWithTheReasonThatIsKept(t *testing.T) {
 	with := func(reason, date string) string {
-		return strings.Replace(whole, "---\n\n", "blocked: "+reason+"\nblocked_at: "+date+"\n---\n\n", 1)
+		return strings.Replace(whole, "---\n# it", "blocked: "+reason+"\nblocked_at: "+date+"\n---\n# it", 1)
 	}
 	first, second, third := with("a", "2026-01-01"), with("a", "2026-01-02T10:00:00Z"), with("a", "2026-01-03")
 	for name, test := range map[string]struct{ base, ours, theirs, want string }{

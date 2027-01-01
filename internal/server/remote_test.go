@@ -32,7 +32,7 @@ func hosts(t *testing.T) (session *mcp.ClientSession, remote, folder string, on 
 		if err := os.MkdirAll(filepath.Join(folder, name, "config/xp"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "remote = %q\n%s", remote, gittest.Programs(t)), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(folder, name, "config/xp/config.toml"), fmt.Appendf(nil, "[organizations.acme]\nremote = %q\n%s", remote, gittest.Programs(t)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,7 +108,7 @@ func TestWhatWaitsAndWhatTookAnotherNumberComesWithTheAnswerAndSyncSolvesAConfli
 	if err != nil {
 		t.Fatal(err)
 	}
-	solved := strings.Replace(strings.Replace(string(content), "<<<<<<< this host\ntitle: there\n=======\n", "", 1), ">>>>>>> another host\n", "", 1)
+	solved := strings.Replace(strings.Replace(string(content), "<<<<<<< this host\n# there\n=======\n", "", 1), ">>>>>>> another host\n", "", 1)
 	if err := os.WriteFile(synced.Conflicts[0], []byte(solved), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestAChangeOfTheTextKeepsWhatAnotherHostSentSinceItWasRead(t *testing.T) {
 	on("there")
 	callTool(t, session, "change_text", map[string]any{"number": 1, "append": true, "text": "\n## Notes\n\nFrom there.\n"}, &struct{}{})
 	on("here")
-	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/.git/xp-exchange")); err != nil {
+	if err := os.Remove(filepath.Join(folder, "here", ".local/share/xp/acme/.git/xp-exchange")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -168,6 +168,7 @@ func TestTheCreationOfAProjectWhoseExchangeBringsAnotherBacklogSaysItOnce(t *tes
 		t.Errorf("create_project answered remote = %+v, want a notice with %q", r, restart)
 	}
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
+	clearDefaults(t)
 	for of, read := range map[string]struct {
 		session *mcp.ClientSession
 		want    string

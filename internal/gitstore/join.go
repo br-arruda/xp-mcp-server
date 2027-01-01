@@ -47,8 +47,8 @@ func (s Store) join(asked bool, out *Outcome) error {
 			return stuck{err}
 		}
 		var byHand error
-		// What the person changed here waits, as any write of a model that this xp only reads.
-		if w.laterThanKnown(here) == nil {
+		// What the person changed here waits, as any write of a model that this xp does not write.
+		if w.otherThanKnown(here) == nil {
 			byHand = heldByHooks(w.commitAllByHand())
 		}
 		// The hooks that the person accepts next may be among what is new, and what they did not see stays here.
@@ -76,7 +76,7 @@ func (w writer) joinWhatIsNew(asked bool, out *Outcome) error {
 	if err := w.remember(at.branch, at.tip); err != nil || at.behind == 0 {
 		return err
 	}
-	if err := w.refuseJoinOfLaterModel(at); err != nil {
+	if err := w.refuseJoinOfOtherModel(at); err != nil {
 		return stuck{err}
 	}
 	return w.joinWith(at, asked, out)
@@ -117,9 +117,6 @@ func (m toSolve) inWords() string {
 	var names []string
 	for _, file := range m.Conflicts {
 		name := records.Describe(inProject(file))
-		if slices.ContainsFunc(m.InTwo, func(place string) bool { return inPath(file, place) }) {
-			name += " (each moved it to another place, so take it out of one of the two)"
-		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -237,7 +234,7 @@ func (w writer) computeJoin(at position) (joined, error) {
 	if err != nil {
 		return joined{}, err
 	}
-	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, toSolve: toSolve{Conflicts: slices.Sorted(maps.Keys(merged.stages)), InTwo: merged.inTwo},
+	result := joined{advance: advance{From: at.head, Head: ours, Tree: tree, Moves: r.moves, Moved: r.moved, toSolve: toSolve{Conflicts: slices.Sorted(maps.Keys(merged.stages))},
 		Notices: Notices{Renumbered: r.records, Started: append(undone, merged.started...)}}, lost: merged.started}
 	if len(result.Conflicts) > 0 {
 		result.Merging, result.Stages = at.tip, merged.stages.asIndex()

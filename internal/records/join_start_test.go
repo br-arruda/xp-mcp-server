@@ -19,7 +19,7 @@ const (
 )
 
 func item(title, fields, text string) []byte {
-	return []byte("---\ntitle: " + title + "\n" + fields + "---\n\n## Acceptance criteria\n\n" + text + "\n")
+	return []byte("---\n" + fields + "---\n# " + title + "\n\n## Acceptance criteria\n\n" + text + "\n")
 }
 
 func TestOfTwoStartsTheOneOfTheOtherHostStaysWithWhatEachDidBesidesIt(t *testing.T) {

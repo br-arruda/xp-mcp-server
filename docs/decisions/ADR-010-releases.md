@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15
 
-**Status:** Accepted. Last revised on 2026-12-29 ([revisions](#revisions)).
+**Status:** Accepted. Last revised on 2026-12-31 ([revisions](#revisions)).
 
 ## Context
 
@@ -22,7 +22,7 @@ The question is: **when does a new version come out, and who decides it?**
 
 Joining a pull request is what releases. When its checks pass on `master` (ADR-017), the commits since the last version are read: a `fix` raises the last number, a `feat` the middle one, and a push with neither releases nothing, unless a commit is marked as breaking something. While xp is at 0.x a change that breaks something also raises only the middle one. Nobody creates a tag by hand, since the release brings its own.
 
-**Each version comes with notes, which tell what changed for who uses it.** They start with what each pull request of the version says, in its own description, that changes for who uses xp and what to do before updating. Then come the vulnerabilities of xp that the version corrects, when there are any, with the identifiers that the security advisories of the repository on GitHub give them. Below are the lists: the features and the fixes, and the pull requests.
+**Each version comes with notes, which tell what changed for who uses it.** They start with what each pull request of the version says, in its own description, to who uses xp: what they have to do, first before updating, what works in another way, and why update, in few words. The details stay in the description. Then come the vulnerabilities of xp that the version corrects, when there are any, with the identifiers that the security advisories of the repository on GitHub give them. Below are the lists: the features and the fixes, and the pull requests.
 
 The lists alone are the titles of commits, which do not help a person to decide whether to update. A summary written by an AI at the release was rejected by the owner: nobody would read it before it is published, it could say something that the change does not do, and it needs a key and a service that may fail. The description of a pull request is read before the change enters, and the release only copies it.
 
@@ -58,3 +58,4 @@ Two other lists were rejected. The one of every commit, with those of the docume
 - **2026-12-26:** each binary comes with the licences of the libraries inside it. Until then a release held only the one of xp.
 - **2026-12-27:** a binary for Windows on arm64. Until then there was none, because xp had never been tested there, and now the checks build it on such a machine, start it and run a part of its tests.
 - **2026-12-29:** the notes start with what each pull request says for who uses xp, and name the vulnerabilities corrected. Until then they were only the lists.
+- **2026-12-31:** what a pull request says in the notes answers three questions of who updates.

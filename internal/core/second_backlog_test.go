@@ -13,8 +13,8 @@ func mayBeTwo() string {
 	return `project "feature-a", in ` + pathOf("feature-a/project.md") + `, belongs to example.com/acme/repo, and the origin of this repository is other.example/acme/repo, ` +
 		`where xp created "feature-b" without those records. Ask the person whether they are one repository, as when a host is an SSH alias. If they are, it has two backlogs, ` +
 		`which xp cannot join: the person chooses the project to go on with, and what only the other has is written in it again. On each machine where origin has another host than ` +
-		`that project, give origin, with git remote set-url, an address with the host of the project, or keep it and take the line repository out of that project.md, ` +
-		`so that any host finds it. After a change of origin, restart the assistant that is open, because its server keeps the origin that it found. If they are not, there is nothing to do`
+		`that project, give origin, with git remote set-url, an address with the host of the project, or keep it and correct the host where that project.md, ` +
+		`or an item of the project, names the repository. After a change of origin, restart the assistant that is open, because its server keeps the origin that it found. If they are not, there is nothing to do`
 }
 
 // secondBacklogs answers how many times the answer of a command says that there may be two.
@@ -128,6 +128,7 @@ func TestAProjectCreatedBeforeASeparateOneOnTheSameMachineIsNotToldOfIt(t *testi
 		t.Fatal(err)
 	}
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
+	clearDefault(t, openWorkspace(t, checkout))
 	first := openWorkspace(t, checkout)
 
 	readBacklog(t, first)

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +42,7 @@ func TestAnItemWithOnlyATitleGoesToTheBacklog(t *testing.T) {
 		for _, iteration := range []string{"", "backlog"} {
 			created, err := create(core.NewItem{Title: "a", Iteration: iteration})
 
-			if err != nil || created.Type != itemType || created.Iteration != 0 || created.Status != "pending" || !strings.HasPrefix(created.Path, pathOf("sample/backlog")) || len(created.Problems) > 0 {
+			if err != nil || created.Type != itemType || created.Iteration != 0 || created.Status != "pending" || !strings.HasPrefix(created.Path, pathOf("sample/")) || len(created.Problems) > 0 {
 				t.Errorf("a %s created in %q = %+v, %v, want it in the backlog", itemType, iteration, created, err)
 			}
 			if answer, err := json.Marshal(created); err != nil || strings.Contains(string(answer), `"iteration"`) {
@@ -55,15 +53,12 @@ func TestAnItemWithOnlyATitleGoesToTheBacklog(t *testing.T) {
 			}
 		}
 	}
-	if got := modelHere(t); !strings.HasPrefix(got, "5\n") {
-		t.Errorf("the model = %q, want 5", got)
-	}
 	if log := lastCommits(t, "1"); !strings.HasPrefix(log, "sample backlog: ") {
 		t.Errorf("log = %q", log)
 	}
 }
 
-func TestRecordsWithNothingInTheBacklogStayInTheirModel(t *testing.T) {
+func TestRecordsWithNothingInTheBacklogAnswerNothingOfIt(t *testing.T) {
 	workspace := newProject(t)
 	createStory(t, workspace, "1", "a")
 
@@ -71,12 +66,6 @@ func TestRecordsWithNothingInTheBacklogStayInTheirModel(t *testing.T) {
 
 	if answer, err := json.Marshal(backlog); err != nil || strings.Contains(string(answer), "unplanned") {
 		t.Errorf("the answer is %s (%v), want nothing of a backlog", answer, err)
-	}
-	if _, err := os.Stat(pathOf("sample/backlog")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the folder of the backlog: %v, want none", err)
-	}
-	if got := modelHere(t); got != "" {
-		t.Errorf("the model = %q, want none", got)
 	}
 }
 
@@ -94,11 +83,11 @@ func TestAnItemIsPlannedByItsMoveAndGoesBackWhilePending(t *testing.T) {
 		t.Fatal(err)
 	}
 	planned := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "2"})
-	if planned.Iteration != 2 || planned.Path != pathOf("sample/it02/S001.md") {
+	if planned.Iteration != 2 || planned.Path != pathOf("sample/stories/S001.md") {
 		t.Errorf("planned = %+v, want it in iteration 2", planned)
 	}
 	back := moveItem(t, workspace, core.ItemMove{Numbers: []string{"1"}, Iteration: "backlog"})
-	if back.Iteration != 0 || back.Path != pathOf("sample/backlog/S001.md") {
+	if back.Iteration != 0 || back.Path != pathOf("sample/stories/S001.md") {
 		t.Errorf("back = %+v, want it in the backlog", back)
 	}
 	if log := lastCommits(t, "2"); log != "sample backlog: S001 moved from it02\nsample it02: S001 moved from backlog\n" {
@@ -265,7 +254,7 @@ func TestAnInsaneItemIsNotProposedForTheBacklog(t *testing.T) {
 func TestAnItemStartedOrMadeInsaneInTheBacklogByHandIsToldAndGoesToAnIteration(t *testing.T) {
 	workspace := newProject(t)
 	putInBacklog(t, workspace, core.NewItem{Title: "a", AcceptanceCriteria: "- [x] a"})
-	replaceByHand(t, "sample/backlog/S001.md", "status: pending", "status: in_progress\npriority: insane")
+	replaceByHand(t, "sample/stories/S001.md", "status: pending", "status: in_progress\npriority: insane")
 
 	backlog := readBacklog(t, workspace)
 	if len(backlog.Problems) != 1 || backlog.Next != 0 || backlog.Unplanned[0].Status != "in_progress" {
@@ -282,20 +271,18 @@ func TestTheFolderOfAProjectHasItsBacklog(t *testing.T) {
 	putInBacklog(t, workspace, core.NewItem{Title: "Six"})
 	putInBacklog(t, workspace, core.NewItem{Title: "Seven"})
 	read, saved := readFolder(t, workspace, "")
-	saved["backlog/S006.md"] = strings.Replace(saved["backlog/S006.md"], "Six", "Six, edited", 1)
-	take(saved, "it01/S001.md", "backlog/S001.md")
-	take(saved, "it01/K004/README.md", "backlog/K004/README.md")
-	take(saved, "it01/K004/probe.py", "backlog/K004/probe.py")
-	take(saved, "it01/K004/lib/a.py", "backlog/K004/lib/a.py")
-	take(saved, "backlog/S007.md", "it02/S007.md")
-	saved["it02/S007.md"] = strings.Replace(saved["it02/S007.md"], "status: pending", "status: pending\npriority: insane", 1) + "\n## Acceptance criteria\n\n- [ ] One\n"
-	saved["backlog/idea.md"] = "---\ntitle: Eight\n---\n"
+	saved["stories/S006.md"] = strings.Replace(saved["stories/S006.md"], "Six", "Six, edited", 1)
+	for _, file := range []string{"stories/S001.md", "spikes/K004/README.md"} {
+		saved[file] = strings.Replace(saved[file], "iteration: 1\n", "", 1)
+	}
+	saved["stories/S007.md"] = strings.Replace(saved["stories/S007.md"], "status: pending", "status: pending\niteration: 2\npriority: insane", 1) + "\n## Acceptance criteria\n\n- [ ] One\n"
+	saved["stories/idea.md"] = "---\n---\n# Eight\n"
 
 	done := changeFolder(t, workspace, read, saved)
 
-	checkDone(t, done, "story 6 of 0 changed title", "story 7 of 2 moved priority, text", "spike 4 of 0 moved", "story 1 of 0 moved", "story 8 of 0 created backlog/idea.md")
+	checkDone(t, done, "spike 4 of 0 moved", "story 1 of 0 moved", "story 6 of 0 changed title", "story 7 of 2 moved priority, text", "story 8 of 0 created stories/idea.md")
 	now := files(t)
-	if now["acme/repo/sample/backlog/K004/probe.py"] != "old" || now["acme/repo/sample/backlog/K004/lib/a.py"] != "a" {
+	if now["projects/sample/spikes/K004/probe.py"] != "old" || now["projects/sample/spikes/K004/lib/a.py"] != "a" {
 		t.Error("the code did not go with its spike")
 	}
 	if status := gittest.Git(t, repository(), "status", "--porcelain"); status != "" {
@@ -312,16 +299,16 @@ func TestWhatTheBacklogRefusesIsToldInTheFileOfTheFolder(t *testing.T) {
 	}
 	read, saved := readFolder(t, workspace, "")
 	before := files(t)
-	take(saved, "backlog/S001.md", "it01/S001.md")
-	saved["backlog/S002.md"] = strings.Replace(saved["backlog/S002.md"], "status: pending", "status: pending\npriority: insane", 1)
-	take(saved, "it01/S003.md", "backlog/S003.md")
-	saved["backlog/idea.md"] = "---\ntitle: Four\npriority: insane\n---\n"
+	saved["stories/S001.md"] = strings.Replace(saved["stories/S001.md"], "status: pending", "status: pending\niteration: 1", 1)
+	saved["stories/S002.md"] = strings.Replace(saved["stories/S002.md"], "status: pending", "status: pending\npriority: insane", 1)
+	saved["stories/S003.md"] = strings.Replace(saved["stories/S003.md"], "iteration: 1\n", "", 1)
+	saved["stories/idea.md"] = "---\npriority: insane\n---\n# Four\n"
 
 	_, err := workspace.ChangeFolder(read, recordsIn(t, workspace, read, filesOf(saved)))
 
 	refused, _ := errors.AsType[core.NotAcceptedIn](err)
 	for file, says := range map[string]string{
-		"it01/S001.md": "without acceptance_criteria", "backlog/S002.md": always, "backlog/S003.md": always, "backlog/idea.md": always,
+		"stories/S001.md": `the section "## Acceptance criteria" is missing`, "stories/S002.md": always, "stories/S003.md": always, "stories/idea.md": always,
 	} {
 		if len(refused[file]) != 1 || !strings.Contains(refused[file].Error(), says) {
 			t.Errorf("%s is refused with %v, want %q", file, refused[file], says)
