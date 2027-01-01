@@ -46,7 +46,7 @@ func TestRecordsOfAModelOfBeforeAreRefusedByEveryToolEachTime(t *testing.T) {
 		if tool == "read_item" {
 			given["number"] = 1
 		}
-		if refusal := callToolError(t, session, tool, given); !strings.Contains(refusal, "are of model 5, which this xp does not read") || !strings.Contains(refusal, "scripts/passage.nu") {
+		if refusal := callToolError(t, session, tool, given); !strings.Contains(refusal, "are of model 5, which this xp does not read") || !strings.Contains(refusal, "the scripts of the release v0.27.0 of xp") {
 			t.Errorf("%s: the refusal is %q, want the model and the script", tool, refusal)
 		}
 	}
@@ -75,7 +75,7 @@ func TestRecordsOfBeforeTheModelByOrganizationAreRefusedByEveryToolBeforeAnythin
 				{"create_project", map[string]any{"label": "website"}}, {"sync_records", nil},
 			} {
 				refusal := callToolError(t, session, call.tool, call.args)
-				if !strings.Contains(refusal, "are of before the model by organization") || !strings.Contains(refusal, "scripts/passage.nu") {
+				if !strings.Contains(refusal, "are of before the model by organization") || !strings.Contains(refusal, "the scripts of the release v0.27.0 of xp") {
 					t.Errorf("%s: the refusal is %q, want what the records are and the script", call.tool, refusal)
 				}
 				if !maps.Equal(gittest.EveryFile(t, home), before) || !maps.Equal(gittest.EveryFile(t, remote), sent) {

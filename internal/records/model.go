@@ -62,8 +62,12 @@ func ReadModel(content []byte) (ModelMark, error) {
 	return mark, nil
 }
 
-// IsBefore tells that a script has to take the records to the last model.
+// IsBefore tells that the records have to pass to the last model before they are read.
 func (m ModelMark) IsBefore(last int) bool { return 0 < m.Version && m.Version < last }
+
+// WhatPasses names the release that had what takes the records of before to model 6, and the page that says how.
+const WhatPasses = "the scripts of the release v0.27.0 of xp, which was the last to have them, " +
+	"as https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before says"
 
 // OtherModel says that the records are of a model that this xp does not write.
 type OtherModel struct {
@@ -93,7 +97,7 @@ func (n OtherModel) Warning() string {
 
 func (n OtherModel) passage() string {
 	return fmt.Sprintf("the records in %s are of model %d, which this xp does not read, so it changes nothing; before this version is used, "+
-		"they pass to model %d by the script scripts/passage.nu of the repository of xp", n.Root, n.Records.Version, n.Known)
+		"they pass to model %d by %s", n.Root, n.Records.Version, n.Known, WhatPasses)
 }
 
 func (n OtherModel) install() string {

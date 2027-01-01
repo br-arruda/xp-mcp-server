@@ -132,7 +132,7 @@ func TestRecordsOfALaterModelAreReadAndNothingIsWritten(t *testing.T) {
 }
 
 const ofBefore = "are of model 5, which this xp does not read, so it changes nothing; before this version is used, " +
-	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
+	"they pass to model 6 by the scripts of the release v0.27.0 of xp, which was the last to have them, as https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before says"
 
 func TestRecordsOfAModelOfBeforeAreNeitherReadNorWritten(t *testing.T) {
 	store, root := sampleOf(t, 0)
@@ -496,7 +496,7 @@ func TestTwoProjectsThatRaiseTheModelAtTheSameTimeRaiseItOnce(t *testing.T) {
 }
 
 const withNoMark = "are of model 1, which this xp does not read, so it changes nothing; before this version is used, " +
-	"they pass to model 6 by the script scripts/passage.nu of the repository of xp"
+	"they pass to model 6 by the scripts of the release v0.27.0 of xp, which was the last to have them, as https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before says"
 
 // recordsWithNoMark commits records in the form of before, as the releases that wrote no file of the model left them.
 func recordsWithNoMark(t *testing.T, root string) {

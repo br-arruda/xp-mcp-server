@@ -51,7 +51,7 @@ func (c Config) RefuseRecordsOfBefore() error {
 	return nil
 }
 
-const howToPass = "pass its records to the new model by scripts/passage.nu of the repository of xp, as https://github.com/br-arruda/xp-mcp-server#records-of-before explains"
+const howToPass = "pass its records to the new model by " + records.WhatPasses
 
 func (c Config) Organizations() ([]string, error) {
 	entries, err := os.ReadDir(c.folder)
