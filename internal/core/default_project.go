@@ -167,7 +167,7 @@ func readDefault(here checkout) folderDefault {
 		found.err = NotChosen{fmt.Errorf("the default project of %s cannot be read from %s: %w; run xp use <project> to set it again", folder, file, err)}
 	}
 	if err == nil && kept.Mark != found.mark {
-		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was not set for the checkout that is there now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
+		found.err = NotChosen{fmt.Errorf("the default project of %s, %q of the organization %q, was not set for the checkout that is there now, or its origin is another now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project, kept.Organization)}
 	}
 	found.organization, found.label = kept.Organization, kept.Project
 	return found
@@ -253,7 +253,7 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 		return UsedProject{}, errNotOpened
 	}
 	if w.outside != nil {
-		return UsedProject{}, w.outside
+		return UsedProject{}, sayOneIsEnough(w.outside)
 	}
 	if label == "" {
 		return UsedProject{}, errors.New("the label of the project is empty")
@@ -273,6 +273,16 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 		used.PassedOverBy = first
 	}
 	return used, nil
+}
+
+// isDefaultNow reads the default again, because the person may have set it after this workspace was opened, as its refusal says.
+func (w Workspace) isDefaultNow(label string) bool {
+	here, err := findCheckout(w.workingDir)
+	if err != nil {
+		return false
+	}
+	now := readDefault(here)
+	return now.err == nil && now.organization == w.organization && now.label == label
 }
 
 func (w Workspace) keepDefault(label string) error {

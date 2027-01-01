@@ -49,7 +49,7 @@ func (w Workspace) refuseWithoutOrganization(here []string) error {
 		has = "this machine has the records of " + quoted(here)
 	}
 	return NoOrganization{ArgumentError{
-		Before:   w.outside.Error() + ", and nothing else says the organization whose records to use: give ",
+		Before:   w.whyNoIdentity() + ", and nothing else says the organization whose records to use: give ",
 		Argument: "organization",
 		After: fmt.Sprintf(", or set the variable %s, or be in a repository whose origin names it, or write default-organization in %s; %s",
 			organizationVariable, config.File(home), has),

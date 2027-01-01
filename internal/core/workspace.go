@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/br-arruda/xp-mcp-server/internal/config"
@@ -73,7 +74,14 @@ func (w Workspace) Again(organization string) (Workspace, error) {
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
-func (w Workspace) isInRepository() bool { return w.repository != Repository{} }
+func (w Workspace) hasIdentity() bool { return w.repository != Repository{} }
+
+func (w Workspace) whyNoIdentity() string {
+	if w.outside != nil {
+		return w.outside.Error()
+	}
+	return fmt.Sprintf(`the git repository at %s has no remote named "origin"`, w.byDefault.folder)
+}
 
 func (w Workspace) place() config.Place { return w.config.Of(w.organization) }
 

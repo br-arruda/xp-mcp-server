@@ -67,3 +67,29 @@ func TestShowDocumentSaysOnTheErrorOutputWhatIsWrongInTheSettingsThatSayWhereItI
 		})
 	}
 }
+
+func TestAProjectStartsInARepositoryWithNoRemoteAndGoesOnAfterItGetsOne(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "")
+	gittest.WriteFile(t, filepath.Join(checkout, "docs", "contract.md"), "# Contract\n")
+
+	mustRun(t, checkout, "create", "project", "-o", "acme", "notes")
+	mustRun(t, checkout, "create", "iteration", "First")
+	mustRun(t, checkout, "create", "story", "--iteration", "1", "--acceptance-criteria", "- It works.", "One")
+	if got := mustRun(t, checkout, "show", "document", "contract"); got != "# Contract\n" {
+		t.Errorf("xp show document contract printed %q, want the file", got)
+	}
+	gittest.Git(t, checkout, "remote", "add", "origin", origin)
+	if _, stderr, status := runXP(t, checkout, "show", "document", "contract"); status != 1 || !strings.Contains(stderr, "run xp use <project>") {
+		t.Errorf("xp show document after the origin came: error output %q, exit status %d; want what to run", stderr, status)
+	}
+	mustRun(t, checkout, "use", "notes")
+
+	if got := mustRun(t, checkout, "show", "document", "contract"); got != "# Contract\n" {
+		t.Errorf("xp show document contract after xp use printed %q, want the file", got)
+	}
+	mustRun(t, checkout, "status", "1", "in_progress")
+	if shown := mustRun(t, checkout, "show", "1"); !strings.Contains(shown, "example.com/acme/sample") {
+		t.Errorf("the story that started is %q, want it with the repository", shown)
+	}
+}

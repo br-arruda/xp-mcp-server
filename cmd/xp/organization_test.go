@@ -76,7 +76,7 @@ func TestTheRefusalForLackOfAProjectSaysWhatTheCommandTakes(t *testing.T) {
 	const ofAcme, ofBeta = `, with one of "feature-a", "infra", or create one`, `, with one of "support", or set the one of this folder with xp use <project>, or create one`
 	const orUse = `, with one of "feature-a", "infra", or set the one of this folder with xp use <project>, or create one`
 
-	check(withoutOrigin, "give --project"+ofAcme, "backlog", "-o", "acme")
+	check(withoutOrigin, "give --project"+orUse, "backlog", "-o", "acme")
 	check(checkout, "give --project"+ofBeta, "create", "story", "-o", "beta", "Lost")
 	check(withoutProject, "give --project"+orUse, "backlog")
 	check(withoutProject, "run xp use <project>"+ofAcme, "use")

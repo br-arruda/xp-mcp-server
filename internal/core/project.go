@@ -40,7 +40,11 @@ func RefuseNewProject(workingDir, organization, label string) error {
 	if err := refuseLabel(label); err != nil {
 		return err
 	}
-	if err := RefuseRecordsOfBefore(); err != nil {
+	read, err := readConfig()
+	if err != nil {
+		return err
+	}
+	if err := read.RefuseRecordsOfBefore(); err != nil {
 		return err
 	}
 	git, err := FindProgram("git")
@@ -49,9 +53,9 @@ func RefuseNewProject(workingDir, organization, label string) error {
 	}
 	here, err := findCheckout(workingDir)
 	if err != nil {
-		return err
+		return sayOneIsEnough(err)
 	}
-	w := Workspace{repository: here.repository, byDefault: readDefault(here)}
+	w := Workspace{repository: here.repository, byDefault: readDefault(here), config: read}
 	if w.organization, err = w.findOrganization(organization); err != nil {
 		return err
 	}
@@ -61,7 +65,7 @@ func RefuseNewProject(workingDir, organization, label string) error {
 // A project created from the checkout of another organization would not be found again from there.
 func (w Workspace) refuseCheckoutOfAnother() error {
 	of := w.repository.Organization
-	if w.organization == of {
+	if !w.hasIdentity() || w.organization == of {
 		return nil
 	}
 	return ArgumentError{
@@ -86,7 +90,7 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		return Project{}, errNotOpened
 	}
 	if w.outside != nil {
-		return Project{}, w.outside
+		return Project{}, sayOneIsEnough(w.outside)
 	}
 	if err := w.refuseCheckoutOfAnother(); err != nil {
 		return Project{}, err
@@ -114,7 +118,11 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.refuseLabelTaken(readWithItems(tree, label))
 		}
-		file, err := records.NewProject(label, w.identity())
+		repository := ""
+		if w.hasIdentity() {
+			repository = w.identity()
+		}
+		file, err := records.NewProject(label, repository)
 		return gitstore.Change{Message: label + ": created", Files: []records.File{file}}, err
 	}, func(fs.FS) error { return nil })
 	if err != nil && isKept {
@@ -219,15 +227,21 @@ type OfAnotherRepository struct{ error }
 func (o OfAnotherRepository) Unwrap() error { return o.error }
 
 func (w Workspace) refuseLabelTaken(project records.Project) error {
-	if w.belongs(project) {
+	if w.belongs(project) || w.whyNoDocumentsOf(project) == "" {
 		return nil
 	}
 	touches := "no repository"
 	if all := project.Repositories(); len(all) > 0 {
 		touches = strings.Join(all, ", ")
 	}
-	return OfAnotherRepository{fmt.Errorf("there is already a project %q, of %s, and not of %s; a label is of one project in its organization, so give another",
-		project.Label, touches, w.identity())}
+	if w.hasIdentity() {
+		touches += ", and not of " + w.identity()
+	}
+	refusal := fmt.Sprintf("there is already a project %q, of %s; a label is of one project in its organization, so give another", project.Label, touches)
+	if project.Settings.Repository == "" {
+		refusal += ", or run xp use " + project.Label + " if it is the one of this checkout"
+	}
+	return OfAnotherRepository{errors.New(refusal)}
 }
 
 // refuseHost lets the other repositories pass, but for one that may be this one under another host: two backlogs of one repository
@@ -240,7 +254,7 @@ func (w Workspace) refuseHost(project records.Project) error {
 }
 
 func (w Workspace) belongs(project records.Project) bool {
-	return w.isInRepository() && slices.Contains(project.Repositories(), w.identity())
+	return w.hasIdentity() && slices.Contains(project.Repositories(), w.identity())
 }
 
 func labelsOf(projects []records.Project, are func(records.Project) bool) (labels []string) {
@@ -289,7 +303,9 @@ func (w Workspace) refuseWithoutProject(others []records.Project) error {
 	if w.outside != nil {
 		use = ""
 		create += " in the checkout of its repository"
-		none = w.outside.Error() + ", so it tells no project"
+	}
+	if !w.hasIdentity() {
+		none = w.whyNoIdentity() + ", so it tells no project"
 	}
 	none += fmt.Sprintf(" in the records of the organization %q, which are in %s; ", w.organization, w.pathOf(""))
 	named := labelsOf(others, func(project records.Project) bool { return !w.isUnderAnotherHost(project) })
@@ -312,6 +328,9 @@ func (w Workspace) refuseWithoutProject(others []records.Project) error {
 }
 
 func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
+	if !w.hasIdentity() {
+		return false, nil
+	}
 	projects, err := w.projects("")
 	if err != nil {
 		return false, err
@@ -328,7 +347,7 @@ func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
 }
 
 func (w Workspace) isUnderAnotherHost(project records.Project) bool {
-	return w.isInRepository() && !w.belongs(project) && w.underAnotherHost(project) != ""
+	return w.hasIdentity() && !w.belongs(project) && w.underAnotherHost(project) != ""
 }
 
 // underAnotherHost answers the repository of the project that has the name of this one, whatever its host.

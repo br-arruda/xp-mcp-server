@@ -43,14 +43,13 @@ func TestOutsideAGitRepositoryTheErrorSaysSo(t *testing.T) {
 	}
 }
 
-func TestWithoutAnOriginTheErrorSaysSo(t *testing.T) {
+func TestWithoutAnOriginTheRepositoryHasNoName(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
-	checkout := gittest.NewCheckout(t, "")
 
-	_, err := core.FindRepository(checkout)
+	got, err := core.FindRepository(gittest.NewCheckout(t, ""))
 
-	if err == nil || !strings.Contains(err.Error(), `has no remote named "origin"`) {
-		t.Errorf("FindRepository() error = %v, want one saying the repository has no origin", err)
+	if err != nil || got != (core.Repository{}) {
+		t.Errorf("FindRepository() = %+v, %v, want one with no name", got, err)
 	}
 }
 

@@ -61,7 +61,7 @@ func New(workingDir, build string) *Server {
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
 	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), found.createProject,
-		"Create a project of this repository with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. "+
+		"Create a project of this repository with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. A git repository is enough, with or without a remote; with no origin, give the organization. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
 			"ask the person whether they are right, and give them in programs only with their yes.")

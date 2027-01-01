@@ -50,12 +50,7 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	var elsewhere string
 	err := w.read(label, func(project records.Project, _ fs.FS) error {
 		found.Project, places = project.Label, destinationsOf(project)
-		switch of := project.Settings.Repository; {
-		case of == "":
-			elsewhere = "is in no repository, because " + w.pathOf(project.Path) + " does not say which one has the documents"
-		case !w.isInRepository() || of != w.identity():
-			elsewhere = "is in the repository " + of + ", and is read only in a checkout of it"
-		}
+		elsewhere = w.whyNoDocumentsOf(project)
 		found.Problems = w.problemsOfSettings(project)
 		return nil
 	})
@@ -94,6 +89,22 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	}
 	found.Missing = nil
 	return found, nil
+}
+
+// whyNoDocumentsOf answers nothing where this checkout is the one that has the documents that the project keeps in a
+// repository. One that names no repository has them in the checkout whose default it is.
+func (w Workspace) whyNoDocumentsOf(project records.Project) string {
+	switch of := project.Settings.Repository; {
+	case of != "" && of == w.identity():
+		return ""
+	case of != "":
+		return "is in the repository " + of + ", and is read only in a checkout of it"
+	case len(w.problemsOfSettings(project)) > 0:
+		return "is not looked for, because " + w.pathOf(project.Path) + ", which may say its repository, has to be corrected first"
+	case w.isDefaultNow(project.Label):
+		return ""
+	}
+	return "is in the checkout whose default project is " + project.Label + ", and this is not one; run xp use " + project.Label + " in the checkout that has it"
 }
 
 func checkoutAt(workingDir string) (folder, branch string, err error) {

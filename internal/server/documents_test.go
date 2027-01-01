@@ -2,7 +2,10 @@ package server_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
 	"github.com/br-arruda/xp-mcp-server/internal/gittest"
@@ -30,5 +33,62 @@ func TestReadDocumentsListsTheDocumentsAndWithANameReadsOneSayingFromWhichBranch
 	}
 	if len(read.Documents) != 1 || read.Documents[0].Text != "# Contract\n\nThe rules.\n" || read.Branch != "feature-b" || read.Folder == "" {
 		t.Errorf("read_documents(contract) answered %+v, want its text, and the folder and the branch", read)
+	}
+}
+
+func TestAProjectStartsInARepositoryWithNoRemoteAndGoesOnAfterItGetsOne(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "")
+	gittest.WriteFile(t, filepath.Join(checkout, "docs", "contract.md"), "# Contract\n")
+	checkRead := func(session *mcp.ClientSession) {
+		t.Helper()
+		var read core.Documents
+		callTool(t, session, "read_documents", map[string]any{"name": "contract"}, &read)
+		if len(read.Documents) != 1 || read.Documents[0].Text != "# Contract\n" {
+			t.Errorf("read_documents(contract) answered %+v, want the one of the checkout", read)
+		}
+	}
+	session := connect(t, checkout)
+	var project core.Project
+	callTool(t, session, "create_project", map[string]any{"label": "notes", "organization": "acme"}, &project)
+	startIterationWithAStory(t, session)
+	checkRead(session)
+
+	gittest.Git(t, checkout, "remote", "add", "origin", origin)
+	session = connect(t, checkout)
+	if message := callToolError(t, session, "read_documents", map[string]any{}); !strings.Contains(message, "run xp use <project>") {
+		t.Errorf("read_documents after the origin came said %q, want what to run", message)
+	}
+	workspace, err := core.OpenWorkspace(checkout, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.UseProject("notes"); err != nil {
+		t.Fatal(err)
+	}
+
+	checkRead(session)
+	var started core.Item
+	callTool(t, session, "change_item_status", map[string]any{"number": 1, "version": readItem(t, session, 1).Version, "status": "in_progress"}, &started)
+	if len(started.Repositories) != 1 {
+		t.Errorf("the story that started is of %v, want the repository of the origin", started.Repositories)
+	}
+}
+
+func TestAfterGitInitTheSameServerCreatesTheProject(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	folder := t.TempDir()
+	session := connect(t, folder)
+	arguments := map[string]any{"label": "notes", "organization": "acme"}
+	if message := callToolError(t, session, "create_project", arguments); !strings.Contains(message, "run git init there first") {
+		t.Errorf("create_project outside a repository said %q, want what to run", message)
+	}
+
+	gittest.Git(t, folder, "init", "--quiet")
+
+	var project core.Project
+	callTool(t, session, "create_project", arguments, &project)
+	if project.Label != "notes" {
+		t.Errorf("create_project answered %+v, want notes", project)
 	}
 }

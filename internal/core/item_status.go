@@ -100,9 +100,10 @@ func (w Workspace) repositoryOfWork(change StatusChange) (repository, missing st
 	switch {
 	case change.Status != statusInProgress || change.Repository != "":
 		return change.Repository, ""
-	case w.isInRepository() && (change.IsWhereTheWorkIs || change.Worktree == "" || w.hasWorktree(change.Worktree)):
-		return w.identity(), ""
-	case change.Worktree == "" || change.IsWhereTheWorkIs:
+	case change.IsWhereTheWorkIs || change.Worktree == "" || w.hasWorktree(change.Worktree):
+		if w.hasIdentity() {
+			return w.identity(), ""
+		}
 		return "", ""
 	}
 	return "", fmt.Sprintf("the item does not say the repository where the work starts, because git has no worktree %q of the one where this server started; "+
