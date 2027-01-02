@@ -61,7 +61,7 @@ func New(workingDir, build string) *Server {
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
 	addToolAfter(server, found, "create_project", writesOnce, found.beforeTheProject, found.createProject,
-		"Create a project with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. Its documents live in the git repository where this server started, with or without a remote; with no origin, give the organization. "+
+		"Create a project with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. Its documents live in the git repository where this server started, with or without a remote: with no origin, the organization is still the first that there is of the call, the variable XP_ORGANIZATION, the default of the folder, the default-organization of the config.toml and the only one of this machine. "+
 			"With no_repository they live among the records: outside any git repository there is no other place, so ask the person before, and give it only with their yes. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+

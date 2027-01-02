@@ -113,7 +113,7 @@ A single local program with no network service and two modes: an MCP server over
 ### Files of the code
 
 - **Technology:** markdown, in ordinary files.
-- **Runs on:** folders of the repository that the settings of the project name, or, when they name none, of the checkout whose default is that project; or of the project among the records, when the settings say so, as they do from the start for one created wholly among the records.
+- **Runs on:** folders of the repository that the settings of the project name, or, when they name none, of a checkout with no `origin`, or of one with an `origin` whose default is that project; or of the project among the records, when the settings say so, as they do from the start for one created wholly among the records.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
 - **Talks to:** the core and `xp check decisions`, which only read them; the skills and the user, who read and write them directly.
 

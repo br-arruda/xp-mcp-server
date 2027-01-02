@@ -55,7 +55,7 @@ func RefuseNewProject(workingDir, organization string, request NewProject) error
 	if err != nil {
 		return err
 	}
-	w := Workspace{repository: here.repository, outside: here.outside, byDefault: readDefault(here), config: read}
+	w := Workspace{repository: here.repository, outside: here.outside, unnamed: here.unnamed, byDefault: readDefault(here), config: read}
 	if w.organization, err = w.findOrganization(organization); err != nil {
 		return err
 	}
@@ -259,7 +259,8 @@ type OfAnotherRepository struct{ error }
 func (o OfAnotherRepository) Unwrap() error { return o.error }
 
 func (w Workspace) refuseLabelTaken(project records.Project) error {
-	if w.belongs(project) || w.isOfNoCheckout(project) || w.whyNoDocumentsOf(project) == "" {
+	isDefault := w.byDefault.err == nil && w.byDefault.names(w.organization, project.Label)
+	if w.belongs(project) || isDefault && project.Settings.Repository == "" {
 		return nil
 	}
 	touches := "no repository"
