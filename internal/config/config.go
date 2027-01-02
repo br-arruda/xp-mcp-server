@@ -297,6 +297,10 @@ func withPlace(file string, err error, whatToWrite string) error {
 		}
 	}
 	if placed, hasPlace := errors.AsType[*toml.DecodeError](err); hasPlace {
+		// What the decoder says of it names the types of this program.
+		if strings.Contains(text, "cannot decode") || strings.Contains(text, "cannot store") {
+			text = fmt.Sprintf("the value of %q is not of the kind it takes", strings.Join(placed.Key(), "."))
+		}
 		line, _ := placed.Position()
 		file = fmt.Sprintf("%s:%d", file, line)
 	}

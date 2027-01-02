@@ -142,7 +142,8 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"a name with a space at an end":   {"[organizations.'acme ']\n", ": the table [organizations]: ", notAName},
 		"a name that leads out":           {"[organizations.'../acme']\n", ": the table [organizations]: ", notAName},
 		"a name with the other slash":     {"[organizations.'acme\\team']\n", ": the table [organizations]: ", notAName},
-		"a text for a yes":                {"\ncreate-without-repository = \"yes\"\n", ":2: ", "create-without-repository = true"},
+		"a text for a yes":                {"\ncreate-without-repository = \"yes\"\n", ":2: the value of \"create-without-repository\" is not of the kind it takes; write it as in:", "create-without-repository = true"},
+		"a text for an accepted folder":   {"[hooks]\n\"/a\" = \"yes\"\n", ":2: the value of \"hooks./a\" is not of the kind it takes; write it as in:", "[hooks]"},
 		"a default that is no name":       {"default-organization = \"/acme\"\n", ": default-organization: ", notAName},
 	} {
 		t.Run(name, func(t *testing.T) {
