@@ -6,7 +6,7 @@ Supports [ADR-002](../decisions/ADR-002-storage-configuration.md), [ADR-008](../
 
 Each write of xp is one commit ([ADR-008](../decisions/ADR-008-writing-the-records.md)), of the paths it changed and no other, by the author `xp`. Its message says the project, the iteration, the item and what changed. xp commits with no signature, hook or conversion of line ends, whatever the git of the person is set to do; the hooks that the person accepted it calls by itself ([ADR-012](../decisions/ADR-012-checking-what-enters-the-records.md)).
 
-A file in the folder that is not of a record is never committed by xp, except the ones that xp itself keeps at the root, which are the `.gitignore`, the two files of the hooks and `xp-model`, and every file in the folders where the settings of a project keep its documents among the records. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
+A file in the folder that is not of a record is never committed by xp, except the ones that xp itself keeps at the root, which are the `.gitignore`, the two files of the hooks and `xp-model`, and every file in the folders where the settings of a project keep its documents among the records, or only the project document when it is right in the folder of the project. A command that was killed leaves the records readable, and the next one finishes or sets aside what it left.
 
 ## What was recorded is on the disk
 

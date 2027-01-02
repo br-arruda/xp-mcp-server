@@ -34,7 +34,8 @@ func settingsIn(fields map[string]string) Settings {
 }
 
 // IsDocument answers whether a file, by its path in the folder that holds the projects, is where the settings keep among
-// the records the project document, the decisions or the contract. What is in the folder of a type of record never is.
+// the records the project document, the decisions or the contract. What is beside the project document is one too, unless
+// that is the folder of the whole project. What is in the folder of a type of record never is.
 func (p Project) IsDocument(file string) bool {
 	if strings.HasSuffix(file, "/") || RecordOf(file) != "" || TypeIn(file) != "" || strings.HasPrefix(file, path.Join(p.Label, iterationsFolder)+"/") {
 		return false
@@ -44,7 +45,15 @@ func (p Project) IsDocument(file string) bool {
 			continue
 		}
 		place := path.Join(p.Label, filepath.ToSlash(of.Path))
-		if artifact == "project_document" && file == place || artifact != "project_document" && strings.HasPrefix(file, place+"/") {
+		if file == place && artifact == "project_document" {
+			return true
+		}
+		if artifact == "project_document" {
+			if place = path.Dir(place); place == p.Label {
+				continue
+			}
+		}
+		if strings.HasPrefix(file, place+"/") {
 			return true
 		}
 	}

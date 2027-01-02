@@ -13,9 +13,11 @@ const (
 	projectFile = "sample/project.md"
 	ownDocument = "sample/docs/project.md"
 	decision    = "sample/docs/decisions/001-one.md"
+	// The skill writes it beside the project document.
+	conventions = "sample/docs/frontend.md"
 	// Its documents live among the records, as the ones of a project with no repository.
 	amongTheRecords = "---\nstorage:\n  project_document:\n    storage: local\n    path: docs/project.md\n  decisions:\n    storage: local\n    path: docs/decisions/\n" +
-		"  contracts:\n    storage: repository\n    path: docs/\n---\n"
+		"  contracts:\n    storage: repository\n    path: contracts/\n---\n"
 )
 
 func TestTheDocumentsAmongTheRecordsThatChangedByHandAreCommittedByTheNextWrite(t *testing.T) {
@@ -27,13 +29,14 @@ func TestTheDocumentsAmongTheRecordsThatChangedByHandAreCommittedByTheNextWrite(
 	byHand(t, root, ownDocument, "# The project\n")
 	byHand(t, root, decision, "# One\n")
 	byHand(t, root, "sample/docs/decisions/002.draft.md", "# Two\n")
-	byHand(t, root, "sample/docs/contract.md", "# In the repository of the code, say the settings\n")
+	byHand(t, root, conventions, "# Conventions\n")
+	byHand(t, root, "sample/contracts/contract.md", "# In the repository of the code, say the settings\n")
 	byHand(t, root, "sample/notes.md", "mine\n")
 
 	mustWrite(t, store, "one", story, before+"1\n")
 
-	checkCommits(t, root, "one M "+story, "sample: docs/decisions/001-one.md, docs/project.md changed by hand A "+decision+" A "+ownDocument)
-	const ofNoDestination = "?? projects/sample/docs/contract.md\n?? projects/sample/notes.md\n"
+	checkCommits(t, root, "one M "+story, "sample: docs/decisions/001-one.md, docs/frontend.md, docs/project.md changed by hand A "+decision+" A "+conventions+" A "+ownDocument)
+	const ofNoDestination = "?? projects/sample/contracts/contract.md\n?? projects/sample/notes.md\n"
 	checkStatus(t, root, ofNoDestination)
 
 	byHand(t, root, ownDocument, "# The project, corrected\n")
@@ -44,6 +47,19 @@ func TestTheDocumentsAmongTheRecordsThatChangedByHandAreCommittedByTheNextWrite(
 
 	checkCommits(t, root, "two M "+story, "sample: docs/decisions/001-one.md, docs/project.md changed by hand D "+decision+" M "+ownDocument)
 	checkStatus(t, root, ofNoDestination)
+}
+
+func TestOfAProjectDocumentInTheFolderOfTheProjectOnlyTheFileIsCommitted(t *testing.T) {
+	store, root := sample(t)
+	mustWrite(t, store, "settings", projectFile, "---\nstorage:\n  project_document:\n    storage: local\n    path: vision.md\n---\n")
+	byHand(t, root, "sample/vision.md", "# The project\n")
+	byHand(t, root, "sample/notes.md", "mine\n")
+	byHand(t, root, "sample/drafts/one.md", "mine\n")
+
+	mustWrite(t, store, "one", story, before+"1\n")
+
+	checkCommits(t, root, "one M "+story, "sample: vision.md changed by hand A sample/vision.md")
+	checkStatus(t, root, "?? projects/sample/drafts/one.md\n?? projects/sample/notes.md\n")
 }
 
 func TestTheDocumentsAmongTheRecordsGoApartFromTheSettings(t *testing.T) {
