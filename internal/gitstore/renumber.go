@@ -50,18 +50,13 @@ func (e entries) numbersOf(project string) (iterations, items map[int]string) {
 
 func (e entries) projects() []string {
 	var found []string
-	for _, file := range slices.Sorted(maps.Keys(e)) {
-		project := path.Dir(file)
-		if records.IterationAt(inProject(file)) > 0 {
-			project = path.Dir(project)
-		} else if path.Base(file) != "project.md" {
-			continue
-		}
-		// What is inside a project is of it, as the code of a spike that has records of its own.
-		if project != "." && !slices.ContainsFunc(found, func(outer string) bool { return inPath(project, outer) }) {
-			found = append(slices.DeleteFunc(found, func(inner string) bool { return inPath(inner, project) }), project)
+	for file := range e {
+		label, _, _ := strings.Cut(inProject(file), "/")
+		if project := path.Join(records.ProjectsFolder, label); label != "" && !slices.Contains(found, project) {
+			found = append(found, project)
 		}
 	}
+	slices.Sort(found)
 	return found
 }
 

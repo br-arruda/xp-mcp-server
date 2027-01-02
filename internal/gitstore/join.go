@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -116,7 +115,10 @@ func (w writer) tellOfMerge(merge toSolve, out *Outcome) error {
 func (m toSolve) inWords() string {
 	var names []string
 	for _, file := range m.Conflicts {
-		name := records.Describe(inProject(file))
+		name := file
+		if inside := inProject(file); inside != "" {
+			name = records.Describe(inside)
+		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
@@ -128,38 +130,21 @@ func (m toSolve) inWords() string {
 	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
-// inProject answers the path from the folder of the project on, where one is told by the path.
+// inProject answers, of a path from the root, the one of a record from the folder of its project on, or nothing. A document
+// may have the name of the file of a project, deeper.
 func inProject(file string) string {
-	parts := strings.Split(file, "/")
-	for n := range parts {
-		if rest := strings.Join(parts[n:], "/"); records.RecordOf(rest) != "" {
-			return rest
-		}
+	if inside, isInside := strings.CutPrefix(file, records.ProjectsFolder+"/"); isInside && records.RecordOf(inside) != "" {
+		return inside
 	}
-	return file
+	return ""
 }
 
-// The folder may hold the records of several repositories, and each has its projects.
 func (w writer) projectsInFolder() ([]string, error) {
-	var projects []string
-	err := filepath.WalkDir(w.root, func(file string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.IsDir() {
-			return err
-		}
-		if entry.Name() == ".git" {
-			return fs.SkipDir
-		}
-		if _, err := os.Stat(filepath.Join(file, records.ProjectPath(""))); err != nil || file == w.root {
-			return nil
-		}
-		project, err := filepath.Rel(w.root, file)
-		if err != nil {
-			return err
-		}
-		projects = append(projects, filepath.ToSlash(project))
-		return fs.SkipDir
-	})
-	return projects, err
+	files, err := fs.Glob(os.DirFS(w.root), path.Join(records.ProjectsFolder, records.ProjectPath("*")))
+	for n, file := range files {
+		files[n] = path.Dir(file)
+	}
+	return files, err
 }
 
 func (w writer) commitAllByHand() error {
