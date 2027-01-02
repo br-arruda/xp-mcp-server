@@ -100,7 +100,7 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** markdown with YAML front matter, in a git repository for each organization, through the `git` program.
 - **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one repository for each organization, `<organization>/`, and in it one folder for each project, `projects/<project>/`. There the items are in `stories/`, `bugs/` and `spikes/`, and the iterations in `iterations/`, one file each. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
-- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
+- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand, and the documents of a project that live among the records; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
 ### Delivery

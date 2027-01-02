@@ -103,7 +103,7 @@ A decision whose question is gone, or is now answered by another decision, keeps
 
 ## Checking the form
 
-`xp check decisions <file>...` compares ADRs with the table of the ADR about ADRs, and refuses the ones that depart from it, with the line and what to correct. With no such table it refuses nothing. In a project that uses ADRs, propose it as a hook of [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`, with the folder of the decisions of this project in `files`; who commits needs `xp` in the `PATH`. Where the project chose no ADRs, do not propose it.
+`xp check decisions <file>...` compares ADRs with the table of the ADR about ADRs, and refuses the ones that depart from it, with the line and what to correct. With no such table it refuses nothing. In a project that uses ADRs, propose it as a hook of [pre-commit](https://pre-commit.com), in `.pre-commit-config.yaml`, with the folder of the decisions of this project in `files`; who commits needs `xp` in the `PATH`. When the decisions live among the records, propose no hook, for the file at that root is the one of `xp setup` and is not edited: run the command yourself after you write an ADR. Where the project chose no ADRs, do not propose it.
 
 ```yaml
   - repo: local
