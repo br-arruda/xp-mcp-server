@@ -221,3 +221,14 @@ func TestAnyOtherOriginThatNamesNoRepositoryIsStillRefused(t *testing.T) {
 		checkRefused(t, "FindRepository("+address+")", errorOf(core.FindRepository(gittest.NewCheckout(t, address))), "cannot name the repository")
 	}
 }
+
+func TestTheDocumentsOfADefaultThatIsRefusedAreMissingForThatReason(t *testing.T) {
+	checkout := withNoOrigin(t)
+	gittest.Git(t, checkout, "remote", "add", "origin", origin)
+
+	found, err := openWorkspace(t, checkout).ReadDocuments("notes", "")
+
+	if err != nil || len(found.Missing) != 3 || !strings.Contains(found.Missing[0], "its origin is another now; run xp use <project>") || strings.Contains(found.Missing[0], "this is not one") {
+		t.Errorf("ReadDocuments(notes) = %+v, %v, want none, and that the default of this folder is refused", found, err)
+	}
+}

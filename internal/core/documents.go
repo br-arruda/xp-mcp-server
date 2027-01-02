@@ -94,14 +94,19 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 // whyNoDocumentsOf answers nothing where this checkout is the one that has the documents that the project keeps in a
 // repository. One that names no repository has them in the checkout whose default it is.
 func (w Workspace) whyNoDocumentsOf(project records.Project) string {
+	const isNotLookedFor = "is not looked for, because "
 	switch of := project.Settings.Repository; {
 	case of != "" && of == w.identity():
 		return ""
 	case of != "":
 		return "is in the repository " + of + ", and is read only in a checkout of it"
 	case len(w.problemsOfSettings(project)) > 0:
-		return "is not looked for, because " + w.pathOf(project.Path) + ", which may say its repository, has to be corrected first"
-	case w.isDefaultNow(project.Label):
+		return isNotLookedFor + w.pathOf(project.Path) + ", which may say its repository, has to be corrected first"
+	}
+	if now := w.defaultNow(); now.organization == w.organization && now.label == project.Label {
+		if now.err != nil {
+			return isNotLookedFor + now.err.Error()
+		}
 		return ""
 	}
 	return "is in the checkout whose default project is " + project.Label + ", and this is not one; run xp use " + project.Label + " in the checkout that has it"
