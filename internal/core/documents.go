@@ -92,7 +92,8 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 }
 
 // whyNoDocumentsOf answers nothing where this checkout is the one that has the documents that the project keeps in a
-// repository. One that names no repository has them in the checkout whose default it is.
+// repository. One that names no repository has them in any checkout that has no name either, and in the one whose default
+// it is. Both are asked again, because the person may have run xp use after this workspace was opened, as the reason says.
 func (w Workspace) whyNoDocumentsOf(project records.Project) string {
 	const isNotLookedFor = "is not looked for, because "
 	switch of := project.Settings.Repository; {
@@ -103,11 +104,16 @@ func (w Workspace) whyNoDocumentsOf(project records.Project) string {
 	case len(w.problemsOfSettings(project)) > 0:
 		return isNotLookedFor + w.pathOf(project.Path) + ", which may say its repository, has to be corrected first"
 	}
-	if now := w.defaultNow(); now.organization == w.organization && now.label == project.Label {
-		if now.err != nil {
+	if here, err := findCheckout(w.workingDir); err == nil {
+		now := readDefault(here)
+		switch {
+		case here.unnamed != "":
+			return ""
+		case now.names(w.organization, project.Label) && now.err != nil:
 			return isNotLookedFor + now.err.Error()
+		case now.names(w.organization, project.Label):
+			return ""
 		}
-		return ""
 	}
 	return "is in the checkout whose default project is " + project.Label + ", and this is not one; run xp use " + project.Label + " in the checkout that has it"
 }

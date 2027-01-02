@@ -227,7 +227,8 @@ type OfAnotherRepository struct{ error }
 func (o OfAnotherRepository) Unwrap() error { return o.error }
 
 func (w Workspace) refuseLabelTaken(project records.Project) error {
-	if w.belongs(project) || w.whyNoDocumentsOf(project) == "" {
+	isDefault := w.byDefault.err == nil && w.byDefault.names(w.organization, project.Label)
+	if w.belongs(project) || isDefault && project.Settings.Repository == "" {
 		return nil
 	}
 	touches := "no repository"

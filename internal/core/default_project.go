@@ -275,13 +275,8 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	return used, nil
 }
 
-// defaultNow reads the default again, because the person may have set it after this workspace was opened, as its refusal says.
-func (w Workspace) defaultNow() folderDefault {
-	here, err := findCheckout(w.workingDir)
-	if err != nil {
-		return folderDefault{}
-	}
-	return readDefault(here)
+func (d folderDefault) names(organization, label string) bool {
+	return d.organization == organization && d.label == label
 }
 
 func (w Workspace) keepDefault(label string) error {

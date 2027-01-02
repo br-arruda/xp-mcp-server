@@ -93,3 +93,17 @@ func TestAProjectStartsInARepositoryWithNoRemoteAndGoesOnAfterItGetsOne(t *testi
 		t.Errorf("the story that started is %q, want it with the repository", shown)
 	}
 }
+
+func TestTwoProjectsOfARepositoryWithNoRemoteReadTheSameDocuments(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	checkout := gittest.NewCheckout(t, "")
+	gittest.WriteFile(t, filepath.Join(checkout, "docs", "contract.md"), "# Contract\n")
+	mustRun(t, checkout, "create", "project", "-o", "acme", "notes")
+	mustRun(t, checkout, "create", "project", "-o", "acme", "second")
+
+	for _, label := range []string{"notes", "second"} {
+		if got := mustRun(t, checkout, "show", "document", "-p", label, "contract"); got != "# Contract\n" {
+			t.Errorf("xp show document -p %s contract printed %q, want the file", label, got)
+		}
+	}
+}

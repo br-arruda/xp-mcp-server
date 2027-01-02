@@ -96,36 +96,52 @@ func TestALabelThatIsTakenIsRefusedInACheckoutWithNoOriginUnlessItIsTheDefaultTh
 	checkRefused(t, "CreateProject(notes)", err, `there is already a project "notes", of no repository; `, "run xp use notes")
 }
 
-func TestTheDocumentsOfAProjectWithNoRepositoryAreOfTheCheckoutWhoseDefaultItIs(t *testing.T) {
+func TestInACheckoutWithNoNameTheDocumentsAreOfEveryProjectWithNoRepository(t *testing.T) {
 	checkout := withNoOrigin(t)
-	for name, origin := range map[string]string{"with no origin": "", "with an origin": origin} {
-		t.Run(name, func(t *testing.T) {
-			other := gittest.NewCheckout(t, origin)
-			writeIn(t, other, "docs/project.md", "# Notes\n")
-			opened := openOf(t, other, "acme")
-			checkDocumentsAreNotHere(t, opened)
+	createProject(t, openOf(t, gittest.NewCheckout(t, origin), "acme"), "shop")
+	createProject(t, openWorkspace(t, checkout), "second")
+	workspace := openWorkspace(t, checkout)
 
-			if _, err := openOf(t, other, "acme").UseProject("notes"); err != nil {
-				t.Fatal(err)
-			}
-
-			checkDocumentsAreHere(t, other)
-			if read, err := opened.ReadDocuments("notes", "project"); err != nil || len(read.Documents) != 1 {
-				t.Errorf("ReadDocuments() of who was open before xp use = %+v, %v, want the document", read, err)
-			}
-		})
+	for _, label := range []string{"notes", "second"} {
+		if read, err := workspace.ReadDocuments(label, "project"); err != nil || len(read.Documents) != 1 || read.Folder != workspaceFolder(t, workspace) {
+			t.Errorf("ReadDocuments(%s) = %+v, %v, want the document of the checkout", label, read, err)
+		}
 	}
-	checkDocumentsAreNotHere(t, openOf(t, t.TempDir(), "acme"))
-	if _, err := openWorkspace(t, checkout).ReadDocuments("notes", "project"); err != nil {
-		t.Errorf("ReadDocuments() in the first checkout: %v", err)
+	if folders := workspace.FoldersOfDecisions(); !slices.Equal(folders, []string{"docs/decisions/", "docs/decisions/"}) {
+		t.Errorf("FoldersOfDecisions() = %q, want the ones of the two projects", folders)
+	}
+	if found, err := workspace.ReadDocuments("shop", ""); err != nil || len(found.Documents) != 0 {
+		t.Errorf("ReadDocuments(shop) = %+v, %v, want none, for it is of another repository", found, err)
 	}
 }
 
-func TestTheDocumentsAreNotOfAProjectOfTheSameLabelInAnotherOrganization(t *testing.T) {
-	checkout := withNoOrigin(t)
-	createProject(t, openOf(t, gittest.NewCheckout(t, ""), "beta"), "notes")
+func workspaceFolder(t *testing.T, workspace core.Workspace) string {
+	t.Helper()
+	used, err := workspace.ReadUsedProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return used.Folder
+}
 
-	checkDocumentsAreNotHere(t, openOf(t, checkout, "beta"))
+func TestInACheckoutWithANameTheDocumentsOfAProjectWithNoRepositoryAreOfTheDefaultOfTheFolder(t *testing.T) {
+	withNoOrigin(t)
+	other := gittest.NewCheckout(t, origin)
+	writeIn(t, other, "docs/project.md", "# Notes\n")
+	opened := openOf(t, other, "acme")
+	checkDocumentsAreNotHere(t, opened)
+	checkDocumentsAreNotHere(t, openOf(t, t.TempDir(), "acme"))
+
+	if _, err := openOf(t, other, "acme").UseProject("notes"); err != nil {
+		t.Fatal(err)
+	}
+
+	checkDocumentsAreHere(t, other)
+	if read, err := opened.ReadDocuments("notes", "project"); err != nil || len(read.Documents) != 1 {
+		t.Errorf("ReadDocuments() of who was open before xp use = %+v, %v, want the document", read, err)
+	}
+	createProject(t, openOf(t, gittest.NewCheckout(t, ""), "beta"), "notes")
+	checkDocumentsAreNotHere(t, openOf(t, other, "beta"))
 }
 
 func TestAWorktreeOfARepositoryWithNoOriginHasADefaultOfItsOwn(t *testing.T) {
@@ -134,7 +150,7 @@ func TestAWorktreeOfARepositoryWithNoOriginHasADefaultOfItsOwn(t *testing.T) {
 	gittest.Git(t, checkout, "worktree", "add", "--quiet", "--detach", worktree)
 	writeIn(t, worktree, "docs/project.md", "# Notes\n")
 
-	checkDocumentsAreNotHere(t, openWorkspace(t, worktree))
+	checkRefused(t, "ReadUsedProject()", errorOf(openWorkspace(t, worktree).ReadUsedProject()), "so it tells no project")
 	if _, err := openWorkspace(t, worktree).UseProject("notes"); err != nil {
 		t.Fatal(err)
 	}
