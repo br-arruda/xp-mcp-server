@@ -171,7 +171,9 @@ func IsCode(file string) bool {
 }
 
 // IsProjectOfBefore tells, by a path from the root of the repository, the settings of a project of a model before this
-// one, which was in the folder of its repository. Now only the code of a spike may have a file of that name so deep.
+// one, which was in the folder of its repository. Now only the code of a spike and the document of a project among the
+// records may have a file of that name so deep. The second is never in records that do not say their model, which the
+// creation of a project writes.
 func IsProjectOfBefore(file string) bool {
 	inside, isInside := strings.CutPrefix(file, ProjectsFolder+"/")
 	return path.Base(file) == projectFile && strings.Count(file, "/") > 2 && (!isInside || !IsCode(inside))

@@ -50,19 +50,17 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	var elsewhere string
 	err := w.read(label, func(project records.Project, _ fs.FS) error {
 		found.Project, places = project.Label, destinationsOf(project)
-		switch of := project.Settings.Repository; {
-		case of == "":
-			elsewhere = "is in no repository, because " + w.pathOf(project.Path) + " does not say which one has the documents"
-		case !w.isInRepository() || of != w.identity():
-			elsewhere = "is in the repository " + of + ", and is read only in a checkout of it"
-		}
+		elsewhere = w.whyNoDocumentsOf(project)
 		found.Problems = w.problemsOfSettings(project)
 		return nil
 	})
 	if err != nil {
 		return Documents{}, err
 	}
-	if elsewhere != "" {
+	isInCode := slices.ContainsFunc(places, func(place Destination) bool {
+		return place.Artifact != spikesArtifact && place.Storage == storageRepository
+	})
+	if elsewhere != "" || !isInCode {
 		found.Folder, found.Branch = w.pathOf(found.Project), "none, among the records"
 	} else if found.Folder, found.Branch, err = checkoutAt(w.workingDir); err != nil {
 		return Documents{}, err
@@ -94,6 +92,33 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	}
 	found.Missing = nil
 	return found, nil
+}
+
+// whyNoDocumentsOf answers nothing where this checkout is the one that has the documents that the project keeps in a
+// repository. One that names no repository has them in any checkout that has no name either, and in the one whose default
+// it is. Both are asked again, because the person may have run xp use after this workspace was opened, as the reason says.
+func (w Workspace) whyNoDocumentsOf(project records.Project) string {
+	const isNotLookedFor = "is not looked for, because "
+	switch of := project.Settings.Repository; {
+	case of != "" && of == w.identity():
+		return ""
+	case of != "":
+		return "is in the repository " + of + ", and is read only in a checkout of it"
+	case len(w.problemsOfSettings(project)) > 0:
+		return isNotLookedFor + w.pathOf(project.Path) + ", which may say its repository, has to be corrected first"
+	}
+	if here, err := findCheckout(w.workingDir); err == nil {
+		now := readDefault(here)
+		switch {
+		case here.unnamed != "":
+			return ""
+		case now.names(w.organization, project.Label) && now.err != nil:
+			return isNotLookedFor + now.err.Error()
+		case now.names(w.organization, project.Label):
+			return ""
+		}
+	}
+	return "is in the checkout whose default project is " + project.Label + ", and this is not one; run xp use " + project.Label + " in the checkout that has it"
 }
 
 func checkoutAt(workingDir string) (folder, branch string, err error) {

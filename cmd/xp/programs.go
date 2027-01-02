@@ -72,12 +72,12 @@ func foundThrough(found program.Finding) string {
 }
 
 // setUp has the programs confirmed before the first project of a host.
-func setUp(label string) error {
+func setUp(request core.NewProject) error {
 	workingDir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	if err := core.RefuseNewProject(workingDir, givenOrganization, label); err != nil {
+	if err := core.RefuseNewProject(workingDir, givenOrganization, request); err != nil {
 		return err
 	}
 	found, err := core.UnconfirmedPrograms()

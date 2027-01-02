@@ -9,7 +9,7 @@ This document holds the vision and the architecture of the project. The rules ev
 - **Organization:** whose the work is, as the `origin` of a repository names it, such as `acme` in `acme/shop`, or as a person says it. Its records have their own remote, and nothing in them refers to the ones of another. How a command knows its organization is in ADR-006.
 - **Host:** a machine where xp runs. Several may have the same records, through a **remote**.
 - **Project:** an initiative with a life cycle, with its own records. It touches no repository, one or several: the one of its documents and the ones that its items name, computed and never kept in a list. A repository may be in several projects, at the same time or in sequence.
-- **Default project:** the one that a folder is about, kept with its organization, as `xp use` or the creation of the project there said it on that machine for the clone or the worktree that is there.
+- **Default project:** the one that a folder is about, kept with its organization, as `xp use` or the creation of the project there said it on that machine for the clone or the worktree that is there, or for a folder in no git repository.
 - **Reserved project:** one that the others do not see.
 - **Iteration:** the set of deliverable stories, and the spikes that clear their way, that comes out of a planning game.
 - **Story:** one deliverable behaviour, with acceptance criteria and points.
@@ -100,7 +100,7 @@ A single local program with no network service and two modes: an MCP server over
 
 - **Technology:** markdown with YAML front matter, in a git repository for each organization, through the `git` program.
 - **Runs on:** `~/.local/share/xp/`, or the folder that `~/.config/xp/config.toml` says, with one repository for each organization, `<organization>/`, and in it one folder for each project, `projects/<project>/`. There the items are in `stories/`, `bugs/` and `spikes/`, and the iterations in `iterations/`, one file each. The default project of each folder is apart, in `~/.local/state/xp/defaults/`, and is of the machine alone.
-- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
+- **Responsibility:** write each change as one commit under a lock; commit apart what a person changed by hand, and the documents of a project that live among the records; send the records of an organization to its remote and join what other hosts wrote, item by item, with conflicts left for the person.
 - **Talks to:** the core; the remote, over the network, after the write.
 
 ### Delivery
@@ -113,7 +113,7 @@ A single local program with no network service and two modes: an MCP server over
 ### Files of the code
 
 - **Technology:** markdown, in ordinary files.
-- **Runs on:** folders of the repository that the settings of the project name, or of the project among the records, as they say; always the second when it has no repository.
+- **Runs on:** folders of the repository that the settings of the project name, or, when they name none, of a checkout with no `origin`, or of one with an `origin` whose default is that project; or of the project among the records, when the settings say so, as they do from the start for one created wholly among the records.
 - **Responsibility:** keep what governs the code: the project document, decisions and contracts.
 - **Talks to:** the core and `xp check decisions`, which only read them; the skills and the user, who read and write them directly.
 

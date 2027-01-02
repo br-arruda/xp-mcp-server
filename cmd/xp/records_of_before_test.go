@@ -52,7 +52,7 @@ func TestRecordsOfBeforeTheModelByOrganizationAreRefusedByEveryCommandBeforeAnyt
 				printed, refused, status := runXP(t, checkout, args...)
 
 				if printed != "" || status != 1 || !strings.Contains(refused, "the records in "+root+" are of before the model by organization") ||
-					!strings.Contains(refused, "move that folder away") || !strings.Contains(refused, "scripts/passage.nu") {
+					!strings.Contains(refused, "move that folder away") || !strings.Contains(refused, "the scripts of the release v0.27.0 of xp") {
 					t.Errorf("xp %v: printed %q, error output %q, exit status %d; want the refusal alone and 1", args, printed, refused, status)
 				}
 				if !maps.Equal(gittest.EveryFile(t, home), before) || !maps.Equal(gittest.EveryFile(t, remote), sent) {

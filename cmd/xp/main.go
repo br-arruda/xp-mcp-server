@@ -50,7 +50,7 @@ projects, iterations and items, and a search, with csv or tsv.
   show iteration                         print an iteration whole, with all its stories, spikes and bugs and what can go in parallel, or only the sections that --only names
   show document                          print one of those documents whole, by its name, or a decision by its number
   show settings                          print where the records and each artifact of the project live, the language of the records, whether the work uses worktrees, whether the records are public, when the texts for others cite an item, their sections, the programs that xp calls and the editor that it opens
-  create project                         create a project of this repository, among the records of its organization
+  create project                         create a project among the records of its organization, with its documents in this repository or among the records too
   create iteration                       create an open iteration in the project
   create story                           create a pending story in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive
   create spike                           create a pending spike in an iteration or, with only its title, in the backlog, asking for each field at a terminal when nothing is given, or with --interactive

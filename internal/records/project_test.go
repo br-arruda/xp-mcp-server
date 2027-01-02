@@ -8,13 +8,25 @@ import (
 )
 
 func TestAProjectIsCreatedWithTheRepositoryItBelongsTo(t *testing.T) {
-	file, err := records.NewProject("sample", "example.com/acme/sample")
+	file, err := records.NewProject("sample", "example.com/acme/sample", nil)
 	checkFile(t, file, err, projectPath, "---\nrepository: example.com/acme/sample\n---\n")
 
 	project := readWithoutProblems(t, fstest.MapFS{file.Path: {Data: file.Content}})
 
 	if project.Settings.Repository != "example.com/acme/sample" {
 		t.Errorf("repository = %q, want the one it was created with", project.Settings.Repository)
+	}
+}
+
+func TestAProjectIsCreatedWithThePlacesOfItsDocuments(t *testing.T) {
+	decisions := records.Destination{Storage: "local", Path: "docs/decisions/"}
+	file, err := records.NewProject("sample", "", map[string]records.Destination{"decisions": decisions})
+	checkFile(t, file, err, projectPath, "---\nstorage:\n  decisions:\n    storage: local\n    path: docs/decisions/\n---\n")
+
+	project := readWithoutProblems(t, fstest.MapFS{file.Path: {Data: file.Content}})
+
+	if project.Settings.Storage["decisions"] != decisions {
+		t.Errorf("storage = %+v, want the one it was created with", project.Settings.Storage)
 	}
 }
 

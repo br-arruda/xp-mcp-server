@@ -137,6 +137,9 @@ func keyOf(folder string) string {
 // The file commondir has the time in which git made a linked worktree, for git writes it then and never again. In a clone no
 // file does the same, so another clone of the same repository is taken for it.
 func markOf(here checkout) string {
+	if here.outside != nil {
+		return "folder in no repository"
+	}
 	if info, err := os.Stat(filepath.Join(here.gitDir, "commondir")); err == nil {
 		// A copy that was restored, and some file systems, keep only the second.
 		return "worktree of " + info.ModTime().UTC().Format(time.RFC3339)
@@ -167,7 +170,11 @@ func readDefault(here checkout) folderDefault {
 		found.err = NotChosen{fmt.Errorf("the default project of %s cannot be read from %s: %w; run xp use <project> to set it again", folder, file, err)}
 	}
 	if err == nil && kept.Mark != found.mark {
-		found.err = NotChosen{fmt.Errorf("the default project of %s, %q, was not set for the checkout that is there now; run xp use <project> to set the one of this checkout, or xp use --clear to have none", folder, kept.Project)}
+		why := "was not set for the checkout that is there now, or its origin is another now; run xp use <project> to set the one of this checkout"
+		if here.outside != nil {
+			why = "was set for a checkout that is not there any more; run xp use <project> to set the one of this folder"
+		}
+		found.err = NotChosen{fmt.Errorf("the default project of %s, %q of the organization %q, %s, or xp use --clear to have none", folder, kept.Project, kept.Organization, why)}
 	}
 	found.organization, found.label = kept.Organization, kept.Project
 	return found
@@ -252,9 +259,6 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	if w.organization == "" {
 		return UsedProject{}, errNotOpened
 	}
-	if w.outside != nil {
-		return UsedProject{}, w.outside
-	}
 	if label == "" {
 		return UsedProject{}, errors.New("the label of the project is empty")
 	}
@@ -275,24 +279,40 @@ func (w Workspace) UseProject(label string) (UsedProject, error) {
 	return used, nil
 }
 
+func (d folderDefault) names(organization, label string) bool {
+	return d.organization == organization && d.label == label
+}
+
+// isOfNoCheckout is of a project that this folder, which is no checkout, has as its default: nothing else ties the two.
+func (w Workspace) isOfNoCheckout(project records.Project) bool {
+	here := w.byDefault
+	return w.outside != nil && here.err == nil && here.organization == w.organization && here.label == project.Label
+}
+
 func (w Workspace) keepDefault(label string) error {
 	w.byDefault.organization, w.byDefault.label = w.organization, label
 	return w.byDefault.keep()
 }
 
-// ClearDefault reads nothing of the default, so that it works also for one that is refused.
-func (w Workspace) ClearDefault() (UsedProject, bool, error) {
-	if w.outside != nil {
-		return UsedProject{}, false, w.outside
+// ClearDefault reads nothing of the default and asks for no organization, so that it works also for a default that is
+// refused, and where nothing else says the organization.
+func ClearDefault(workingDir string) (UsedProject, bool, error) {
+	// The git that finds the repository is a program that the person confirmed.
+	if _, err := readConfig(); err != nil {
+		return UsedProject{}, false, err
 	}
-	file, err := fileOfDefault(w.byDefault.folder)
+	here, err := findFolder(workingDir)
+	if err != nil {
+		return UsedProject{}, false, err
+	}
+	file, err := fileOfDefault(here.folder)
 	if err == nil {
 		err = inuse.Remove(file, nil)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return UsedProject{Folder: w.byDefault.folder}, false, nil
+		return UsedProject{Folder: here.folder}, false, nil
 	}
-	return UsedProject{Folder: w.byDefault.folder}, err == nil, err
+	return UsedProject{Folder: here.folder}, err == nil, err
 }
 
 // OrganizationToTell answers the organization where the machine has the records of others too.

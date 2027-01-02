@@ -16,6 +16,7 @@ type Workspace struct {
 	isNamed    bool
 	repository Repository
 	outside    error
+	unnamed    string
 	// Where git is asked about the repository of the code.
 	workingDir string
 	byDefault  folderDefault
@@ -36,16 +37,11 @@ func OpenWorkspace(workingDir, organization string) (Workspace, error) {
 	if _, err := readConfig(); err != nil {
 		return Workspace{}, err
 	}
-	w := Workspace{workingDir: workingDir}
-	found, err := findCheckout(workingDir)
-	if _, isOutside := errors.AsType[NoRepository](err); isOutside {
-		w.outside = err
-	} else if err != nil {
+	found, err := findFolder(workingDir)
+	if err != nil {
 		return Workspace{}, err
-	} else {
-		w.repository, w.byDefault = found.repository, readDefault(found)
 	}
-	return w.Again(organization)
+	return Workspace{workingDir: workingDir, repository: found.repository, unnamed: found.unnamed, outside: found.outside, byDefault: readDefault(found)}.Again(organization)
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this
@@ -64,7 +60,7 @@ func (w Workspace) Again(organization string) (Workspace, error) {
 		return Workspace{}, gitstore.Explain(err)
 	}
 	again := Workspace{
-		repository: w.repository, outside: w.outside, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
+		repository: w.repository, outside: w.outside, unnamed: w.unnamed, workingDir: w.workingDir, byDefault: w.byDefault, session: w.session, config: read, command: w.command,
 		exchanges: &exchanges{}, isNamed: namedOrganization(organization) != "",
 	}
 	again.organization, err = again.findOrganization(organization)
@@ -73,7 +69,14 @@ func (w Workspace) Again(organization string) (Workspace, error) {
 
 func (w Workspace) name() string { return w.repository.Organization + "/" + w.repository.Name }
 
-func (w Workspace) isInRepository() bool { return w.repository != Repository{} }
+func (w Workspace) hasIdentity() bool { return w.repository != Repository{} }
+
+func (w Workspace) whyNoIdentity() string {
+	if w.outside != nil {
+		return w.outside.Error()
+	}
+	return w.unnamed
+}
 
 func (w Workspace) place() config.Place { return w.config.Of(w.organization) }
 

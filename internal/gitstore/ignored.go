@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,7 +51,7 @@ func (w writer) ignoredBy(rules map[string]string, files []string) (ignored []st
 
 // A record is written also when the person ignores it, but the code of a spike may have their secrets.
 func (w writer) ignoredCode(files []string) ([]string, error) {
-	return w.ignoredIn(w.root, slices.DeleteFunc(slices.Clone(files), func(file string) bool { return !records.IsCode(inProject(file)) }))
+	return w.ignoredIn(w.root, slices.DeleteFunc(slices.Clone(files), func(file string) bool { return !records.IsCode(inProject(path.Join(w.folder, file))) }))
 }
 
 func (w writer) ignoredIn(tree string, files []string) ([]string, error) {

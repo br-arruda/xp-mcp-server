@@ -42,27 +42,32 @@ func byType(types map[string]subcommand, names string) subcommand {
 func createProject(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("create project", flag.ContinueOnError)
 	separate := flags.Bool("separate", false, "create it also beside the records of a repository of the same name under another host, which is not this one")
+	withNone := flags.Bool("no-repository", false, "have its documents among the records, and in no repository of code, with no question")
 	ofOrganization(flags)
 	output := outputFlag(flags)
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "It is of the repository of this checkout, and becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created. " +
+		asked.note = "Its documents live in the repository of this checkout, and it becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created without --no-repository. " +
+			"A git repository is enough, with or without a remote; the organization is the one of --organization, or else the one of the variable XP_ORGANIZATION, the default of the folder, the origin, the default-organization of config.toml, or the only one whose records this machine has. " +
+			"With --no-repository the documents live among the records. Outside any git repository there is no other place, and xp asks whether that is so, unless --no-repository, or create-without-repository = true in config.toml, says yes. " +
 			"A label cannot be a word of the command line; the refusal lists them."
 		return asked
 	}
 	if err != nil {
 		return err
 	}
-	if err := setUp(flags.Arg(0)); err != nil {
+	request := core.NewProject{Label: flags.Arg(0), Separate: *separate, NoRepository: *withNone}
+	if err := confirmNoRepository(&request, func() error { return setUp(request) }); err != nil {
 		return err
 	}
 	workspace, err := openToWrite()
 	if err != nil {
 		return err
 	}
-	project, err := workspace.CreateProject(core.NewProject{Label: flags.Arg(0), Separate: *separate})
-	if err != nil {
+	var project core.Project
+	// Without a git that could be used yet, setUp did not know where the project would be.
+	if err := confirmNoRepository(&request, func() error { project, err = workspace.CreateProject(request); return err }); err != nil {
 		return err
 	}
 	of := ""
@@ -70,6 +75,24 @@ func createProject(args []string, stdout io.Writer) error {
 		of = fmt.Sprintf(" of the organization %q", organization)
 	}
 	return writeRecord(stdout, *output, project, printf(stdout, "Project %q%s created; it is now the default of %s.\n", project.Label, of, project.DefaultOf))
+}
+
+// confirmNoRepository asks the person when that is what act waits for, and acts again with their yes.
+func confirmNoRepository(request *core.NewProject, act func() error) error {
+	refused := act()
+	waits, is := errors.AsType[core.NotConfirmed](refused)
+	if !is || !canAsk() {
+		return refused
+	}
+	accepted, err := askYesOrNo(fmt.Sprintf("%s is not inside a git repository, so the documents of project %q, which are the vision, the decisions and the contract, will live among the records, and not in a repository of code.\nCreate it so? [y/N] ", waits.Folder, request.Label))
+	if err != nil {
+		return err
+	}
+	if !accepted {
+		return errors.New("nothing was created; to have the documents in a repository, with or without a remote, run git init there first")
+	}
+	request.NoRepository = true
+	return act()
 }
 
 func createIteration(args []string, stdout io.Writer) error {

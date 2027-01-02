@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -17,7 +18,7 @@ func useProject(args []string, stdout io.Writer) error {
 	err := parseFlags(flags, args, []string{"[<project>]"})
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Makes the project, with its organization, the default of this folder, which is the whole checkout, or the worktree, where you are; it is kept on this machine, and nothing is written in the code. A command that names another organization passes over it. " +
+		asked.note = "Makes the project, with its organization, the default of this folder, which is the whole checkout, or the worktree, where you are, or that very folder when it is in no git repository; it is kept on this machine, and nothing is written in the code. A command that names another organization passes over it. " +
 			"With no project it says which one a command here is of, and why. " +
 			"The project of a command is the one of --project, or else the one of the variable XP_PROJECT, the default of the folder, or the only one that has the repository."
 		return asked
@@ -34,12 +35,12 @@ func useProject(args []string, stdout io.Writer) error {
 	if flags.NArg() == 1 && flags.Arg(0) == "" {
 		return invalidValue{"the label of the project is empty; leave it out to see which one a command here is of"}
 	}
-	workspace, err := openWorkspace()
-	if err != nil {
-		return err
-	}
 	if *isCleared {
-		cleared, had, err := workspace.ClearDefault()
+		workingDir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		cleared, had, err := core.ClearDefault(workingDir)
 		if err != nil {
 			return err
 		}
@@ -48,6 +49,10 @@ func useProject(args []string, stdout io.Writer) error {
 			says = "%s has no default project any more.\n"
 		}
 		return writeRecord(stdout, *output, cleared, printf(stdout, says, cleared.Folder))
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
 	}
 	if flags.NArg() == 0 {
 		used, err := workspace.ReadUsedProject()
@@ -73,14 +78,14 @@ func useProject(args []string, stdout io.Writer) error {
 	})
 }
 
-// sayHowToChoose is for a command that takes no --project. The variable comes before a default, and only a checkout has one.
+// sayHowToChoose is for a command that takes no --project. The variable comes before a default.
 func sayHowToChoose(used core.UsedProject, err error) error {
 	refused, is := errors.AsType[core.ArgumentError](err)
 	if !is {
 		return err
 	}
 	choice := "run xp use <project>"
-	if used.Folder == "" || used.From == core.FromVariable {
+	if used.From == core.FromVariable {
 		choice = "give --project to each command"
 	}
 	return errors.New(strings.Replace(strings.Replace(err.Error(), core.OrUse, "", 1), "give "+core.ArgumentError{Argument: refused.Argument}.Error(), choice, 1))

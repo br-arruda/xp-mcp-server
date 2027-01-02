@@ -120,12 +120,11 @@ func TestAFolderWithNoRepositoryTellsNoProjectAndListsTheOnesToName(t *testing.T
 	if _, is := errors.AsType[core.NotChosen](err); !is {
 		t.Errorf("ReadBacklog() error = %v, want that no project was chosen", err)
 	}
-	checkRefused(t, "ReadBacklog()", err, "is not inside a git repository", `the argument "project"`, `"infra", "shop"`)
+	checkRefused(t, "ReadBacklog()", err, "is not inside a git repository", `the argument "project"`, `"infra", "shop"`+core.OrUse)
 	if backlog, err := outside.ReadBacklog("shop"); err != nil || backlog.Project != "shop" {
 		t.Errorf("ReadBacklog(shop) = %+v, %v, want it by its name", backlog, err)
 	}
 	checkRefused(t, "CreateProject()", errorOf(outside.CreateProject(core.NewProject{Label: "new"})), "is not inside a git repository")
-	checkRefused(t, "UseProject()", errorOf(outside.UseProject("shop")), "is not inside a git repository")
 }
 
 func TestTheDocumentsOfAProjectAreNotReadFromTheCheckoutOfAnotherRepository(t *testing.T) {

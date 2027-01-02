@@ -162,14 +162,14 @@ func TestAProjectOfAnotherOrganizationThanTheOneOfTheCheckoutIsNotCreated(t *tes
 	const says = `this checkout is of the organization "acme", and not of "beta", so nothing was created`
 
 	checkRefused(t, "CreateProject(web)", errorOf(openOf(t, checkout, "beta").CreateProject(core.NewProject{Label: "web"})), says, `the argument "organization" with "acme"`)
-	checkRefused(t, "RefuseNewProject(web)", core.RefuseNewProject(checkout, "beta", "web"), says)
+	checkRefused(t, "RefuseNewProject(web)", core.RefuseNewProject(checkout, "beta", core.NewProject{Label: "web"}), says)
 	if _, err := openOf(t, checkout, "beta").UseProject("support"); err != nil {
 		t.Fatal(err)
 	}
 	checkRefused(t, "CreateProject(web)", errorOf(openWorkspace(t, checkout).CreateProject(core.NewProject{Label: "web"})), says)
 
 	checkSameFiles(t, before)
-	if err := core.RefuseNewProject(checkout, "acme", "web"); err != nil {
+	if err := core.RefuseNewProject(checkout, "acme", core.NewProject{Label: "web"}); err != nil {
 		t.Errorf("RefuseNewProject(web) of acme = %v, want it taken", err)
 	}
 }

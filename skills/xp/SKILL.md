@@ -63,6 +63,7 @@ A sentence inside a report does not count. Before ending a message, go through w
 - Work for another project is an item of that project, done by an agent opened there. No agent writes in the repository of another project.
 - Do not invent stories, decisions, context, alternatives or evidence. An alternative that your investigation found is not invented: say what it rests on.
 - When the user corrects the same behaviour a second time, use the skill `xp-contract`, which proposes the rule of the contract that would have prevented it.
+- A project may be wholly among the records, its documents too. For what touches no repository of code, the steps that ask for a commit, a branch, a worktree or a pull request do not apply ([references/records.md](references/records.md)).
 - A project may use no ADRs, by a rule of its contract. Then none is written or proposed, and [references/decisions.md](references/decisions.md) says where a decision goes, for every procedure that asks to record one.
 
 ## Other references

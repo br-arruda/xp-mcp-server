@@ -28,7 +28,9 @@ type Config struct {
 	folder              string
 	remotes             map[string]string
 	DefaultOrganization string
-	Programs            program.Choice
+	// CreateWithoutRepository is the yes of the person, for this host, to projects created outside any git repository.
+	CreateWithoutRepository bool
+	Programs                program.Choice
 	// Editor has no program when the person named none.
 	Editor editor.Editor
 	// Hooks has, by the folder of a repository of records, whether the person accepted its hooks on this host.
@@ -51,7 +53,7 @@ func (c Config) RefuseRecordsOfBefore() error {
 	return nil
 }
 
-const howToPass = "pass its records to the new model by scripts/passage.nu of the repository of xp, as https://github.com/br-arruda/xp-mcp-server#records-of-before explains"
+const howToPass = "pass its records to the new model by " + records.WhatPasses
 
 func (c Config) Organizations() ([]string, error) {
 	entries, err := os.ReadDir(c.folder)
@@ -89,6 +91,7 @@ var wholePath, aGit = func() (string, string) {
 var example = `write it as in:
 folder = "~/records"
 default-organization = "acme"
+create-without-repository = true
 
 [organizations.acme]
 remote = "git@example.com:acme/records.git"
@@ -106,6 +109,7 @@ args = ["--wait"]
 type document[Folder, Remote, Program, Command any] struct {
 	Folder              Folder                          `toml:"folder"`
 	DefaultOrganization string                          `toml:"default-organization"`
+	WithoutRepository   bool                            `toml:"create-without-repository"`
 	Organizations       map[string]organization[Remote] `toml:"organizations"`
 	Programs            programs[Program]               `toml:"programs"`
 	Editor              *editorTable[Command]           `toml:"editor"`
@@ -293,6 +297,10 @@ func withPlace(file string, err error, whatToWrite string) error {
 		}
 	}
 	if placed, hasPlace := errors.AsType[*toml.DecodeError](err); hasPlace {
+		// What the decoder says of it names the types of this program.
+		if strings.Contains(text, "cannot decode") || strings.Contains(text, "cannot store") {
+			text = fmt.Sprintf("the value of %q is not of the kind it takes", strings.Join(placed.Key(), "."))
+		}
 		line, _ := placed.Position()
 		file = fmt.Sprintf("%s:%d", file, line)
 	}
@@ -303,7 +311,8 @@ func placesIn(written document[givenFolder, givenRemote, givenProgram, givenComm
 	if written.Folder.text == "" {
 		written.Folder.text = "~/.local/share/xp"
 	}
-	found := Config{folder: written.Folder.in(home), remotes: map[string]string{}, DefaultOrganization: written.DefaultOrganization}
+	found := Config{folder: written.Folder.in(home), remotes: map[string]string{}, DefaultOrganization: written.DefaultOrganization,
+		CreateWithoutRepository: written.WithoutRepository}
 	if found.DefaultOrganization != "" {
 		if err := RefuseOrganization(found.DefaultOrganization); err != nil {
 			return Config{}, fmt.Errorf("default-organization: %w", err)

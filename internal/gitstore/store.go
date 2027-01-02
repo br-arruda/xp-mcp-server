@@ -624,14 +624,14 @@ func (w writer) withoutBroken(read records.Project, paths []string) []string {
 	}
 	return slices.DeleteFunc(paths, func(file string) bool {
 		record := records.RecordOf(file)
-		return broken[record] || renamed[record]
+		return record != "" && (broken[record] || renamed[record])
 	})
 }
 
 type group struct{ names, paths []string }
 
 // The stories of an iteration go together with its file, each spike goes apart with its code, and so
-// does the file of the project.
+// do the file of the project and its documents.
 func inGroups(read records.Project, paths []string) map[string]group {
 	places := map[string]string{}
 	for _, item := range read.Items() {
@@ -645,7 +645,10 @@ func inGroups(read records.Project, paths []string) map[string]group {
 		record := records.RecordOf(file)
 		name := records.NameOf(file)
 		key := places[cmp.Or(name, file)]
-		if name == "" {
+		if record == "" {
+			name = strings.TrimPrefix(file, read.Label+"/")
+			key = "/documents"
+		} else if name == "" {
 			name = path.Base(file)
 		} else if record == name {
 			key += "/" + name
@@ -660,21 +663,23 @@ func inGroups(read records.Project, paths []string) map[string]group {
 	return groups
 }
 
-func (w writer) notCommitted(place string) ([]string, error) {
+// notCommitted answers the records of the project, and its documents that live among them, and nothing else that is there.
+func (w writer) notCommitted(project string) ([]string, error) {
 	// What was seen leaves out a record that is in a folder that git ignores whole.
 	var entries []uncommitted
 	var err error
 	if len(w.ignored) > 0 {
-		entries, err = w.status("--ignored", "--", place)
+		entries, err = w.status("--ignored", "--", project)
 	} else {
-		entries, err = w.seenIn(place)
+		entries, err = w.seenIn(project)
 	}
 	if err != nil {
 		return nil, err
 	}
+	read := records.ReadProject(os.DirFS(w.Path()), project)
 	var paths []string
 	for _, entry := range entries {
-		if records.RecordOf(entry.file) != "" && (!entry.ignored || w.ignored[entry.file]) && !slices.Contains(paths, entry.file) {
+		if (records.RecordOf(entry.file) != "" || read.IsDocument(entry.file)) && (!entry.ignored || w.ignored[entry.file]) && !slices.Contains(paths, entry.file) {
 			paths = append(paths, entry.file)
 		}
 	}

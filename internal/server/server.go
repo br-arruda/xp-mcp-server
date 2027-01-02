@@ -60,8 +60,9 @@ func New(workingDir, build string) *Server {
 		}),
 		answers: &answers{awaiting: map[string]core.Workspace{}},
 	}
-	addToolAfter(server, found, "create_project", writesOnce, confirmProgramsIn(workingDir), found.createProject,
-		"Create a project of this repository with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. "+
+	addToolAfter(server, found, "create_project", writesOnce, found.beforeTheProject, found.createProject,
+		"Create a project with the given label, among the records of its organization, make it the default of the folder where this server started, and return it. Its documents live in the git repository where this server started, with or without a remote: with no origin, the organization is still the first that there is of the call, the variable XP_ORGANIZATION, the default of the folder, the default-organization of the config.toml and the only one of this machine. "+
+			"With no_repository they live among the records: outside any git repository there is no other place, so ask the person before, and give it only with their yes. "+
 			"A label cannot be a word of the command line; the refusal lists them. "+
 			"On a host where the programs that xp calls were not confirmed yet, it creates nothing and answers which were found: "+
 			"ask the person whether they are right, and give them in programs only with their yes.")
@@ -343,17 +344,22 @@ type createProjectArguments struct {
 	organizationArgument
 	Label string `json:"label" jsonschema:"label of the project, used as the name of its folder"`
 	// The paths go whole, so that what is kept is what the person was shown.
-	Programs map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
-	Separate bool              `json:"separate,omitempty" jsonschema:"create it also beside the records of a repository of the same name under another host; only when the person said that it is not this one"`
+	Programs     map[string]string `json:"programs,omitempty" jsonschema:"the path of each program that xp calls, by its name, as the refusal gives them or as the person corrected them; only when the person said yes to these paths"`
+	Separate     bool              `json:"separate,omitempty" jsonschema:"create it also beside the records of a repository of the same name under another host; only when the person said that it is not this one"`
+	NoRepository bool              `json:"no_repository,omitempty" jsonschema:"true: the documents of the project live among the records, and in no repository of code; only with the yes of the person to that"`
 }
 
-func confirmProgramsIn(workingDir string) func(createProjectArguments) error {
-	return func(in createProjectArguments) error {
-		if err := core.RefuseNewProject(workingDir, in.Organization, in.Label); err != nil {
-			return err
-		}
-		return confirmPrograms(in)
+func (in createProjectArguments) project() core.NewProject {
+	return core.NewProject{Label: in.Label, Separate: in.Separate, NoRepository: in.NoRepository}
+}
+
+// beforeTheProject has the folder looked at again, for a repository may be there since this server started.
+func (f *foundRepository) beforeTheProject(in createProjectArguments) error {
+	f.forget()
+	if err := core.RefuseNewProject(f.workingDir, cmp.Or(in.Organization, f.session.Organization()), in.project()); err != nil {
+		return err
 	}
+	return confirmPrograms(in)
 }
 
 func confirmPrograms(in createProjectArguments) error {
@@ -381,7 +387,7 @@ func confirmPrograms(in createProjectArguments) error {
 // createProject has the next call read the default of the folder again, which is now another.
 func (f *foundRepository) createProject(workspace core.Workspace, in createProjectArguments) (core.Project, error) {
 	defer f.forget()
-	return workspace.CreateProject(core.NewProject{Label: in.Label, Separate: in.Separate})
+	return workspace.CreateProject(in.project())
 }
 
 type ofOrganization interface{ organization() string }

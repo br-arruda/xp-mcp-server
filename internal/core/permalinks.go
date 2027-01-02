@@ -37,7 +37,7 @@ func (d *draft) refuseNoPermalink(held, written records.Item, content string) er
 // records, that do not say the full commit.
 func (w Workspace) linksThatMove(text, content string) (refused NotAccepted) {
 	var repositories []Repository
-	if w.isInRepository() {
+	if w.hasIdentity() {
 		repositories = append(repositories, w.repository)
 	}
 	if ofRecords, err := parseOrigin(w.place().Remote); err == nil {

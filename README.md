@@ -92,7 +92,7 @@ The skill stands by itself. If the assistant also has an older skill for the sam
 
 ## First use
 
-The server finds the repository of your code from the directory it is started in, so that repository needs a git remote named `origin`, with an organization and a name: `https://example.com/acme/sample.git` is `acme/sample`. Ask the assistant to start a project, or do it at the terminal. The first project of a machine asks which programs `xp` calls, unless `xp setup` already did: Enter confirms each path, or write another.
+The server finds the repository of your code from the directory it is started in. The git remote named `origin` gives it an organization and a name: `https://example.com/acme/sample.git` is `acme/sample`. A git repository with no remote, or whose `origin` is a folder of this machine, is enough too: there you say the organization once, as in `xp create project -o acme website`, and the default of the folder keeps it. The project document, the decisions and the contract of the project live in that repository. With `--no-repository`, as in `xp create project -o acme --no-repository website`, they live among the records instead, in `docs/` of the folder of the project, and `xp` commits and sends them with the rest. Outside any git repository there is no other place for them, so `xp` asks you to confirm it at a terminal, and with no terminal refuses; `--no-repository`, or `create-without-repository = true` in `config.toml`, confirms it with no question. The assistant asks you first. Wherever the documents live, each item names the repositories that it touches. Ask the assistant to start a project, or do it at the terminal. The first project of a machine asks which programs `xp` calls, unless `xp setup` already did: Enter confirms each path, or write another.
 
 ```console
 $ xp create project website
@@ -173,7 +173,7 @@ To plan is to move many at once, as in `xp move --iteration 2 3 4`, in one commi
 
 ## Where the records are
 
-In `~/.local/share/xp/<organization>/`, one ordinary git repository for each organization, that `xp setup` or the first write creates, apart from the repository of your code. The organization is the one that `origin` names, as `acme` of `https://example.com/acme/sample.git`, and nothing of one goes to the records of another. They may be private while your code is public.
+In `~/.local/share/xp/<organization>/`, one ordinary git repository for each organization, that `xp setup` or the first write creates, apart from the repository of your code. The organization is the one that `origin` names, as `acme` of `https://example.com/acme/sample.git`, or the one that you say, and nothing of one goes to the records of another. They may be private while your code is public.
 
 ```text
 projects/website/
@@ -274,7 +274,7 @@ To correct by hand:
 • /home/ana/.local/share/xp/acme/projects/website/stories/S007.md:4: the field "points" is "4"; write 1, 2, 3, 5, 8, 13 or 21
 ```
 
-You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only records and the files of `xp setup` at the root, and any other file you put there is yours to commit. It never writes over an `xp-model` that you changed and did not commit.
+You do not need to commit. Before its next write, `xp` commits apart what you changed. It commits only records, the files of `xp setup` at the root, and every file in the folders where the settings of a project keep its project document, its decisions and its contract among the records (`local`), a picture beside one of them included. Of a project document right in the folder of the project, it commits only that file. Any other file you put there is yours to commit. What is of another project goes at its own next write, at the next exchange with the remote or at `xp sync`. It never writes over an `xp-model` that you changed and did not commit.
 
 `xp edit 1` opens the whole file in your editor, the fields on top and the text below, and checks it before it writes. What `xp` itself writes, such as the status and the dates, does not change there, and of a done or discarded item only the text outside its sections does. `xp edit text 1` opens the text alone. What is refused opens again with the reason at the top, in lines that `xp` takes out; close it as it is to leave, and your text is kept in `.drafts/`, at the root of the records of the organization. The editor is the one of the table `[editor]` of the configuration (see [Configuration](#configuration)), or else the one of `VISUAL`, or else the one of `EDITOR`. Name one that waits until the file is closed, such as `EDITOR="codium --wait"`; after one that does not, `xp` waits for you to press Enter.
 
@@ -301,6 +301,8 @@ You do not need to commit. Before its next write, `xp` commits apart what you ch
 folder = "~/records"
 # The organization of a command that nothing else tells, as one outside a repository of code.
 default-organization = "acme"
+# Outside any git repository, a project is created with its documents among the records, and xp does not ask. Without it, xp asks.
+create-without-repository = true
 
 # Where the records of each organization are sent. Without it, they stay on this machine.
 [organizations.acme]
@@ -424,69 +426,7 @@ env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "XP_ORGANIZATION", "XP_PROJECT", "SSH_
 
 ### Records of before
 
-Before model 6, all the records were in one repository, at `~/.local/share/xp` itself, with `<organization>/<repository>/<project>/` in it. `xp` has no code that reads them: while that folder has a `.git` or an `xp-model`, every command that opens the records, and every tool of the server, is refused and changes nothing in them. They pass once, on one machine, by two scripts of [this repository](https://github.com/br-arruda/xp-mcp-server/tree/master/scripts), which run with [nushell](https://www.nushell.sh). `scripts/passage.nu` takes records of model 5 and writes them in a new folder, with one folder for each organization; `scripts/check-passage.nu` compares the two, file by file, names each file that lost anything, and counts the items of each project by status. With these steps the history is kept, here for the organization `acme`:
-
-1. On every machine, still with the `xp` of before, run `xp sync` until nothing waits. What stays on a machine after this does not pass. Then update `xp`.
-
-2. On one machine, make the new records and compare them. Go on only when the second script ends with no difference:
-
-   ```sh
-   nu scripts/passage.nu ~/.local/share/xp ~/records-of-model-6
-   nu scripts/check-passage.nu ~/.local/share/xp ~/records-of-model-6
-   ```
-
-3. Move the old folder away, which is the way back, and put the new one in its place. The history comes from a clone of the remote with no files, and all that passed is one commit over it. Commit only when the script ends with no difference:
-
-   ```sh
-   mv ~/.local/share/xp ~/records-of-before
-   mkdir ~/.local/share/xp
-   mv ~/records-of-model-6/acme ~/.local/share/xp/acme
-   git clone --no-checkout git@example.com:acme/records.git ~/history
-   mv ~/history/.git ~/.local/share/xp/acme/.git
-   git -C ~/.local/share/xp/acme add --all
-   nu scripts/check-passage.nu staged ~/records-of-before ~/.local/share/xp/acme
-   git -C ~/.local/share/xp/acme commit --message "The records pass to model 6"
-   ```
-
-   The script names each file that git ignored before and would now send, which may be a secret. The `.gitignore` at the root goes along, but a rule with the path of before, one in the folder of an iteration, and one in `.git/info/exclude` are over the files of a spike no more. Put the rule in the `.gitignore` of the spike, run `git -C ~/.local/share/xp/acme rm -r --cached --quiet .`, and go on again from `add --all`. It also names what git had and a rule now leaves out, which `git add --force` takes.
-
-4. Correct `~/.config/xp/config.toml`: the `remote` at its top becomes the one of the organization.
-
-   ```toml
-   default-organization = "acme"
-
-   [organizations.acme]
-   remote = "git@example.com:acme/records.git"
-   ```
-
-5. Send them, and answer about the hooks again, because the folder is another: `xp sync -o acme` and `xp setup --only hooks -o acme`.
-
-6. Run `xp use <project>` again in each folder that had a default.
-
-7. On every other machine, move the old folder away **before** its `config.toml` names the organization, as in step 4. Then `xp setup -o acme` brings the records, and `xp use` sets each default again.
-
-The old remote has the history of every organization that was in it, so only one of them may keep it. Each of the others takes an empty remote and a repository of its own: `git init` in its folder in the place of the clone, with the rest as above.
-
-Records of a model before 5, or with no `xp-model`, are refused by `xp` in the same way, and by `passage.nu` until the file says 5. Each model up to 5 only added to the one before, so after step 1 write 5 in the file of every folder of records that has no `xp-model` or has a lower number in it: `echo 5 > ~/.local/share/xp/xp-model`, and the same in `~/other-records` below.
-
-A `config.toml` of before may also have tables such as `[projects."acme/site/website"]`, each with a `folder` and a `remote` of its own. Run step 1 in the checkout of each such project too. In step 2, pass each of these folders by the same two scripts, to a new folder of its own.
-
-This model has one remote for each organization, so such a project goes to the remote of its organization, and whoever reads that remote reads it, also later in the history. See first who they are, and do not move the project if they should not see it.
-
-In step 3, before `add --all`, move its projects to the ones of their organization, where no other project may have the same label, each with the rules of the root of its old folder. Before the commit, run the last check for that folder too:
-
-```sh
-nu scripts/passage.nu ~/other-records ~/others-of-model-6
-nu scripts/check-passage.nu ~/other-records ~/others-of-model-6
-mv ~/others-of-model-6/acme/projects/website ~/.local/share/xp/acme/projects/
-cat ~/others-of-model-6/acme/.gitignore >> ~/.local/share/xp/acme/projects/website/.gitignore
-git -C ~/.local/share/xp/acme add --all
-nu scripts/check-passage.nu staged ~/other-records ~/.local/share/xp/acme
-```
-
-The other files at the root of such a folder, as `.pre-commit-config.yaml` and `.markdownlint.yaml`, are its settings, and do not go with the project: an organization has one set of them, the one of its main folder, which the project now follows. The last check does not compare them. Before the commit, see what differs with `diff -r --brief ~/others-of-model-6/acme ~/.local/share/xp/acme`, where only files at the root matter, and bring by hand to the files of the organization each rule of the old ones that the project still needs, without writing over what the other projects use.
-
-In step 4, take these tables out of `config.toml`, on every machine: `xp` refuses to read the file while one is there. The history of such a project stays in its old remote.
+`xp` reads no records of a model before 6, and refuses every command and every tool of the server while they are where it looks. The release v0.27.0 has [the scripts](https://github.com/br-arruda/xp-mcp-server/tree/v0.27.0/scripts) that pass them, by the steps of [its README](https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before).
 
 ## Commands
 
@@ -582,9 +522,9 @@ At a terminal, `xp create story`, `xp create spike` and `xp create bug` with not
 
 `xp show iteration`, `xp list iterations` and `xp backlog` say the points of each iteration: `points`, the sum of those of its stories, `points_done`, of those that are done, and `items_without_estimate`, the stories with no points, which are in no sum. Spikes and bugs, which have no points, and a discarded story are left out.
 
-The records of an organization are apart from the ones of any other. The organization of a command is, in this order: the one of `-o`, or `--organization`; the one of the variable `XP_ORGANIZATION`; the one of the default of the folder; the one that `origin` names; the `default-organization` of `config.toml`; the only one whose records this machine has. With none of these the command is refused, and says them. So a command works also outside a repository of code, as in `xp backlog -o acme -p website`; there `xp use` sets no default, and `xp create project` creates none. `xp create project -o beta web` in a checkout of another organization is refused too, because no command there would find the project again. The server follows the same order, with `organization` in the call first; a call that gives another organization changes nothing for the ones that give none, which stay in the one of the session.
+The records of an organization are apart from the ones of any other. The organization of a command is, in this order: the one of `-o`, or `--organization`; the one of the variable `XP_ORGANIZATION`; the one of the default of the folder; the one that `origin` names; the `default-organization` of `config.toml`; the only one whose records this machine has. With none of these the command is refused, and says them. So a command works also outside a repository of code, as in `xp backlog -o acme -p website`. There, and in a repository with no `origin`, `xp create project` takes the organization that the rest of this order gives. `xp create project -o beta web` in a checkout of another organization is refused too, because no command there would find the project again; with `--no-repository` it is created, and the default of the folder finds it. The server follows the same order, with `organization` in the call first; a call that gives another organization changes nothing for the ones that give none, which stay in the one of the session.
 
-A repository may have several projects. The one of a command is, in this order: the one of `-p`, or `--project`; the one of the variable `XP_PROJECT`; the default of the folder; the only one that has the repository. With none of these the command is refused, and lists them. A project has the repository that its `project.md` names, which is the one of its documents, and the ones that its items name, open, done or discarded, and not the deleted ones; when an item starts, `xp` adds to it the repository where the work starts. `xp use website` sets the default of the folder where you are, which is the whole checkout, or the git worktree, and `xp create project` sets it to the project that it creates; it keeps the organization too, so `xp use -o beta support` has the commands of that folder in another one than its `origin` names, and a command that names another organization passes over it. `xp use` alone says which project it is and why, and `xp use --clear` takes the default away. The default of a clone is of its folder and of its repository, by the organization and the name in `origin`: another clone of the same repository in the same place has it too, and one of another repository does not. The default of a worktree is of that worktree alone, told by the second in which git made it: another created later in the same place does not have it. Nor does a worktree where a clone was, or a clone where a worktree was. In each of these `xp` refuses, and says what to run, until you choose again or take the default away. The defaults stay on this machine, in `~/.local/state/xp/defaults/`, one file for each folder, so two worktrees do not change each other's, and nothing is written in your code. Two assistants in the same folder are told apart by the variable. When the variable or the default names a project that is not there, `xp` says what to run, and takes no other. In a repository with more than one project, or when the project is of another repository, the text answer of a write starts with the one where it wrote, as in `In project website:`. On a machine with the records of more than one organization it always does, and names the organization too, as in `In project website of the organization acme:`. The server follows the same order, with the project of the call first, and names the project in each answer of a write, in `project`, or in `label` when `create_project` made it; only the one of `sync_records` names none. Once the server finds the project of a call that names none, the session keeps that project, also when the call is then refused for another reason, or when you set another default or create another project. Until then, each refusal for lack of a project makes it look at the default again, as does a project that it creates.
+A repository may have several projects. The one of a command is, in this order: the one of `-p`, or `--project`; the one of the variable `XP_PROJECT`; the default of the folder; the only one that has the repository. With none of these the command is refused, and lists them. A project touches the repository that its `project.md` names, where its documents live, and the ones that its items name, open, done or discarded, and not the deleted ones; when an item starts, `xp` adds to it the repository where the work starts, unless that one has no `origin`, and so no name. A project created in a repository with no `origin` has none in its `project.md`: its documents are the ones of the checkout where you are, when that one has no `origin` either, so two projects there read the same files. In a checkout with an `origin`, as the same one after it gets it, or a clone on another machine, they are the ones of the project that is the default there, once you run `xp use website`. `xp use website` sets the default of the folder where you are, which is the whole checkout, or the git worktree, or that very folder, and none inside it, when it is in no git repository, and `xp create project` sets it to the project that it creates; it keeps the organization too, so `xp use -o beta support` has the commands of that folder in another one than its `origin` names, and a command that names another organization passes over it. `xp use` alone says which project it is and why, and `xp use --clear` takes the default away. The default of a clone is of its folder and of its repository, by the organization and the name in `origin`: another clone of the same repository in the same place has it too, and one of another repository does not, nor does the same clone once its `origin` is added or names another repository. The default of a worktree is of that worktree alone, told by the second in which git made it: another created later in the same place does not have it. Nor does a worktree where a clone was, or a clone where a worktree was, or a repository that was made in a folder that was in none. In each of these `xp` refuses, and says what to run, until you choose again or take the default away. The defaults stay on this machine, in `~/.local/state/xp/defaults/`, one file for each folder, so two worktrees do not change each other's, and nothing is written in your code. Two assistants in the same folder are told apart by the variable. When the variable or the default names a project that is not there, `xp` says what to run, and takes no other. In a repository that more than one project touches, or when the project does not touch the one where you are, the text answer of a write starts with the one where it wrote, as in `In project website:`. On a machine with the records of more than one organization it always does, and names the organization too, as in `In project website of the organization acme:`. The server follows the same order, with the project of the call first, and names the project in each answer of a write, in `project`, or in `label` when `create_project` made it; only the one of `sync_records` names none. Once the server finds the project of a call that names none, the session keeps that project, also when the call is then refused for another reason, or when you set another default or create another project. Until then, each refusal for lack of a project makes it look at the default again, as does a project that it creates.
 
 `-A` shows every project of the organization, whatever their repositories, whatever the default: `xp backlog` in one table, and `xp search` and the lists of iterations, items, stories, spikes, bugs, criteria and documents as they are, with the project in the first column, or beside each item in the criteria. `xp list projects` needs no flag, for it has them all. JSON and YAML have in `projects` what each project answers alone. It goes neither with the number of an iteration nor with `--only`, and a command that writes refuses it.
 

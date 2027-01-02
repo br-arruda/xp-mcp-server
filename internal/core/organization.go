@@ -48,8 +48,12 @@ func (w Workspace) refuseWithoutOrganization(here []string) error {
 	if len(here) > 0 {
 		has = "this machine has the records of " + quoted(here)
 	}
+	why := w.whyNoIdentity()
+	if w.byDefault.err != nil {
+		why = w.byDefault.err.Error()
+	}
 	return NoOrganization{ArgumentError{
-		Before:   w.outside.Error() + ", and nothing else says the organization whose records to use: give ",
+		Before:   why + ", and nothing else says the organization whose records to use: give ",
 		Argument: "organization",
 		After: fmt.Sprintf(", or set the variable %s, or be in a repository whose origin names it, or write default-organization in %s; %s",
 			organizationVariable, config.File(home), has),

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"strings"
 )
 
@@ -48,6 +49,15 @@ func parseOrigin(origin string) (Repository, error) {
 		Organization: strings.Join(segments[:last], "/"),
 		Name:         segments[last],
 	}, nil
+}
+
+// isFolder tells an address as git does: it is of another machine only as a URL, or with a colon before the first slash.
+func isFolder(origin string) bool {
+	if scheme, _, isURL := strings.Cut(origin, "://"); isURL {
+		return scheme == "file"
+	}
+	beforeSlash, _, _ := strings.Cut(origin, "/")
+	return origin != "" && (filepath.VolumeName(origin) != "" || !strings.Contains(beforeSlash, ":"))
 }
 
 func splitOrigin(origin string) (host, path string, err error) {

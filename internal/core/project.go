@@ -36,32 +36,64 @@ func refuseLabel(label string) error {
 
 // RefuseNewProject is for before the programs are confirmed, so that nothing is kept for a project that would be
 // refused. Without a git that can be used yet, the repository is left for later.
-func RefuseNewProject(workingDir, organization, label string) error {
-	if err := refuseLabel(label); err != nil {
+func RefuseNewProject(workingDir, organization string, request NewProject) error {
+	if err := refuseLabel(request.Label); err != nil {
 		return err
 	}
-	if err := RefuseRecordsOfBefore(); err != nil {
+	read, err := readConfig()
+	if err != nil {
+		return err
+	}
+	if err := read.RefuseRecordsOfBefore(); err != nil {
 		return err
 	}
 	git, err := FindProgram("git")
 	if err != nil || git.Err() != nil {
 		return err
 	}
-	here, err := findCheckout(workingDir)
+	here, err := findFolder(workingDir)
 	if err != nil {
 		return err
 	}
-	w := Workspace{repository: here.repository, byDefault: readDefault(here)}
+	w := Workspace{repository: here.repository, outside: here.outside, unnamed: here.unnamed, byDefault: readDefault(here), config: read}
 	if w.organization, err = w.findOrganization(organization); err != nil {
 		return err
 	}
-	return w.refuseCheckoutOfAnother()
+	return w.refusePlace(request)
+}
+
+// NotConfirmed refuses a project whose documents would be in no repository of code, when nobody said that they are to be in none.
+type NotConfirmed struct {
+	error
+	Folder string
+}
+
+func (n NotConfirmed) Unwrap() error { return n.error }
+
+// refusePlace is of where the project would be created.
+func (w Workspace) refusePlace(request NewProject) error {
+	const argument = "no_repository"
+	if request.NoRepository {
+		return nil
+	}
+	if w.outside == nil || w.config.CreateWithoutRepository {
+		return w.refuseCheckoutOfAnother()
+	}
+	home, err := userhome.Folder()
+	if err != nil {
+		return err
+	}
+	return NotConfirmed{ArgumentError{
+		Before: w.outside.Error() + ", so the documents of the project would live among the records, and not in a repository of code, and nothing was created; " +
+			"to have them in a repository, with or without a remote, run git init there first; to have them among the records, ask the person, and only with their yes give ",
+		Argument: argument, After: ", or write create-without-repository = true in " + config.File(home) + ", which says yes for every project of this machine",
+	}, w.byDefault.folder}
 }
 
 // A project created from the checkout of another organization would not be found again from there.
 func (w Workspace) refuseCheckoutOfAnother() error {
 	of := w.repository.Organization
-	if w.organization == of {
+	if !w.hasIdentity() || w.organization == of {
 		return nil
 	}
 	return ArgumentError{
@@ -75,6 +107,8 @@ type NewProject struct {
 	Label string
 	// The repository is not the one of the same name whose records are here under another host.
 	Separate bool
+	// The documents are to be among the records, and in no repository of code, also where there is one.
+	NoRepository bool
 }
 
 func (w Workspace) CreateProject(request NewProject) (Project, error) {
@@ -85,10 +119,7 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 	if w.organization == "" {
 		return Project{}, errNotOpened
 	}
-	if w.outside != nil {
-		return Project{}, w.outside
-	}
-	if err := w.refuseCheckoutOfAnother(); err != nil {
+	if err := w.refusePlace(request); err != nil {
 		return Project{}, err
 	}
 	// Another host may have created it, with settings that a new one would not have, or another project of this organization,
@@ -102,9 +133,10 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 	w.keep(out)
 	var isKept bool
 	var err error
-	if request.Separate {
+	switch {
+	case request.Separate:
 		err = w.forgetSecondBacklogs()
-	} else {
+	case !request.NoRepository:
 		isKept, err = w.refuseSecondBacklog(label)
 	}
 	if err != nil {
@@ -114,8 +146,19 @@ func (w Workspace) CreateProject(request NewProject) (Project, error) {
 		if isProject(tree, label) {
 			return gitstore.Change{}, w.refuseLabelTaken(readWithItems(tree, label))
 		}
-		file, err := records.NewProject(label, w.identity())
-		return gitstore.Change{Message: label + ": created", Files: []records.File{file}}, err
+		repository := ""
+		var storage map[string]records.Destination
+		switch {
+		case request.NoRepository || w.outside != nil:
+			storage = storedLocally()
+		case w.hasIdentity():
+			repository = w.identity()
+		}
+		file, err := records.NewProject(label, repository, storage)
+		// A document of the project among the records may have the name and the depth of the settings of a project of before,
+		// and would be taken for them in records that do not say their model.
+		model := records.ModelMark{Version: records.LastModel, Release: release}
+		return gitstore.Change{Message: label + ": created", Files: []records.File{file}, Model: model}, err
 	}, func(fs.FS) error { return nil })
 	if err != nil && isKept {
 		err = errors.Join(err, w.store().Told(gitstore.Notices{MayBeSecond: []string{w.name() + "/" + label}}))
@@ -219,15 +262,22 @@ type OfAnotherRepository struct{ error }
 func (o OfAnotherRepository) Unwrap() error { return o.error }
 
 func (w Workspace) refuseLabelTaken(project records.Project) error {
-	if w.belongs(project) {
+	isDefault := w.byDefault.err == nil && w.byDefault.names(w.organization, project.Label)
+	if w.belongs(project) || isDefault && project.Settings.Repository == "" {
 		return nil
 	}
 	touches := "no repository"
 	if all := project.Repositories(); len(all) > 0 {
 		touches = strings.Join(all, ", ")
 	}
-	return OfAnotherRepository{fmt.Errorf("there is already a project %q, of %s, and not of %s; a label is of one project in its organization, so give another",
-		project.Label, touches, w.identity())}
+	if w.hasIdentity() {
+		touches += ", and not of " + w.identity()
+	}
+	refusal := fmt.Sprintf("there is already a project %q, of %s; a label is of one project in its organization, so give another", project.Label, touches)
+	if project.Settings.Repository == "" {
+		refusal += ", or run xp use " + project.Label + " if it is the one of this folder"
+	}
+	return OfAnotherRepository{errors.New(refusal)}
 }
 
 // refuseHost lets the other repositories pass, but for one that may be this one under another host: two backlogs of one repository
@@ -240,7 +290,7 @@ func (w Workspace) refuseHost(project records.Project) error {
 }
 
 func (w Workspace) belongs(project records.Project) bool {
-	return w.isInRepository() && slices.Contains(project.Repositories(), w.identity())
+	return w.hasIdentity() && slices.Contains(project.Repositories(), w.identity())
 }
 
 func labelsOf(projects []records.Project, are func(records.Project) bool) (labels []string) {
@@ -277,7 +327,7 @@ func (w Workspace) chooseProject(label string) (string, error) {
 	}
 }
 
-// OrUse ends the refusals of a command that names no project, where a folder can have a default.
+// OrUse ends the refusals of a command that names no project.
 const OrUse = ", or set the one of this folder with xp use <project>"
 
 type noProject struct{ error }
@@ -285,11 +335,10 @@ type noProject struct{ error }
 func (n noProject) Unwrap() error { return n.error }
 
 func (w Workspace) refuseWithoutProject(others []records.Project) error {
-	none, use, create := "there is no project of this repository", OrUse, "create one"
-	if w.outside != nil {
-		use = ""
-		create += " in the checkout of its repository"
-		none = w.outside.Error() + ", so it tells no project"
+	const create = "create one"
+	none := "there is no project of this repository"
+	if !w.hasIdentity() {
+		none = w.whyNoIdentity() + ", so it tells no project"
 	}
 	none += fmt.Sprintf(" in the records of the organization %q, which are in %s; ", w.organization, w.pathOf(""))
 	named := labelsOf(others, func(project records.Project) bool { return !w.isUnderAnotherHost(project) })
@@ -299,7 +348,7 @@ func (w Workspace) refuseWithoutProject(others []records.Project) error {
 	case slices.ContainsFunc(others, w.isUnderAnotherHost):
 		return w.refuseUnderAnotherHost(others)
 	case len(named) > 0:
-		return NotChosen{noProject{ArgumentError{Before: none + "give ", Argument: "project", After: ", with one of " + quoted(named) + use + ", or " + create}}}
+		return NotChosen{noProject{ArgumentError{Before: none + "give ", Argument: "project", After: ", with one of " + quoted(named) + OrUse + ", or " + create}}}
 	case w.place().Remote == "":
 		home, err := userhome.Folder()
 		if err != nil {
@@ -312,6 +361,9 @@ func (w Workspace) refuseWithoutProject(others []records.Project) error {
 }
 
 func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
+	if !w.hasIdentity() {
+		return false, nil
+	}
 	projects, err := w.projects("")
 	if err != nil {
 		return false, err
@@ -328,7 +380,7 @@ func (w Workspace) refuseSecondBacklog(label string) (isKept bool, err error) {
 }
 
 func (w Workspace) isUnderAnotherHost(project records.Project) bool {
-	return w.isInRepository() && !w.belongs(project) && w.underAnotherHost(project) != ""
+	return w.hasIdentity() && !w.belongs(project) && w.underAnotherHost(project) != ""
 }
 
 // underAnotherHost answers the repository of the project that has the name of this one, whatever its host.

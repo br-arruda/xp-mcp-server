@@ -84,6 +84,16 @@ remote = "git@example.com:beta/records.git"
 	}
 }
 
+func TestAProjectWithNoRepositoryIsConfirmedForTheHostOnlyByItsKey(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	for content, want := range map[string]bool{"": false, "create-without-repository = false\n": false, "create-without-repository = true\n": true} {
+		writeConfig(t, filepath.Join(home, ".config"), content)
+		if got := read(t, home).CreateWithoutRepository; got != want {
+			t.Errorf("CreateWithoutRepository of %q = %v, want %v", content, got, want)
+		}
+	}
+}
+
 func TestTheOrganizationsOfAHostAreTheRepositoriesInTheFolderOfTheRecords(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	if names, err := read(t, home).Organizations(); err != nil || names != nil {
@@ -120,8 +130,8 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"a key twice":                     {"folder = \"/a\"\nfolder = \"/b\"\n", ":2: ", `folder = "~/records"`},
 		"unknown key":                     {"\nfolders = \"/a\"\n", `:2: the key "folders" is unknown`, `folder = "~/records"`},
 		"unknown key of an organization":  {"[organizations.acme]\nfolder = \"/a\"\n", `:2: the key "organizations.acme.folder" is unknown`, `[organizations.acme]`},
-		"the one remote of before":        {"remote = \"/b\"\n", `:1: the key "remote" is unknown`, "scripts/passage.nu"},
-		"the table of projects of before": {"[projects.\"acme/repo/sample\"]\n", `:1: the key "projects`, "scripts/passage.nu"},
+		"the one remote of before":        {"remote = \"/b\"\n", `:1: the key "remote" is unknown`, "the scripts of the release v0.27.0 of xp"},
+		"the table of projects of before": {"[projects.\"acme/repo/sample\"]\n", `:1: the key "projects`, "the scripts of the release v0.27.0 of xp"},
 		"a number for a folder":           {"folder = 3\n", ":1: ", `folder = "~/records"`},
 		"a relative folder":               {"\nfolder = \"records\"\n", `:2: the folder "records" is relative`, wholePath},
 		"the folder of another person":    {"folder = \"~other/records\"\n", `:1: the folder "~other/records" is relative`, wholePath},
@@ -132,6 +142,8 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"a name with a space at an end":   {"[organizations.'acme ']\n", ": the table [organizations]: ", notAName},
 		"a name that leads out":           {"[organizations.'../acme']\n", ": the table [organizations]: ", notAName},
 		"a name with the other slash":     {"[organizations.'acme\\team']\n", ": the table [organizations]: ", notAName},
+		"a text for a yes":                {"\ncreate-without-repository = \"yes\"\n", ":2: the value of \"create-without-repository\" is not of the kind it takes; write it as in:", "create-without-repository = true"},
+		"a text for an accepted folder":   {"[hooks]\n\"/a\" = \"yes\"\n", ":2: the value of \"hooks." + gittest.Drive() + "/a\" is not of the kind it takes; write it as in:", "[hooks]"},
 		"a default that is no name":       {"default-organization = \"/acme\"\n", ": default-organization: ", notAName},
 	} {
 		t.Run(name, func(t *testing.T) {

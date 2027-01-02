@@ -33,7 +33,6 @@ func TestTheFirstWriteRaisesTheRecordsToTheModelOfThisXPInItsCommit(t *testing.T
 	t.Cleanup(func() { core.SetRelease("") })
 	workspace := newWorkspace(t)
 	createProject(t, workspace, "sample")
-	createIteration(t, workspace, "First")
 	if got := modelHere(t); got != "6\nxp 0.9.0\n" || !lastCommitHas(t, records.ModelFile) {
 		t.Errorf("the model = %q, want 6 from the first write, in its commit", got)
 	}
@@ -76,7 +75,7 @@ func TestRecordsOfAModelOfBeforeAreRefusedForEveryReadAndWrite(t *testing.T) {
 		"CreateIteration()": func() error { _, err := workspace.CreateIteration(core.NewIteration{Title: "a"}); return err },
 	} {
 		for range 2 {
-			checkRefused(t, name, act(), "the records in "+repository()+" are of model 5, which this xp does not read", "scripts/passage.nu")
+			checkRefused(t, name, act(), "the records in "+repository()+" are of model 5, which this xp does not read", "the scripts of the release v0.27.0 of xp")
 		}
 	}
 
