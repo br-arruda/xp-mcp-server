@@ -57,7 +57,10 @@ func (w Workspace) ReadDocuments(label, name string) (Documents, error) {
 	if err != nil {
 		return Documents{}, err
 	}
-	if elsewhere != "" {
+	isInCode := slices.ContainsFunc(places, func(place Destination) bool {
+		return place.Artifact != spikesArtifact && place.Storage == storageRepository
+	})
+	if elsewhere != "" || !isInCode {
 		found.Folder, found.Branch = w.pathOf(found.Project), "none, among the records"
 	} else if found.Folder, found.Branch, err = checkoutAt(w.workingDir); err != nil {
 		return Documents{}, err

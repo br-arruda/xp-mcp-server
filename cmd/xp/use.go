@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/br-arruda/xp-mcp-server/internal/core"
@@ -34,12 +35,12 @@ func useProject(args []string, stdout io.Writer) error {
 	if flags.NArg() == 1 && flags.Arg(0) == "" {
 		return invalidValue{"the label of the project is empty; leave it out to see which one a command here is of"}
 	}
-	workspace, err := openWorkspace()
-	if err != nil {
-		return err
-	}
 	if *isCleared {
-		cleared, had, err := workspace.ClearDefault()
+		workingDir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		cleared, had, err := core.ClearDefault(workingDir)
 		if err != nil {
 			return err
 		}
@@ -48,6 +49,10 @@ func useProject(args []string, stdout io.Writer) error {
 			says = "%s has no default project any more.\n"
 		}
 		return writeRecord(stdout, *output, cleared, printf(stdout, says, cleared.Folder))
+	}
+	workspace, err := openWorkspace()
+	if err != nil {
+		return err
 	}
 	if flags.NArg() == 0 {
 		used, err := workspace.ReadUsedProject()

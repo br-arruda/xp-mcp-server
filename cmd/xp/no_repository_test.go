@@ -88,3 +88,21 @@ func TestTheKeyOfTheConfigurationAnswersForThePerson(t *testing.T) {
 		t.Errorf("with the key, xp showed %q, want the project and no question about its repository", seen)
 	}
 }
+
+func TestTheDefaultOfAFolderThatBecameARepositoryIsTakenAwayAsTheRefusalSays(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	folder := t.TempDir()
+	for _, organization := range []string{"acme", "beta"} {
+		if _, stderr, status := runXP(t, folder, "create", "project", "-o", organization, "--no-repository", "notes"); status != 0 {
+			t.Fatalf("xp create project in %s: error output %q, exit status %d", organization, stderr, status)
+		}
+	}
+	gittest.Git(t, folder, "init", "--quiet")
+
+	if _, stderr, status := runXP(t, folder, "backlog"); status != 1 || !strings.Contains(stderr, "xp use --clear") {
+		t.Errorf("xp backlog: error output %q, exit status %d; want the default refused, and how to take it away", stderr, status)
+	}
+	if said := mustRun(t, folder, "use", "--clear"); !strings.Contains(said, "has no default project any more") {
+		t.Errorf("xp use --clear printed %q, want the default taken away", said)
+	}
+}

@@ -73,7 +73,10 @@ func (n NotConfirmed) Unwrap() error { return n.error }
 // refusePlace is of where the project would be created.
 func (w Workspace) refusePlace(request NewProject) error {
 	const argument = "no_repository"
-	if w.outside == nil || request.NoRepository || w.config.CreateWithoutRepository {
+	if request.NoRepository {
+		return nil
+	}
+	if w.outside == nil || w.config.CreateWithoutRepository {
 		return w.refuseCheckoutOfAnother()
 	}
 	home, err := userhome.Folder()

@@ -163,14 +163,14 @@ func underAnotherHost(t *testing.T, host string) (checkout string) {
 	checkout = gittest.NewCheckout(t, origin)
 	workspace := openWorkspace(t, checkout)
 	createProject(t, workspace, "feature-a")
-	clearDefault(t, workspace)
+	clearDefault(t, checkout)
 	gittest.Git(t, checkout, "remote", "set-url", "origin", "git@"+host+":acme/repo.git")
 	return checkout
 }
 
-func clearDefault(t *testing.T, workspace core.Workspace) {
+func clearDefault(t *testing.T, folder string) {
 	t.Helper()
-	if _, _, err := workspace.ClearDefault(); err != nil {
+	if _, _, err := core.ClearDefault(folder); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -224,7 +224,7 @@ func TestAProjectBesideRecordsUnderAnotherHostIsCreatedOnlyAsOneOfASeparateRepos
 		t.Errorf("ReadBacklog() = %+v, want the one of feature-b", backlog)
 	}
 	createProject(t, workspace, "feature-c")
-	clearDefault(t, workspace)
+	clearDefault(t, checkout)
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
 	if backlog := readBacklog(t, openWorkspace(t, checkout)); backlog.Project != "feature-a" {
 		t.Errorf("ReadBacklog() from the first repository = %+v, want the one of feature-a", backlog)

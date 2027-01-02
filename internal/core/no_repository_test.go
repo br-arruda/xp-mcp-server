@@ -80,8 +80,8 @@ func TestInsideAGitRepositoryOnlyWhoAsksHasTheDocumentsAmongTheRecords(t *testin
 			checkUsed(t, checkout, "notes")
 			writeIn(t, pathOf("notes"), "docs/project.md", "# Notes\n")
 			writeIn(t, checkout, "docs/project.md", "# Web\n")
-			if read := readDocuments(t, openWorkspace(t, checkout), "project"); len(read.Documents) != 1 || read.Documents[0].Title != "Notes" {
-				t.Errorf("ReadDocuments(project) = %+v, want the one among the records", read)
+			if read := readDocuments(t, openWorkspace(t, checkout), "project"); len(read.Documents) != 1 || read.Documents[0].Title != "Notes" || read.Folder != pathOf("notes") || read.Branch != "none, among the records" {
+				t.Errorf("ReadDocuments(project) = %+v, want the one among the records, and no checkout", read)
 			}
 		})
 	}
@@ -146,7 +146,7 @@ func TestAFolderInNoRepositoryHasADefaultOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkUsed(t, other, "notes")
-	cleared, had, err := openOf(t, first, "").ClearDefault()
+	cleared, had, err := core.ClearDefault(first)
 	if err != nil || !had || cleared.Folder == "" {
 		t.Errorf("ClearDefault() = %+v, %v, %v, want the default taken away", cleared, had, err)
 	}
@@ -179,6 +179,28 @@ func TestWhereNothingElseTellsTheOrganizationTheRefusalSaysWhatTheDefaultWas(t *
 	gittest.Git(t, folder, "init", "--quiet")
 
 	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(folder, "")), `"notes" of the organization "acme", was not set for the checkout`, "nothing else says the organization")
+
+	if _, had, err := core.ClearDefault(folder); err != nil || !had {
+		t.Errorf("ClearDefault() = %v, %v, want the default that the refusal speaks of taken away", had, err)
+	}
+	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(folder, "")), `has no remote named "origin", and nothing else says the organization`)
+}
+
+func TestAProjectWithNoRepositoryIsCreatedAlsoInTheCheckoutOfAnotherOrganization(t *testing.T) {
+	checkout := ofTwoOrganizations(t)
+	checkRefused(t, "CreateProject()", errorOf(openOf(t, checkout, "beta").CreateProject(core.NewProject{Label: "notes"})), `this checkout is of the organization "acme", and not of "beta"`)
+
+	if err := core.RefuseNewProject(checkout, "beta", withNoRepository); err != nil {
+		t.Errorf("RefuseNewProject() = %v, want it taken", err)
+	}
+	if _, err := openOf(t, checkout, "beta").CreateProject(withNoRepository); err != nil {
+		t.Fatal(err)
+	}
+
+	checkUsed(t, checkout, "notes")
+	if settings := readSettings(t, openOf(t, checkout, "")); settings.Project != "notes" {
+		t.Errorf("the settings with nothing named are of %q, want the default of the folder before the origin", settings.Project)
+	}
 }
 
 func TestALabelIsTakenAgainOnlyInTheFolderWhoseDefaultItIs(t *testing.T) {

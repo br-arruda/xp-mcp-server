@@ -48,7 +48,7 @@ func createProject(args []string, stdout io.Writer) error {
 	err := parse(flags, args, "<label>")
 	var asked help
 	if errors.As(err, &asked) {
-		asked.note = "Its documents live in the repository of this checkout, and it becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created. " +
+		asked.note = "Its documents live in the repository of this checkout, and it becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created without --no-repository. " +
 			"A git repository is enough, with or without a remote; the organization is the one of --organization, or else the one of the variable XP_ORGANIZATION, the default of the folder, the origin, the default-organization of config.toml, or the only one whose records this machine has. " +
 			"With --no-repository the documents live among the records. Outside any git repository there is no other place, and xp asks whether that is so, unless --no-repository, or create-without-repository = true in config.toml, says yes. " +
 			"A label cannot be a word of the command line; the refusal lists them."

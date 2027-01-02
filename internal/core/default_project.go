@@ -294,16 +294,25 @@ func (w Workspace) keepDefault(label string) error {
 	return w.byDefault.keep()
 }
 
-// ClearDefault reads nothing of the default, so that it works also for one that is refused.
-func (w Workspace) ClearDefault() (UsedProject, bool, error) {
-	file, err := fileOfDefault(w.byDefault.folder)
+// ClearDefault reads nothing of the default and asks for no organization, so that it works also for a default that is
+// refused, and where nothing else says the organization.
+func ClearDefault(workingDir string) (UsedProject, bool, error) {
+	// The git that finds the repository is a program that the person confirmed.
+	if _, err := readConfig(); err != nil {
+		return UsedProject{}, false, err
+	}
+	here, err := findFolder(workingDir)
+	if err != nil {
+		return UsedProject{}, false, err
+	}
+	file, err := fileOfDefault(here.folder)
 	if err == nil {
 		err = inuse.Remove(file, nil)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return UsedProject{Folder: w.byDefault.folder}, false, nil
+		return UsedProject{Folder: here.folder}, false, nil
 	}
-	return UsedProject{Folder: w.byDefault.folder}, err == nil, err
+	return UsedProject{Folder: here.folder}, err == nil, err
 }
 
 // OrganizationToTell answers the organization where the machine has the records of others too.

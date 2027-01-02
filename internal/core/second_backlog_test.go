@@ -128,7 +128,7 @@ func TestAProjectCreatedBeforeASeparateOneOnTheSameMachineIsNotToldOfIt(t *testi
 		t.Fatal(err)
 	}
 	gittest.Git(t, checkout, "remote", "set-url", "origin", origin)
-	clearDefault(t, openWorkspace(t, checkout))
+	clearDefault(t, checkout)
 	first := openWorkspace(t, checkout)
 
 	readBacklog(t, first)

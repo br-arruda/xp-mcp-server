@@ -210,7 +210,7 @@ func TestAnOriginThatIsAFolderOfTheMachineGivesTheCheckoutNoName(t *testing.T) {
 				t.Errorf("FindRepository() = %+v, %v, want one with no name", got, err)
 			}
 			checkDocumentsAreHere(t, checkout)
-			clearDefault(t, openOf(t, checkout, "acme"))
+			clearDefault(t, checkout)
 			checkRefused(t, "ReadBacklog()", errorOf(openOf(t, checkout, "acme").ReadBacklog("")), `the remote "origin" of the git repository at `, "is a folder of this machine, so it tells no project")
 			if _, err := openOf(t, checkout, "acme").UseProject("notes"); err != nil {
 				t.Fatal(err)
