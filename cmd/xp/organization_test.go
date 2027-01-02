@@ -88,8 +88,8 @@ func TestTheRefusalForLackOfAProjectSaysWhatTheCommandTakes(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(gittest.Home(), ".local/share/xp/beta")); err != nil {
 		t.Fatal(err)
 	}
-	check(t.TempDir(), "give --project"+ofAcme, "backlog")
-	check(t.TempDir(), "give --project to each command"+ofAcme, "use")
+	check(t.TempDir(), "give --project"+orUse, "backlog")
+	check(t.TempDir(), "run xp use <project>"+ofAcme, "use")
 }
 
 func TestTheOrganizationIsGivenOnce(t *testing.T) {

@@ -31,14 +31,6 @@ type NoRepository struct{ folder string }
 
 func (n NoRepository) Error() string { return n.folder + " is not inside a git repository" }
 
-// sayOneIsEnough is for who asked for what only a git repository can have.
-func sayOneIsEnough(err error) error {
-	if _, isOutside := errors.AsType[NoRepository](err); !isOutside {
-		return err
-	}
-	return fmt.Errorf("%w; run git init there first: a git repository is enough, with or without a remote", err)
-}
-
 func FindRepository(workingDir string) (Repository, error) {
 	found, err := findCheckout(workingDir)
 	return found.repository, err
@@ -49,6 +41,19 @@ type checkout struct {
 	gitDir string
 	// With no origin it has no name.
 	repository Repository
+	// Why the folder is no checkout, when findFolder answered one that is not.
+	outside error
+}
+
+// findFolder answers also a folder in no git repository, which has a default of its own. Its links are followed, as git
+// does, so that it is the same folder once a repository is there.
+func findFolder(workingDir string) (checkout, error) {
+	found, err := findCheckout(workingDir)
+	if _, isOutside := errors.AsType[NoRepository](err); !isOutside {
+		return found, err
+	}
+	folder, failed := filepath.EvalSymlinks(workingDir)
+	return checkout{folder: folder, outside: err}, failed
 }
 
 func findCheckout(workingDir string) (checkout, error) {

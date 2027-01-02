@@ -21,7 +21,7 @@ func TestCreatingAProjectCreatesTheRepositoryUnderHomeAndItsFile(t *testing.T) {
 	if want := (core.Project{Label: "feature-a", Path: pathOf("feature-a"), DefaultOf: project.DefaultOf}); err != nil || project != want {
 		t.Errorf("CreateProject() = %+v, %v, want %+v", project, err, want)
 	}
-	want := map[string]string{"projects/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n"}
+	want := map[string]string{"projects/feature-a/project.md": "---\nrepository: example.com/acme/repo\n---\n", "xp-model": "6\n"}
 	checkSameFiles(t, want)
 	if log := lastCommits(t, "9"); log != "feature-a: created\nThe .gitignore of the records: secrets and generated files stay out\n" {
 		t.Errorf("log = %q, want the creation after the .gitignore", log)

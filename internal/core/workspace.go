@@ -37,16 +37,11 @@ func OpenWorkspace(workingDir, organization string) (Workspace, error) {
 	if _, err := readConfig(); err != nil {
 		return Workspace{}, err
 	}
-	w := Workspace{workingDir: workingDir}
-	found, err := findCheckout(workingDir)
-	if _, isOutside := errors.AsType[NoRepository](err); isOutside {
-		w.outside = err
-	} else if err != nil {
+	found, err := findFolder(workingDir)
+	if err != nil {
 		return Workspace{}, err
-	} else {
-		w.repository, w.byDefault = found.repository, readDefault(found)
 	}
-	return w.Again(organization)
+	return Workspace{workingDir: workingDir, repository: found.repository, outside: found.outside, byDefault: readDefault(found)}.Again(organization)
 }
 
 // Again opens the same workspace: it reads the configuration as it is now, so who holds it for long calls this

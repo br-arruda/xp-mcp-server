@@ -63,8 +63,14 @@ type NewBug struct {
 
 type given struct{ name, text string }
 
-func NewProject(label, repository string) (File, error) {
-	return Project{Label: label}.create(ProjectPath(label), "", []given{{"repository", repository}})
+func NewProject(label, repository string, storage map[string]Destination) (File, error) {
+	project := Project{Label: label}
+	file, err := project.create(ProjectPath(label), "", []given{{"repository", repository}})
+	if err != nil || len(storage) == 0 {
+		return file, err
+	}
+	file.Content, err = project.Change(file.Path, file.Content, SetField("storage", storage))
+	return file, err
 }
 
 func (p Project) NewIteration(asked NewIteration) (File, error) {

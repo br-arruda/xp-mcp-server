@@ -62,9 +62,9 @@ func TestInACheckoutWithNoOriginTheOrganizationIsTheOneThatTheMachineTells(t *te
 	const says = `has no remote named "origin", and nothing else says the organization`
 
 	checkRefused(t, "OpenWorkspace()", errorOf(core.OpenWorkspace(checkout, "")), says, `"acme", "beta"`)
-	checkRefused(t, "RefuseNewProject(notes)", core.RefuseNewProject(checkout, "", "notes"), says)
+	checkRefused(t, "RefuseNewProject(notes)", core.RefuseNewProject(checkout, "", core.NewProject{Label: "notes"}), says)
 	configure(t, "default-organization = \"beta\"\n")
-	if err := core.RefuseNewProject(checkout, "", "notes"); err != nil {
+	if err := core.RefuseNewProject(checkout, "", core.NewProject{Label: "notes"}); err != nil {
 		t.Errorf("RefuseNewProject(notes) = %v, want it taken, for beta", err)
 	}
 	createProject(t, openWorkspace(t, checkout), "notes")
@@ -175,14 +175,4 @@ func TestAnOriginAddedLaterAsksForTheProjectAgainAndThenNamesTheRepositoryOfTheW
 	if !slices.Equal(started.Repositories, []string{here}) {
 		t.Errorf("the repositories are %v, want the one of the origin", started.Repositories)
 	}
-}
-
-func TestOutsideAGitRepositoryTheRefusalSaysThatOneIsEnough(t *testing.T) {
-	gittest.IsolateFromTheUser(t)
-	outside := t.TempDir()
-	const says = "a git repository is enough, with or without a remote"
-
-	checkRefused(t, "RefuseNewProject()", core.RefuseNewProject(outside, "acme", "notes"), "is not inside a git repository", says)
-	checkRefused(t, "CreateProject()", errorOf(openOf(t, outside, "acme").CreateProject(core.NewProject{Label: "notes"})), "is not inside a git repository", says)
-	checkRefused(t, "UseProject()", errorOf(openOf(t, outside, "acme").UseProject("notes")), "is not inside a git repository", says)
 }

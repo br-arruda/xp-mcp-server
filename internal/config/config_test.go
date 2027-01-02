@@ -84,6 +84,16 @@ remote = "git@example.com:beta/records.git"
 	}
 }
 
+func TestAProjectWithNoRepositoryIsConfirmedForTheHostOnlyByItsKey(t *testing.T) {
+	home := gittest.IsolateOnANewHost(t)
+	for content, want := range map[string]bool{"": false, "create-without-repository = false\n": false, "create-without-repository = true\n": true} {
+		writeConfig(t, filepath.Join(home, ".config"), content)
+		if got := read(t, home).CreateWithoutRepository; got != want {
+			t.Errorf("CreateWithoutRepository of %q = %v, want %v", content, got, want)
+		}
+	}
+}
+
 func TestTheOrganizationsOfAHostAreTheRepositoriesInTheFolderOfTheRecords(t *testing.T) {
 	home := gittest.IsolateOnANewHost(t)
 	if names, err := read(t, home).Organizations(); err != nil || names != nil {
@@ -132,6 +142,7 @@ func TestABrokenFileIsRefusedWithItsPathTheLineAndWhatToWrite(t *testing.T) {
 		"a name with a space at an end":   {"[organizations.'acme ']\n", ": the table [organizations]: ", notAName},
 		"a name that leads out":           {"[organizations.'../acme']\n", ": the table [organizations]: ", notAName},
 		"a name with the other slash":     {"[organizations.'acme\\team']\n", ": the table [organizations]: ", notAName},
+		"a text for a yes":                {"\ncreate-without-repository = \"yes\"\n", ":2: ", "create-without-repository = true"},
 		"a default that is no name":       {"default-organization = \"/acme\"\n", ": default-organization: ", notAName},
 	} {
 		t.Run(name, func(t *testing.T) {

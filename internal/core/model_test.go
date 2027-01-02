@@ -33,7 +33,6 @@ func TestTheFirstWriteRaisesTheRecordsToTheModelOfThisXPInItsCommit(t *testing.T
 	t.Cleanup(func() { core.SetRelease("") })
 	workspace := newWorkspace(t)
 	createProject(t, workspace, "sample")
-	createIteration(t, workspace, "First")
 	if got := modelHere(t); got != "6\nxp 0.9.0\n" || !lastCommitHas(t, records.ModelFile) {
 		t.Errorf("the model = %q, want 6 from the first write, in its commit", got)
 	}

@@ -77,9 +77,10 @@ func TestAProjectStartsInARepositoryWithNoRemoteAndGoesOnAfterItGetsOne(t *testi
 
 func TestAfterGitInitTheSameServerCreatesTheProject(t *testing.T) {
 	gittest.IsolateFromTheUser(t)
+	t.Setenv("XP_ORGANIZATION", "acme")
 	folder := t.TempDir()
 	session := connect(t, folder)
-	arguments := map[string]any{"label": "notes", "organization": "acme"}
+	arguments := map[string]any{"label": "notes"}
 	if message := callToolError(t, session, "create_project", arguments); !strings.Contains(message, "run git init there first") {
 		t.Errorf("create_project outside a repository said %q, want what to run", message)
 	}
@@ -90,5 +91,47 @@ func TestAfterGitInitTheSameServerCreatesTheProject(t *testing.T) {
 	callTool(t, session, "create_project", arguments, &project)
 	if project.Label != "notes" {
 		t.Errorf("create_project answered %+v, want notes", project)
+	}
+}
+
+func TestAProjectWithNoRepositoryIsCreatedWithTheYesOfThePersonAndHasItsDocumentsAmongTheRecords(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	folder, other := t.TempDir(), t.TempDir()
+	session := connect(t, folder)
+	arguments := map[string]any{"label": "notes", "organization": "acme"}
+	if message := callToolError(t, session, "create_project", arguments); !strings.Contains(message, "ask the person") || !strings.Contains(message, "no_repository") {
+		t.Errorf("create_project with no yes said %q, want it to have the person asked", message)
+	}
+
+	arguments["no_repository"] = true
+	callTool(t, session, "create_project", arguments, &core.Project{})
+	startIterationWithAStory(t, session)
+	var settings core.Settings
+	callTool(t, session, "read_settings", map[string]any{}, &settings)
+	for _, place := range settings.Storage {
+		if place.Storage != "local" {
+			t.Errorf("read_settings answered %+v, want it among the records", place)
+		}
+	}
+	gittest.WriteFile(t, filepath.Join(settings.Records, "docs", "project.md"), "# Notes\n")
+	workspace, err := core.OpenWorkspace(other, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := workspace.UseProject("notes"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, each := range []*mcp.ClientSession{session, connect(t, other)} {
+		var read core.Documents
+		callTool(t, each, "read_documents", map[string]any{"name": "project_document"}, &read)
+		if len(read.Documents) != 1 || read.Documents[0].Text != "# Notes\n" {
+			t.Errorf("read_documents answered %+v, want the one among the records", read)
+		}
+	}
+	var started core.Item
+	callTool(t, session, "change_item_status", map[string]any{"number": 1, "version": readItem(t, session, 1).Version, "status": "in_progress"}, &started)
+	if len(started.Repositories) != 0 || started.Warning != "" {
+		t.Errorf("the story that started is %+v, want no repository and no warning", started)
 	}
 }

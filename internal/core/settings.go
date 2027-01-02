@@ -126,7 +126,7 @@ func (w Workspace) FoldersOfDecisions() []string {
 	var folders []string
 	for _, project := range w.projectsNow() {
 		areHere := w.whyNoDocumentsOf(project) == ""
-		if !areHere && !w.belongs(project) {
+		if !areHere && !w.belongs(project) && !w.isOfNoCheckout(project) {
 			continue
 		}
 		for _, destination := range destinationsOf(project) {
@@ -172,6 +172,17 @@ func (w Workspace) answerSettings(project records.Project) (Settings, error) {
 
 func (w Workspace) problemsOfSettings(project records.Project) []string {
 	return w.problems(concerning(project.Problems, func(file string) bool { return file == project.Path }))
+}
+
+// storedLocally is for a project that is wholly among the records.
+func storedLocally() map[string]records.Destination {
+	storage := map[string]records.Destination{}
+	for _, destination := range defaultStorage {
+		if destination.Storage == storageRepository {
+			storage[destination.Artifact] = records.Destination{Storage: storageLocal, Path: destination.Path}
+		}
+	}
+	return storage
 }
 
 func destinationsOf(project records.Project) []Destination {
