@@ -75,7 +75,7 @@ func TestRecordsOfALaterModelAreReadWithAWarningAndEveryCommandThatWritesIsRefus
 func TestRecordsOfAModelOfBeforeAreRefusedByEveryCommandThatReadsOrWritesThem(t *testing.T) {
 	checkout, root := withModel(t, "5\nxp 0.23.0\n")
 	passage := "the records in " + root + " are of model 5, which this xp does not read, so it changes nothing; " +
-		"before this version is used, they pass to model 6 by the scripts of the release v0.27.0 of xp, which was the last to have them, as https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before says\n"
+		"before this version is used, they pass to model 6 by the scripts of the release v0.27.0 of xp, in https://github.com/br-arruda/xp-mcp-server/tree/v0.27.0/scripts, as https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before says\n"
 
 	for _, args := range [][]string{{"backlog"}, {"check"}, {"show", "1"}, {"create", "iteration", "Second"}} {
 		printed, refused, status := runXP(t, checkout, args...)
