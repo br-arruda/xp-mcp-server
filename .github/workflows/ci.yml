@@ -115,7 +115,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       - &the-secrets
         name: The secrets in the commits of the pull request
         if: github.event_name == 'pull_request'
@@ -353,7 +353,7 @@ jobs:
       # The action installs all that `mise.toml` names, nushell too, with `--locked`, as in `check`, because the
       # repository has a `mise.lock`: a tool with no entry there for Windows fails the part.
       - if: matrix.part == 'rest'
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       # Go takes a result of a test from its cache only when the files and folders of the module that the test read
       # have the size and the time they had when it ran (golang/go#58571), and a checkout gives each the time of the
       # checkout. The tests of a package read its folder, and the time of each of its entries. A time made from the
@@ -823,7 +823,7 @@ jobs:
           # The cache is the modules and the compiled packages that `check` saved after it ran the tests and
           # the linter, and Go would build from them as they are; a module it downloads is compared with `go.sum`.
           cache: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           # A cache would be used as it is; a download is compared with the checksum of `mise.lock`.
           cache: false
