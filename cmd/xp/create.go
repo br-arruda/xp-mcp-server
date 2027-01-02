@@ -48,7 +48,7 @@ func createProject(args []string, stdout io.Writer) error {
 	var asked help
 	if errors.As(err, &asked) {
 		asked.note = "It is of the repository of this checkout, and becomes the default of this folder, as with xp use; in a checkout of another organization nothing is created. " +
-			"A git repository is enough, with or without a remote; where no origin names the organization, give it with --organization. " +
+			"A git repository is enough, with or without a remote; the organization is the one of --organization, or else the one of the variable XP_ORGANIZATION, the default of the folder, the origin, the default-organization of config.toml, or the only one whose records this machine has. " +
 			"A label cannot be a word of the command line; the refusal lists them."
 		return asked
 	}
