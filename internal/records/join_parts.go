@@ -247,10 +247,6 @@ func joinPart(versions [3]part, lines JoinLines) (string, bool, error) {
 		return ours.text, true, nil
 	case ours.text == base.text:
 		return theirs.text, true, nil
-	case theirs.isSection && onlyLostItsReturn(base.text, theirs.text):
-		return ours.text, true, nil
-	case ours.isSection && onlyLostItsReturn(base.text, ours.text):
-		return theirs.text, true, nil
 	case len(ours.inner) > 0 && len(theirs.inner) > 0:
 		return joinParts([3][]part{base.inner, ours.inner, theirs.inner}, nil, lines)
 	case ours.text != "" && theirs.text != "" && !ours.isSection:
@@ -258,13 +254,6 @@ func joinPart(versions [3]part, lines JoinLines) (string, bool, error) {
 		return lines("", ours.text, theirs.text)
 	}
 	return lines(base.text, ours.text, theirs.text)
-}
-
-// A section written after a text that ends the file in a lone \r makes that \r a part of the line end, which is no
-// change that a person made to the text before it.
-func onlyLostItsReturn(base, side string) bool {
-	text, endsInReturn := strings.CutSuffix(base, "\r\r\n")
-	return endsInReturn && side == text+"\r\n"
 }
 
 // order answers the names of all the parts as they come on the side that changed their order, with
