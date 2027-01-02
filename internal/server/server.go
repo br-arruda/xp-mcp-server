@@ -356,7 +356,7 @@ func (in createProjectArguments) project() core.NewProject {
 // beforeTheProject has the folder looked at again, for a repository may be there since this server started.
 func (f *foundRepository) beforeTheProject(in createProjectArguments) error {
 	f.forget()
-	if err := core.RefuseNewProject(f.workingDir, in.Organization, in.project()); err != nil {
+	if err := core.RefuseNewProject(f.workingDir, cmp.Or(in.Organization, f.session.Organization()), in.project()); err != nil {
 		return err
 	}
 	return confirmPrograms(in)

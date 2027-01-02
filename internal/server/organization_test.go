@@ -77,3 +77,18 @@ func TestADefaultOrganizationThatChangesTakesNoSessionToAnother(t *testing.T) {
 		t.Errorf("after %q the project of acme has %v (%v), want the two iterations there", first, entries, err)
 	}
 }
+
+func TestAProjectIsCreatedInTheOrganizationOfTheSessionAlsoAfterTheDefaultOfTheFolderIsGone(t *testing.T) {
+	home := gittest.IsolateFromTheUser(t)
+	callTool(t, connect(t, gittest.NewCheckout(t, "https://example.com/beta/shop.git")), "create_project", map[string]any{"label": "shop"}, &struct{}{})
+	session := connect(t, t.TempDir())
+	callTool(t, session, "create_project", map[string]any{"label": "notes", "organization": "acme", "no_repository": true}, &struct{}{})
+	projectWritten(t, session, nil)
+	clearDefaults(t)
+
+	callTool(t, session, "create_project", map[string]any{"label": "study", "no_repository": true}, &struct{}{})
+
+	if _, err := os.Stat(filepath.Join(home, ".local/share/xp/acme/projects/study/project.md")); err != nil {
+		t.Errorf("the project is not in the organization of the session: %v", err)
+	}
+}
