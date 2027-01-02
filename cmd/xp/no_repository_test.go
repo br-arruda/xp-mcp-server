@@ -3,6 +3,7 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestAProjectWithNoRepositoryGoesFromItsCreationToAnotherFolder(t *testing.T
 	decision := recordPath("notes/docs/decisions/ADR-001-record.md")
 	gittest.WriteFile(t, decision, table)
 
-	if settings := mustRun(t, folder, "show", "settings"); !strings.Contains(settings, recordPath("notes/docs/decisions")) {
+	if settings := mustRun(t, folder, "show", "settings"); !regexp.MustCompile(`\| decisions +\| local +\| docs/decisions/ `).MatchString(settings) {
 		t.Errorf("xp show settings printed %q, want the decisions among the records", settings)
 	}
 	if got := mustRun(t, folder, "show", "document", "contract"); got != "# Contract\n" {
