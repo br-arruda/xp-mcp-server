@@ -186,3 +186,38 @@ func TestOutsideAGitRepositoryTheRefusalSaysThatOneIsEnough(t *testing.T) {
 	checkRefused(t, "CreateProject()", errorOf(openOf(t, outside, "acme").CreateProject(core.NewProject{Label: "notes"})), "is not inside a git repository", says)
 	checkRefused(t, "UseProject()", errorOf(openOf(t, outside, "acme").UseProject("notes")), "is not inside a git repository", says)
 }
+
+func TestAnOriginThatIsAFolderOfTheMachineGivesTheCheckoutNoName(t *testing.T) {
+	for name, address := range map[string]func(bare string) string{
+		"a whole path":    func(bare string) string { return bare },
+		"a relative path": func(string) string { return "../remote.git" },
+		"a file URL":      func(bare string) string { return "file://" + filepath.ToSlash(bare) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			checkout := withNoOrigin(t)
+			bare := filepath.Join(filepath.Dir(checkout), "remote.git")
+			gittest.Git(t, "", "init", "--quiet", "--bare", bare)
+
+			gittest.Git(t, checkout, "remote", "add", "origin", address(bare))
+
+			if got, err := core.FindRepository(checkout); err != nil || got != (core.Repository{}) {
+				t.Errorf("FindRepository() = %+v, %v, want one with no name", got, err)
+			}
+			checkDocumentsAreHere(t, checkout)
+			clearDefault(t, openOf(t, checkout, "acme"))
+			checkRefused(t, "ReadBacklog()", errorOf(openOf(t, checkout, "acme").ReadBacklog("")), `the remote "origin" of the git repository at `, "is a folder of this machine, so it tells no project")
+			if _, err := openOf(t, checkout, "acme").UseProject("notes"); err != nil {
+				t.Fatal(err)
+			}
+			checkDocumentsAreHere(t, checkout)
+			createProject(t, openWorkspace(t, checkout), "second")
+		})
+	}
+}
+
+func TestAnyOtherOriginThatNamesNoRepositoryIsStillRefused(t *testing.T) {
+	gittest.IsolateFromTheUser(t)
+	for _, address := range []string{"ftp://example.com/acme/sample.git", "https://example.com/sample.git", "git@example.com:sample.git"} {
+		checkRefused(t, "FindRepository("+address+")", errorOf(core.FindRepository(gittest.NewCheckout(t, address))), "cannot name the repository")
+	}
+}

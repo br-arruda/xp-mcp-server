@@ -45,10 +45,11 @@ func FindRepository(workingDir string) (Repository, error) {
 }
 
 type checkout struct {
-	folder string
-	gitDir string
-	// With no origin it has no name.
+	folder     string
+	gitDir     string
 	repository Repository
+	// Why the repository has no name, when it has none.
+	unnamed string
 }
 
 func findCheckout(workingDir string) (checkout, error) {
@@ -64,10 +65,15 @@ func findCheckout(workingDir string) (checkout, error) {
 	found := checkout{folder: filepath.FromSlash(topLevel), gitDir: filepath.FromSlash(strings.TrimSpace(gitDir))}
 	origin, err := runGit(topLevel, "remote", "get-url", "origin")
 	if errors.As(err, &failure) && failure.exitCode == gitExitNoSuchRemote {
+		found.unnamed = fmt.Sprintf(`the git repository at %s has no remote named "origin"`, found.folder)
 		return found, nil
 	}
 	if err != nil {
 		return checkout{}, err
+	}
+	if isFolder(origin) {
+		found.unnamed = fmt.Sprintf(`the remote "origin" of the git repository at %s is a folder of this machine`, found.folder)
+		return found, nil
 	}
 	found.repository, err = ParseOrigin(origin)
 	return found, err

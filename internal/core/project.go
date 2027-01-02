@@ -55,7 +55,7 @@ func RefuseNewProject(workingDir, organization, label string) error {
 	if err != nil {
 		return sayOneIsEnough(err)
 	}
-	w := Workspace{repository: here.repository, byDefault: readDefault(here), config: read}
+	w := Workspace{repository: here.repository, unnamed: here.unnamed, byDefault: readDefault(here), config: read}
 	if w.organization, err = w.findOrganization(organization); err != nil {
 		return err
 	}
