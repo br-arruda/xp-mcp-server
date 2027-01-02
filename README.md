@@ -92,7 +92,7 @@ The skill stands by itself. If the assistant also has an older skill for the sam
 
 ## First use
 
-The server finds the repository of your code from the directory it is started in. The git remote named `origin` gives it an organization and a name: `https://example.com/acme/sample.git` is `acme/sample`. A git repository with no remote is enough too: there you say the organization once, as in `xp create project -o acme website`, and the default of the folder keeps it. Ask the assistant to start a project, or do it at the terminal. The first project of a machine asks which programs `xp` calls, unless `xp setup` already did: Enter confirms each path, or write another.
+The server finds the repository of your code from the directory it is started in. The git remote named `origin` gives it an organization and a name: `https://example.com/acme/sample.git` is `acme/sample`. A git repository with no remote, or whose `origin` is a folder of this machine, is enough too: there you say the organization once, as in `xp create project -o acme website`, and the default of the folder keeps it. Ask the assistant to start a project, or do it at the terminal. The first project of a machine asks which programs `xp` calls, unless `xp setup` already did: Enter confirms each path, or write another.
 
 ```console
 $ xp create project website
@@ -424,7 +424,7 @@ env_vars = ["XDG_CONFIG_HOME", "XP_HOST", "XP_ORGANIZATION", "XP_PROJECT", "SSH_
 
 ### Records of before
 
-`xp` reads no records of a model before 6, and refuses every command and every tool of the server while they are where it looks. They pass with the scripts of the release v0.27.0, which was the last to have them, by the steps of [its README](https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before).
+`xp` reads no records of a model before 6, and refuses every command and every tool of the server while they are where it looks. The release v0.27.0 has [the scripts](https://github.com/br-arruda/xp-mcp-server/tree/v0.27.0/scripts) that pass them, by the steps of [its README](https://github.com/br-arruda/xp-mcp-server/blob/v0.27.0/README.md#records-of-before).
 
 ## Commands
 
