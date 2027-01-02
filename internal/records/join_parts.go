@@ -18,7 +18,7 @@ type JoinLines func(base, ours, theirs string) (text string, clean bool, err err
 func Join(base, ours, theirs []byte, lines JoinLines) ([]byte, bool, error) {
 	texts, chosen := inOneStyle(string(base), string(ours), string(theirs))
 	text, clean, err := joinTexts(withTheFirstBlock(withTheLastUpdate(texts)), lines)
-	return []byte(chosen.put(text, clean, string(ours), string(theirs))), clean, err
+	return []byte(chosen.put(text, clean)), clean, err
 }
 
 func joinTexts(texts [3]string, lines JoinLines) (string, bool, error) {
@@ -62,25 +62,31 @@ func inOneStyle(base, ours, theirs string) ([3]string, style) {
 		if !mixed {
 			texts[n] = strings.ReplaceAll(text, "\r\n", "\n")
 		}
-		if text != "" && !styles[n].lastEnds {
-			texts[n] += "\n"
+		if text == "" || styles[n].lastEnds {
+			continue
 		}
+		// With a \n alone, a \r that ends the text would become half of the line end.
+		if mixed && strings.HasSuffix(text, "\r") {
+			texts[n] += "\r"
+		}
+		texts[n] += "\n"
 	}
 	return texts, chosen
 }
 
-func (s style) put(text string, clean bool, ours, theirs string) string {
+func (s style) put(text string, clean bool) string {
 	if clean && !s.lastEnds {
 		text = strings.TrimSuffix(text, "\n")
-		// A \r that ends the file of a side with no \n is of its text, and no half of a line end.
-		if last := lastLine(text); s.isMixed && last != lastLine(ours) && last != lastLine(theirs) {
+		if s.isMixed {
 			text = strings.TrimSuffix(text, "\r")
 		}
 	}
+	// Files of one kind were joined with every \r\n made \n, so a \r before a \n is of the text.
+	if !s.isMixed && s.end == "\n" {
+		return strings.ReplaceAll(text, "\r\n", "\r\r\n")
+	}
 	return withLineEnds(text, s.end)
 }
-
-func lastLine(text string) string { return text[strings.LastIndex(text, "\n")+1:] }
 
 // part is a field, a section, or what is between them, by a name that is the same in each version. A
 // group of fields has the parts of its own.

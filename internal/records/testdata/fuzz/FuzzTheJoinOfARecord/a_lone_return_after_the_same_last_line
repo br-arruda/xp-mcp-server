@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("---\norigin: a\n---\n\n## Notes\n\ngood\r\n")
+[]byte("---\norigin: a\n---\n\n## Notes\n\ngood\r")
+[]byte("---\norigin: a\n---\n\n## Notes\n\ngood\r\n\n## Result\n\ngood\r\n")
