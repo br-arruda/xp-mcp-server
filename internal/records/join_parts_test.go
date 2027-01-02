@@ -219,13 +219,40 @@ func TestTheLastLineEndThatASideTookOutOfAFileOfTwoKindsGoesWholeAndAReturnOfThe
 	noNotes, _, _ := strings.Cut(whole, "\n\n## Notes")
 	for name, test := range map[string]struct{ base, ours, theirs, want string }{
 		"a side took out the line end":                      {mixed, mixed + result + "\r\n", noEnd, noEnd + "\n" + result},
-		"a side took out only its \\n":                      {mixed, onlyReturn, mixed + result + "\r\n", mixed + result},
+		"a side took out only its \\n":                      {mixed, onlyReturn, mixed + result + "\r\n", onlyReturn + "\r\n" + result},
 		"the side with the last line ends it in a lone \\r": {onlyReturn, mixed + result + "\r", noNotes, noNotes + "\n" + result + "\r"},
 	} {
 		got, clean, err := records.Join([]byte(test.base), []byte(test.ours), []byte(test.theirs), marked)
 
 		if err != nil || !clean || string(got) != test.want {
 			t.Errorf("%s: Join() = %v, %v, %q, want %q", name, clean, err, got, test.want)
+		}
+	}
+}
+
+func TestALoneReturnThatEndsTheFileOfASideIsInTheJoinOnlyAsTheTextOfItsSection(t *testing.T) {
+	const head, result = "---\norigin: a\n---\n\n## Notes\n\n", "\n## Result\n\ngood\n"
+	windows := strings.NewReplacer("\n", "\r\n")
+	for name, test := range map[string]struct{ base, ours, theirs, want string }{
+		"the last line of the other side is the same, and ends in \\r\\n": {
+			head + "good\r\n", head + "good\r", head + "good\r\n" + result[:len(result)-1] + "\r\n", head + "good\r\r\n" + strings.TrimSuffix(result, "\n"),
+		},
+		"the other side writes a section after it": {
+			head + "old\n", head + "new\r", head + "old\n" + result, head + "new\r\r\n" + strings.TrimSuffix(result, "\n"),
+		},
+		"the other side writes a section after it, in \\r\\n": {
+			windows.Replace(head + "old\n"), windows.Replace(head) + "new\r", windows.Replace(head + "old\n" + result), windows.Replace(head) + "new\r\r\n" + strings.TrimSuffix(windows.Replace(result), "\r\n"),
+		},
+		"the text of one side has it before a \\r\\n, and the other side ends its lines in \\n": {
+			windows.Replace(head + "old\n" + result), windows.Replace(head + "new\r\n" + result), head + "old\n" + result, head + "new\r\r\n" + result,
+		},
+	} {
+		for _, sides := range [][2]string{{test.ours, test.theirs}, {test.theirs, test.ours}} {
+			got, clean, err := records.Join([]byte(test.base), []byte(sides[0]), []byte(sides[1]), marked)
+
+			if err != nil || !clean || string(got) != test.want {
+				t.Errorf("%s: Join() = %v, %v, %q, want %q", name, clean, err, got, test.want)
+			}
 		}
 	}
 }
